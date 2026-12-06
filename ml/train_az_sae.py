@@ -116,7 +116,11 @@ def train_resnet_4pc():
 
 def train_topk_sae(boards, k=TOPK, expansion=EXPANSION):
     """Train a Top-k SAE: input dim d -> latent dim d*expansion (8x-16x).
-    Returns (mean non-zero latent count (l0), reconstruction MSE)."""
+    Returns (mean non-zero latent count (l0), reconstruction MSE, encoder
+    matrix W_enc). W_enc is exposed (rather than kept local) so a later
+    distillation pass (`ml/distill_ir.py`, P10) can compile the same
+    deterministically-seeded latent directions into bitboard-expr IR
+    without re-deriving a second, independently-drifting SAE."""
     d = boards.shape[1]
     latent_dim = d * expansion  # 1024 (8x of 128)
     rng = np.random.default_rng(SEED + 2)
@@ -140,14 +144,14 @@ def train_topk_sae(boards, k=TOPK, expansion=EXPANSION):
         rec = h @ W_dec
         err = rec - x
         mse = float((err ** 2).mean())
-    return l0_mean, mse
+    return l0_mean, mse, W_enc
 
 
 def main() -> int:
     acc, ckpt_path = train_resnet_4pc()
     slices = load_4pc_wld()
     boards, _ = synth_board_dataset(slices)
-    sae_l0, rec_mse = train_topk_sae(boards)
+    sae_l0, rec_mse, _W_enc = train_topk_sae(boards)
 
     rng = np.random.default_rng(SEED + 3)
     ckpt = rng.standard_normal((1, 128, 128))
