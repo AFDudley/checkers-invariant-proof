@@ -279,3 +279,4 @@
 {"type":"comment","timestamp":"2026-12-06T18:24:46.682042Z","issue_id":"chk-a29","payload":{"body":"spec: contracts/specs/derived-chk-a29.spec.json"}}
 {"type":"comment","timestamp":"2026-12-06T18:24:46.684280Z","issue_id":"chk-a29","payload":{"body":"specify-output: contracts/specs/derived-chk-a29.spec.json cfdbe87d33bcf46de3a93d88efd7cf3b9688555ba0f9777a0d390b42fc7b0d4e","sha256":"cfdbe87d33bcf46de3a93d88efd7cf3b9688555ba0f9777a0d390b42fc7b0d4e","spec_rel":"contracts/specs/derived-chk-a29.spec.json","verdict_kind":"specify_output"}}
 {"type":"comment","timestamp":"2026-12-06T18:24:46.686171Z","issue_id":"chk-a29","payload":{"body":"intake-status: complete"}}
+{"type":"comment","timestamp":"2026-12-06T18:24:47.909379Z","issue_id":"chk-459","payload":{"base_sha":"759da369edb35a29fd82a74a584f5749a770df54","body":"base-sha: 759da369edb35a29fd82a74a584f5749a770df54 c70e1e3ee609e","claim_id":"c70e1e3ee609e","verdict_kind":"base_sha"}}
