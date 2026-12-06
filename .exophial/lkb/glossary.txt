@@ -1,0 +1,7 @@
+Every checkers-core validates a board-state.
+Every checkers-core applies an atomic-move.
+Every checkers-core compiles a bitboard-expr.
+Every policy-expr selects an atomic-move.
+Every hybrid-proof satisfies an alternating-closure.
+Every retrograde-oracle classifies an exit-boundary.
+Every registry validates an invariant.

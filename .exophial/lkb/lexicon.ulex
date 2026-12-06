@@ -1,0 +1,32 @@
+noun_sg('checkers-core', 'checkers-core', neutr).
+noun_sg('side', 'side', neutr).
+noun_sg('board-state', 'board-state', neutr).
+noun_sg('valid-state', 'valid-state', neutr).
+noun_sg('atomic-move', 'atomic-move', neutr).
+noun_sg('bitboard-expr', 'bitboard-expr', neutr).
+noun_sg('policy-expr', 'policy-expr', neutr).
+noun_sg('hybrid-proof', 'hybrid-proof', neutr).
+noun_sg('alternating-closure', 'alternating-closure', neutr).
+noun_sg('exit-boundary', 'exit-boundary', neutr).
+noun_sg('inductive-leakage', 'inductive-leakage', neutr).
+noun_sg('retrograde-oracle', 'retrograde-oracle', neutr).
+noun_sg('registry', 'registry', neutr).
+noun_sg('invariant', 'invariant', neutr).
+tv_finsg('validates', 'validate').
+tv_infpl('validate', 'validate').
+tv_pp('validated', 'validate').
+tv_finsg('applies', 'apply').
+tv_infpl('apply', 'apply').
+tv_pp('applied', 'apply').
+tv_finsg('compiles', 'compile').
+tv_infpl('compile', 'compile').
+tv_pp('compiled', 'compile').
+tv_finsg('selects', 'select').
+tv_infpl('select', 'select').
+tv_pp('selected', 'select').
+tv_finsg('satisfies', 'satisfy').
+tv_infpl('satisfy', 'satisfy').
+tv_pp('satisfied', 'satisfy').
+tv_finsg('classifies', 'classify').
+tv_infpl('classify', 'classify').
+tv_pp('classified', 'classify').

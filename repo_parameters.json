@@ -1,0 +1,18 @@
+{
+  "git_remote": "AFDudley.github.com",
+  "subtrees": [],
+  "pebble_tracker_prefixes": {
+    "root": "chk-"
+  },
+  "commit_trailer_categories": [
+    "hygiene",
+    "refactor",
+    "docs",
+    "infrastructure",
+    "pebble-filing"
+  ],
+  "gate_commands": {
+    "gate": "bash scripts/gate.sh"
+  },
+  "deploy_surfaces": {}
+}

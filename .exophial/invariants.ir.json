@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "records": [
+    {
+      "id": "CHK-000",
+      "parent": null,
+      "ace": "Every checkers rule, bitboard predicate, and verification obligation executes from one authoritative Lean 4.35.0 CheckersCore and passes scripts/gate.sh in the Nix flake gate container with zero skipped checks.",
+      "rung": "construction",
+      "proof_ref": null,
+      "module": "docs/process.md",
+      "stage": "stage-0"
+    },
+    {
+      "id": "CHK-001",
+      "parent": "CHK-000",
+      "ace": "The board state space (BoardState, Side, AtomicMove, BitboardExpr, PolicyExpr, HybridProof) is closed with mid-jump factoring and ValidState enforced by types; Invariant.lean imports no Transition.lean.",
+      "rung": "construction",
+      "proof_ref": null,
+      "module": "docs/process.md",
+      "stage": "stage-0"
+    },
+    {
+      "id": "CHK-002",
+      "parent": "CHK-001",
+      "ace": "Every legal atomic transition preserves ValidState, satisfies English draughts mandatory-capture and king-row-stop rules, and matches published perft counts with zero sorry and clean #print axioms.",
+      "rung": "proof",
+      "proof_ref": null,
+      "module": "docs/process.md",
+      "stage": "stage-0"
+    },
+    {
+      "id": "CHK-003",
+      "parent": "CHK-000",
+      "ace": "Every SMT-LIB2 query and vectorized C++/CUDA evaluator (cpp/generated/checkers_ir.cuh) is generated deterministically from CheckersCore with a verified SHA-256 IR hash binding; zero hand-maintained duplicate rule engines exist.",
+      "rung": "construction",
+      "proof_ref": null,
+      "module": "docs/process.md",
+      "stage": "stage-0"
+    },
+    {
+      "id": "CHK-004",
+      "parent": "CHK-001",
+      "ace": "Every claimed weak solution (F, pi, T) satisfies Initiation, Safety, BlackClosure (pure QF_BV via Skolem pi), and WhiteClosure certified unsat by Bitwuzla and LRAT-checked by Lean 4 bv_decide.",
+      "rung": "proof",
+      "proof_ref": null,
+      "module": "docs/process.md",
+      "stage": "stage-1"
+    },
+    {
+      "id": "CHK-005",
+      "parent": "CHK-004",
+      "ace": "Bidirectional CEGAR classifies every exit counterexample against the exact retrograde oracle before strengthening F or repairing pi, eliminating false-negative cascade to s_0.",
+      "rung": "check",
+      "proof_ref": null,
+      "module": "docs/process.md",
+      "stage": "stage-1"
+    },
+    {
+      "id": "CHK-006",
+      "parent": "CHK-004",
+      "ace": "Every piece-count benchmark (4, 6, 8) reports AST(F) + AST(pi) + |T|, Bitwuzla UNSAT time, and LRAT size against all three mandatory baselines (Explicit, CUDD/ABC, Hand-Crafted) on identical slices.",
+      "rung": "check",
+      "proof_ref": null,
+      "module": "docs/process.md",
+      "stage": "stage-1"
+    },
+    {
+      "id": "CHK-007",
+      "parent": "CHK-000",
+      "ace": "Remote fleet workers on arcade and marks execute strictly from pinned commits of AFDudley/checkers-invariant-proof via reproducible Ansible playbooks.",
+      "rung": "construction",
+      "proof_ref": null,
+      "module": "docs/process.md",
+      "stage": "stage-0"
+    }
+  ]
+}
