@@ -6,6 +6,12 @@
   gateSrc,
 }:
 let
+  pythonEnv = pkgs.python312.withPackages (ps: [
+    ps.pyyaml
+    ps.zstandard
+    ps.numpy
+  ]);
+
   baseToolsEnv = pkgs.buildEnv {
     name = "checkers-invariant-proof-base-tools";
     paths = [
@@ -21,8 +27,13 @@ let
       pkgs.util-linux
       pkgs.shadow
       pkgs.catatonit
-      pkgs.python312
+      pythonEnv
       pkgs.gcc
+      pkgs.zstd
+      pkgs.bitwuzla
+      pkgs.abc-verifier
+      pkgs.cudd
+      pkgs.z3
       pins.agy
       pins.omp
     ];
@@ -40,7 +51,7 @@ let
 
   nixLdLibs = pkgs.runCommand "checkers-gate-nix-ld-libs" { } ''
     mkdir -p $out/lib
-    for d in ${pkgs.glibc}/lib ${pkgs.stdenv.cc.cc.lib}/lib ${pkgs.zlib}/lib ${pkgs.gmp}/lib ${pkgs.libuv}/lib; do
+    for d in ${pkgs.glibc}/lib ${pkgs.stdenv.cc.cc.lib}/lib ${pkgs.zlib}/lib ${pkgs.gmp}/lib ${pkgs.libuv}/lib ${pkgs.cudd}/lib; do
       for f in "$d"/*; do
         ln -sf "$f" "$out/lib/$(basename "$f")"
       done
@@ -105,6 +116,8 @@ n2c.buildImage {
       "PATH=/bin"
       "HOME=/tmp"
       "SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
+      "CUDD_INCLUDE_DIR=${pkgs.cudd}/include"
+      "CUDD_LIB_DIR=${pkgs.cudd}/lib"
     ];
   };
 }
