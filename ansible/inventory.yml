@@ -15,13 +15,13 @@ all:
       hosts:
         kelce:
           ansible_connection: local
-          fleet_user_home: /root
+          fleet_user_home: /home/rix
     fleet_workers:
       hosts:
         arcade:
-          ansible_host: arcade
+          ansible_host: 10.223.1.192
           ansible_user: rix
-          ansible_ssh_common_args: -o ProxyJump=barda.ny1.vaasl.io
+          ansible_ssh_common_args: -o ProxyJump=barda.ny1.vaasl.io -o HostKeyAlias=arcade.mgmt.ny1.vaasl.io
           fleet_user_home: /home/rix
           remote_work_dir: /home/rix/checkers-fleet
         marks:
