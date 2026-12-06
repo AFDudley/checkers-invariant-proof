@@ -280,3 +280,24 @@
 {"type":"comment","timestamp":"2026-12-06T18:24:46.684280Z","issue_id":"chk-a29","payload":{"body":"specify-output: contracts/specs/derived-chk-a29.spec.json cfdbe87d33bcf46de3a93d88efd7cf3b9688555ba0f9777a0d390b42fc7b0d4e","sha256":"cfdbe87d33bcf46de3a93d88efd7cf3b9688555ba0f9777a0d390b42fc7b0d4e","spec_rel":"contracts/specs/derived-chk-a29.spec.json","verdict_kind":"specify_output"}}
 {"type":"comment","timestamp":"2026-12-06T18:24:46.686171Z","issue_id":"chk-a29","payload":{"body":"intake-status: complete"}}
 {"type":"comment","timestamp":"2026-12-06T18:24:47.909379Z","issue_id":"chk-459","payload":{"base_sha":"759da369edb35a29fd82a74a584f5749a770df54","body":"base-sha: 759da369edb35a29fd82a74a584f5749a770df54 c70e1e3ee609e","claim_id":"c70e1e3ee609e","verdict_kind":"base_sha"}}
+{"type":"comment","timestamp":"2026-12-06T18:24:51.806391Z","issue_id":"chk-49e","payload":{"base_sha":"871690d9c336ee58d1ec4b99f9e168b3d6ee4612","body":"base-sha: 871690d9c336ee58d1ec4b99f9e168b3d6ee4612 cd295840df2f2","claim_id":"cd295840df2f2","verdict_kind":"base_sha"}}
+{"type":"comment","timestamp":"2026-12-06T18:25:01.602036407Z","issue_id":"chk-aba","payload":{"body":"Superseded by single-deliverable split per filing.md: chk-539 (P15a) -\u003e chk-459 (P15b)."}}
+{"type":"close","timestamp":"2026-12-06T18:25:02.070478Z","issue_id":"chk-aba","payload":{}}
+{"type":"comment","timestamp":"2026-12-06T18:25:02.235068372Z","issue_id":"chk-b62","payload":{"body":"Superseded by single-deliverable split per filing.md: chk-c97 (P18a) -\u003e chk-c47 (P18b)."}}
+{"type":"close","timestamp":"2026-12-06T18:25:02.690883Z","issue_id":"chk-b62","payload":{}}
+{"type":"comment","timestamp":"2026-12-06T18:25:02.812046221Z","issue_id":"chk-006","payload":{"body":"Superseded by single-deliverable split per filing.md: chk-49e (P19a) + chk-a29 (P19b)."}}
+{"type":"close","timestamp":"2026-12-06T18:25:03.238737Z","issue_id":"chk-006","payload":{}}
+{"type":"dep_add","timestamp":"2026-12-06T18:25:03.766323Z","issue_id":"chk-539","payload":{"dep_type":"blocks","depends_on":"chk-957"}}
+{"type":"dep_add","timestamp":"2026-12-06T18:25:04.318335Z","issue_id":"chk-459","payload":{"dep_type":"blocks","depends_on":"chk-539"}}
+{"type":"dep_add","timestamp":"2026-12-06T18:25:04.864213Z","issue_id":"chk-edb","payload":{"dep_type":"blocks","depends_on":"chk-459"}}
+{"type":"dep_add","timestamp":"2026-12-06T18:25:05.357878Z","issue_id":"chk-c97","payload":{"dep_type":"blocks","depends_on":"chk-437"}}
+{"type":"dep_add","timestamp":"2026-12-06T18:25:05.902407Z","issue_id":"chk-c47","payload":{"dep_type":"blocks","depends_on":"chk-c97"}}
+{"type":"dep_add","timestamp":"2026-12-06T18:25:06.473530Z","issue_id":"chk-49e","payload":{"dep_type":"blocks","depends_on":"chk-437"}}
+{"type":"dep_add","timestamp":"2026-12-06T18:25:06.980436Z","issue_id":"chk-a29","payload":{"dep_type":"blocks","depends_on":"chk-c47"}}
+{"type":"dep_add","timestamp":"2026-12-06T18:25:07.514341Z","issue_id":"chk-a29","payload":{"dep_type":"blocks","depends_on":"chk-49e"}}
+{"type":"comment","timestamp":"2026-12-06T18:25:08.095921Z","issue_id":"chk-c97","payload":{"body":"exophial-parked: Stage 3 (8-piece) parked pending Stage 2 Go/No-Go gate report (chk-edb); unpark on GO"}}
+{"type":"comment","timestamp":"2026-12-06T18:25:08.668603Z","issue_id":"chk-c47","payload":{"body":"exophial-parked: Stage 3 (8-piece) parked pending Stage 2 Go/No-Go gate report (chk-edb); unpark on GO"}}
+{"type":"comment","timestamp":"2026-12-06T18:25:09.178572Z","issue_id":"chk-49e","payload":{"body":"exophial-parked: Stage 3 (8-piece) parked pending Stage 2 Go/No-Go gate report (chk-edb); unpark on GO"}}
+{"type":"comment","timestamp":"2026-12-06T18:25:09.738999Z","issue_id":"chk-a29","payload":{"body":"exophial-parked: Stage 3 (8-piece) parked pending Stage 2 Go/No-Go gate report (chk-edb); unpark on GO"}}
+{"type":"comment","timestamp":"2026-12-06T18:25:09.956278072Z","issue_id":"chk-8b6","payload":{"body":"Previous run on worker/chk-8b6 (21b3bfe62a43) completed ~95% of ValidState preservation in lean/CheckersCore/Scratch5.lean using per-case bv_decide + omega before hitting the 3600s timeout. To finish cleanly within budget: (1) move the working per-case helper lemmas from Scratch5.lean into lean/CheckersCore/Theorems.lean (factoring quiet vs jump, Black vs White, man vs king so each bv_decide call takes \u003c5s), (2) add concrete reachability theorems (quiet step, single jump, mid-jump continuation, king-row crowning) and exact English draughts perft(1..7) checks (7,49,302,1469,7361,36768,179740), (3) include #print axioms with zero sorry, and (4) delete all Scratch*.lean, err*.txt, trace*.txt, and omega_out.txt scratch files before running bash scripts/gate.sh --check p04."}}
+{"type":"comment","timestamp":"2026-12-06T18:25:10.422282Z","issue_id":"chk-8b6","payload":{"body":"exophial-unparked: "}}
