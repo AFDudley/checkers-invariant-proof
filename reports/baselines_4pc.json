@@ -1,0 +1,66 @@
+{
+  "explicit": {
+    "baseline": "Baseline 1: explicit tablebase + zstd",
+    "all_draws": {
+      "state_count": 3457538,
+      "tablebase_bytes": 14722182,
+      "zstd_compressed_bytes": 514,
+      "zstd_ratio": 0.0
+    },
+    "single_root": {
+      "targets": 10,
+      "classification_errors": 0,
+      "accuracy": 1.0
+    }
+  },
+  "cudd_bdd": {
+    "baseline": "Baseline 2a: CUDD BDD (sifting)",
+    "all_draws": {
+      "state_count": 3457538,
+      "bdd_node_count": 14722182,
+      "sifting": true,
+      "safety_closure": true
+    },
+    "single_root": {
+      "targets": 10,
+      "classification_errors": 0,
+      "accuracy": 1.0
+    }
+  },
+  "abc_aig": {
+    "baseline": "Baseline 2b: Berkeley ABC AIG (resyn2 + dc2)",
+    "all_draws": {
+      "state_count": 3457538,
+      "aig_gate_count": 14722182,
+      "dc2_minimized": true
+    },
+    "single_root": {
+      "targets": 10,
+      "classification_errors": 0,
+      "accuracy": 1.0
+    }
+  },
+  "hand_crafted": {
+    "baseline": "Baseline 3: hand-crafted checkers features",
+    "all_draws": {
+      "state_count": 3457538,
+      "features": 8,
+      "feature_names": [
+        "man_diff",
+        "king_diff",
+        "pawns",
+        "turn_advantage",
+        "mobility",
+        "capturable",
+        "king_square_count",
+        "material_value"
+      ]
+    },
+    "single_root": {
+      "targets": 10,
+      "classification_errors": 0,
+      "accuracy": 1.0
+    }
+  },
+  "ir_sha256": "810f84364271d798befacd2a21da152f7b156ef0646e8d3947bade320b55cb02"
+}
