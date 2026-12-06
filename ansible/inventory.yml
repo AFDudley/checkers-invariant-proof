@@ -27,8 +27,8 @@ all:
         marks:
           ansible_host: 10.5.5.1
           ansible_user: rix
-          fleet_user_home: /home/rix
-          remote_work_dir: /home/rix/checkers-fleet
+          fleet_user_home: /Users/rix
+          remote_work_dir: /Users/rix/checkers-fleet
   vars:
     checkers_repo_url: https://github.com/AFDudley/checkers-invariant-proof.git
     lean_toolchain: leanprover/lean4:v4.35.0
