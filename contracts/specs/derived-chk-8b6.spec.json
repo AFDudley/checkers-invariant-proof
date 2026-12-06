@@ -1,0 +1,95 @@
+{
+  "id": "derived-chk-8b6",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a theorem-suite proves a valid-state then the theorem-suite verifies a checkers-core.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check p04 exits 1 with p04_theorems error 'missing lean/CheckersCore/Theorems.lean'.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check p04; it exits 1 with ok=false today and exits 0 with ok=true once satisfied.\nWhat constraints apply? State them in plain prose. Prove ValidState preservation (ValidState s -> isLegal s m -> ValidState (apply s m)) via bv_decide, reachability theorems for quiet step, single jump, mid-jump continuation, and king-row crowning, plus depths 1-7 English draughts perft checks against published counts in lean/CheckersCore/Theorems.lean; emit #print axioms; zero sorry and zero sorryAx.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) lean/CheckersCore/Theorems.lean\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Verify zero sorry and clean #print axioms across Theorems.lean.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Prove reachability theorems for quiet move, single jump, mid-jump continuation, and crowning in Theorems.lean.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Prove ValidState preservation via bv_decide and verify English draughts perft(1..7).\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.",
+  "restatement": "If a theorem-suite X1 proves a valid-state then the theorem-suite X1 verifies a checkers-core.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a theorem-suite X1 proves a valid-state then the theorem-suite X1 verifies a checkers-core."
+    }
+  ],
+  "goal": "If a theorem-suite X1 proves a valid-state then the theorem-suite X1 verifies a checkers-core.",
+  "acceptance_criteria": [
+    "If a theorem-suite X1 proves a valid-state then the theorem-suite X1 verifies a checkers-core. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a theorem-suite X1 proves a valid-state then the theorem-suite X1 verifies a checkers-core. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a theorem-suite X1 proves a valid-state then the theorem-suite X1 verifies a checkers-core. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a theorem-suite X1 proves a valid-state then the theorem-suite X1 verifies a checkers-core. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 600,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "p04"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "acceptance": "Verify zero sorry and clean #print axioms across Theorems.lean.",
+      "form": "work",
+      "phase": "stratum_2"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "acceptance": "Prove reachability theorems for quiet move, single jump, mid-jump continuation, and crowning in Theorems.lean.",
+      "form": "work",
+      "phase": "stratum_4"
+    },
+    {
+      "acceptance": "Prove ValidState preservation via bv_decide and verify English draughts perft(1..7).",
+      "form": "work",
+      "phase": "stratum_5"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_6",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    }
+  ],
+  "invariant_ids": [
+    "CHK-002"
+  ]
+}

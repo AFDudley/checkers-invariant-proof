@@ -1,0 +1,95 @@
+{
+  "id": "derived-chk-8f5",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a fleet-worker executes a benchmark-report then the fleet-worker reports a result.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check p06 exits 1 with p06_fleet_files error listing missing ansible/provision_workers.yml, ansible/inventory.yml, and scripts/fleet_dispatch.py.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check p06; it exits 1 with ok=false today and exits 0 with ok=true once satisfied.\nWhat constraints apply? State them in plain prose. Author idempotent Ansible playbooks (passing ansible-lint --profile production) targeting strictly kelce, arcade (under /home via -J barda.ny1.vaasl.io as rix), and marks (10.5.5.1) to install bitwuzla, berkeley-abc, dd with CUDD, and Lean 4.35.0; add scripts/fleet_dispatch.py executing remote workers strictly from pinned git commits of AFDudley/checkers-invariant-proof; do not include any other hosts.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) ansible/provision_workers.yml, ansible/inventory.yml, scripts/fleet_dispatch.py\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Declare closed host inventory for strictly kelce, arcade, and marks with pinned commit dispatch.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.",
+  "restatement": "If a fleet-worker X1 executes a benchmark-report then the fleet-worker X1 reports a result.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a fleet-worker X1 executes a benchmark-report then the fleet-worker X1 reports a result."
+    }
+  ],
+  "goal": "If a fleet-worker X1 executes a benchmark-report then the fleet-worker X1 reports a result.",
+  "acceptance_criteria": [
+    "If a fleet-worker X1 executes a benchmark-report then the fleet-worker X1 reports a result. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a fleet-worker X1 executes a benchmark-report then the fleet-worker X1 reports a result. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a fleet-worker X1 executes a benchmark-report then the fleet-worker X1 reports a result. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a fleet-worker X1 executes a benchmark-report then the fleet-worker X1 reports a result. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        }
+      ],
+      "timeout_seconds": 30,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "p06"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "acceptance": "Declare closed host inventory for strictly kelce, arcade, and marks with pinned commit dispatch.",
+      "form": "work",
+      "phase": "stratum_1"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_6",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    }
+  ],
+  "invariant_ids": [
+    "CHK-007"
+  ]
+}

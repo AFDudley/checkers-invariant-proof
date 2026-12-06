@@ -1,0 +1,95 @@
+{
+  "id": "derived-chk-437",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a retrograde-oracle generates a slice-manifest then the retrograde-oracle reports a benchmark-report.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check p17 exits 1 with p17_slices_8pc error 'missing reports/slices_8pc.json'.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check p17; it exits 1 with ok=false today and exits 0 with ok=true once satisfied.\nWhat constraints apply? State them in plain prose. Initially PARKED behind P16 GO verdict; generate canonical 8-piece material slices (4v4, 5v3, 6v2, 7v1; ~5-15 GB RAM/slice) directly from generated checkers_ir.cuh on kelce (~123 GiB usable RAM, 17 TB /home); log deterministic SHA-256 slice hashes in reports/slices_8pc.json.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) reports/slices_8pc.json\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Generate canonical 8-piece material-sliced retrograde oracle on kelce from Lean-emitted CUDA core.",
+  "restatement": "If a retrograde-oracle X1 generates a slice-manifest then the retrograde-oracle X1 reports a benchmark-report.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a retrograde-oracle X1 generates a slice-manifest then the retrograde-oracle X1 reports a benchmark-report."
+    }
+  ],
+  "goal": "If a retrograde-oracle X1 generates a slice-manifest then the retrograde-oracle X1 reports a benchmark-report.",
+  "acceptance_criteria": [
+    "If a retrograde-oracle X1 generates a slice-manifest then the retrograde-oracle X1 reports a benchmark-report. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a retrograde-oracle X1 generates a slice-manifest then the retrograde-oracle X1 reports a benchmark-report. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a retrograde-oracle X1 generates a slice-manifest then the retrograde-oracle X1 reports a benchmark-report. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a retrograde-oracle X1 generates a slice-manifest then the retrograde-oracle X1 reports a benchmark-report. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 60,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "p17"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "acceptance": "Generate canonical 8-piece material-sliced retrograde oracle on kelce from Lean-emitted CUDA core.",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}

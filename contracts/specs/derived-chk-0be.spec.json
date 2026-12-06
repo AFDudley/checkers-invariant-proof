@@ -1,0 +1,96 @@
+{
+  "id": "derived-chk-0be",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a hybrid-proof certifies a lrat-certificate then the hybrid-proof reports a benchmark-report.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check p12 exits 1 with p12_cert_4pc error listing missing lean/CheckersProofs/Slice4pc.lean and reports/cert_4pc.json.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check p12; it exits 1 with ok=false today and exits 0 with ok=true once satisfied.\nWhat constraints apply? State them in plain prose. Emit lean/CheckersProofs/Slice4pc.lean and QF_BV .smt2 obligations for the 4-piece Pareto frontier; verify bitwuzla --produce-proofs returns unsat and Lean 4 lake build CheckersProofs.Slice4pc passes LRAT check with zero sorry and clean #print axioms; write reports/cert_4pc.json comparing AST(F)+AST(pi)+|T|, UNSAT seconds, and LRAT bytes against all three P08 baselines.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) lean/CheckersProofs/Slice4pc.lean and reports/cert_4pc.json\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Verify Slice4pc.lean proves Initiation, Safety, BlackClosure, and WhiteClosure with zero sorry and clean #print axioms.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Formally certify 4-piece hybrid proofs with Bitwuzla unsat and Lean 4 bv_decide LRAT proofs.",
+  "restatement": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report."
+    }
+  ],
+  "goal": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report.",
+  "acceptance_criteria": [
+    "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 600,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "p12"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "acceptance": "Verify Slice4pc.lean proves Initiation, Safety, BlackClosure, and WhiteClosure with zero sorry and clean #print axioms.",
+      "form": "work",
+      "phase": "stratum_2"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "acceptance": "Formally certify 4-piece hybrid proofs with Bitwuzla unsat and Lean 4 bv_decide LRAT proofs.",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-004",
+    "CHK-006"
+  ]
+}

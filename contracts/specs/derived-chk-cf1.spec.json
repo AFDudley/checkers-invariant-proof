@@ -1,0 +1,95 @@
+{
+  "id": "derived-chk-cf1",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If an ablation-matrix reports a benchmark-report then a fleet-worker executes the benchmark-report.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check p20 exits 1 with p20_ablations error 'missing reports/ablation_matrix.json'.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check p20; it exits 1 with ok=false today and exits 0 with ok=true once satisfied.\nWhat constraints apply? State them in plain prose. Run full ablation matrix across lookahead depths d in {0, 2, 4}, All-Draws vs Single-Root targets, and Raw NN vs SAE vs CUDD vs ABC vs Hand-Crafted representations across kelce, arcade, and marks with fixed seeds; write reports/ablation_matrix.json.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) reports/ablation_matrix.json\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Execute complete Tier 2 ablation matrix across kelce, arcade, and marks.",
+  "restatement": "If an ablation-matrix reports a benchmark-report X1 then a fleet-worker executes the benchmark-report X1.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If an ablation-matrix reports a benchmark-report X1 then a fleet-worker executes the benchmark-report X1."
+    }
+  ],
+  "goal": "If an ablation-matrix reports a benchmark-report X1 then a fleet-worker executes the benchmark-report X1.",
+  "acceptance_criteria": [
+    "If an ablation-matrix reports a benchmark-report X1 then a fleet-worker executes the benchmark-report X1. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If an ablation-matrix reports a benchmark-report X1 then a fleet-worker executes the benchmark-report X1. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If an ablation-matrix reports a benchmark-report X1 then a fleet-worker executes the benchmark-report X1. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If an ablation-matrix reports a benchmark-report X1 then a fleet-worker executes the benchmark-report X1. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 30,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "p20"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "acceptance": "Execute complete Tier 2 ablation matrix across kelce, arcade, and marks.",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}

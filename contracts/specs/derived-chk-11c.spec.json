@@ -1,0 +1,95 @@
+{
+  "id": "derived-chk-11c",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a codegen-emitter emits a cuda-kernel then the codegen-emitter emits an smt-obligation.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check p05 exits 1 with p05_codegen_files error listing missing lean/CheckersCore/Codegen.lean, cpp/generated/checkers_ir.cuh, and cpp/generated/checkers_ir.sha256.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check p05; it exits 1 with ok=false today and exits 0 with ok=true once satisfied.\nWhat constraints apply? State them in plain prose. Implement deterministic Lean codegen in lean/CheckersCore/Codegen.lean emitting SMT-LIB2 QF_BV obligations and cpp/generated/checkers_ir.cuh stamped with SHA-256 in cpp/generated/checkers_ir.sha256; extend scripts/gate.sh with 10^6-board Lean-vs-C++/CUDA differential equivalence and Stratum 5 enum-mutation checks; zero hand-maintained duplicate rules engines.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) lean/CheckersCore/Codegen.lean, cpp/generated/checkers_ir.cuh, scripts/gate.sh\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Lower closed CheckersCore types directly without raw untyped escape hatches.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Emit deterministic SMT-LIB2 QF_BV queries and SHA-256-locked cpp/generated/checkers_ir.cuh from CheckersCore.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Wire 10^6-board Lean-vs-CUDA differential equivalence and enum totality mutation checks into scripts/gate.sh.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.",
+  "restatement": "If a codegen-emitter X1 emits a cuda-kernel then the codegen-emitter X1 emits a smt-obligation.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a codegen-emitter X1 emits a cuda-kernel then the codegen-emitter X1 emits a smt-obligation."
+    }
+  ],
+  "goal": "If a codegen-emitter X1 emits a cuda-kernel then the codegen-emitter X1 emits a smt-obligation.",
+  "acceptance_criteria": [
+    "If a codegen-emitter X1 emits a cuda-kernel then the codegen-emitter X1 emits a smt-obligation. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a codegen-emitter X1 emits a cuda-kernel then the codegen-emitter X1 emits a smt-obligation. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a codegen-emitter X1 emits a cuda-kernel then the codegen-emitter X1 emits a smt-obligation. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a codegen-emitter X1 emits a cuda-kernel then the codegen-emitter X1 emits a smt-obligation. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 120,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "p05"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "acceptance": "Lower closed CheckersCore types directly without raw untyped escape hatches.",
+      "form": "work",
+      "phase": "stratum_1"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "acceptance": "Emit deterministic SMT-LIB2 QF_BV queries and SHA-256-locked cpp/generated/checkers_ir.cuh from CheckersCore.",
+      "form": "work",
+      "phase": "stratum_3"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "acceptance": "Wire 10^6-board Lean-vs-CUDA differential equivalence and enum totality mutation checks into scripts/gate.sh.",
+      "form": "work",
+      "phase": "stratum_5"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_6",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    }
+  ],
+  "invariant_ids": [
+    "CHK-003"
+  ]
+}

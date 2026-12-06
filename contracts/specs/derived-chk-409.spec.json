@@ -1,0 +1,95 @@
+{
+  "id": "derived-chk-409",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a checkers-core distills a bitboard-expr then the checkers-core validates the bitboard-expr.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check p10 exits 1 with p10_distill_ir error listing missing ml/distill_ir.py and reports/distill_4pc.json.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check p10; it exits 1 with ok=false today and exits 0 with ok=true once satisfied.\nWhat constraints apply? State them in plain prose. Implement ml/distill_ir.py compiling top SAE latents into strict Lean-typed BitboardExpr and PolicyExpr ASTs via parallel beam/enumerative synthesis sharded across kelce, arcade, and marks; rank candidate features by 1-ply inductive leakage reduction (not raw accuracy); validate every emitted AST parses in Lean 4; write reports/distill_4pc.json.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) ml/distill_ir.py and reports/distill_4pc.json\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Emit strictly closed Lean-typed BitboardExpr and PolicyExpr ASTs from SAE latents.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Distill 4-piece SAE latents into strict BitboardExpr ASTs ranked by inductive leakage.",
+  "restatement": "If a checkers-core X1 distills a bitboard-expr X2 then the checkers-core X1 validates the bitboard-expr X2.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a checkers-core X1 distills a bitboard-expr X2 then the checkers-core X1 validates the bitboard-expr X2."
+    }
+  ],
+  "goal": "If a checkers-core X1 distills a bitboard-expr X2 then the checkers-core X1 validates the bitboard-expr X2.",
+  "acceptance_criteria": [
+    "If a checkers-core X1 distills a bitboard-expr X2 then the checkers-core X1 validates the bitboard-expr X2. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a checkers-core X1 distills a bitboard-expr X2 then the checkers-core X1 validates the bitboard-expr X2. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a checkers-core X1 distills a bitboard-expr X2 then the checkers-core X1 validates the bitboard-expr X2. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a checkers-core X1 distills a bitboard-expr X2 then the checkers-core X1 validates the bitboard-expr X2. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 120,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "p10"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "acceptance": "Emit strictly closed Lean-typed BitboardExpr and PolicyExpr ASTs from SAE latents.",
+      "form": "work",
+      "phase": "stratum_1"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "acceptance": "Distill 4-piece SAE latents into strict BitboardExpr ASTs ranked by inductive leakage.",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-001"
+  ]
+}

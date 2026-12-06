@@ -1,0 +1,96 @@
+{
+  "id": "derived-chk-edb",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a baseline-suite reports a gate-report then a hybrid-proof certifies a lrat-certificate.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check p16 exits 1 with p16_gate_6pc error listing missing lean/CheckersProofs/Slice6pc.lean and reports/stage2_gate.json.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check p16; it exits 1 with ok=false today and exits 0 with ok=true once satisfied.\nWhat constraints apply? State them in plain prose. Certify 6-piece Pareto points via Bitwuzla unsat and Lean 4 bv_decide in lean/CheckersProofs/Slice6pc.lean across marks, arcade, and kelce (zero sorry, clean #print axioms); write reports/stage2_gate.json recording decision (GO vs PIVOT based on >=5x ProofSize improvement over CUDD/ABC and hand-crafted with UNSAT <= 30 min), proof_size_ratio_vs_bdd, and bitwuzla_max_sec.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) lean/CheckersProofs/Slice6pc.lean and reports/stage2_gate.json\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Verify Slice6pc.lean proves Alternating Closure with zero sorry and clean #print axioms.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Formally certify 6-piece proofs and emit the mechanical Stage 2 Go/No-Go gate report.",
+  "restatement": "If a baseline-suite reports a gate-report then a hybrid-proof certifies a lrat-certificate.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a baseline-suite reports a gate-report then a hybrid-proof certifies a lrat-certificate."
+    }
+  ],
+  "goal": "If a baseline-suite reports a gate-report then a hybrid-proof certifies a lrat-certificate.",
+  "acceptance_criteria": [
+    "If a baseline-suite reports a gate-report then a hybrid-proof certifies a lrat-certificate. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a baseline-suite reports a gate-report then a hybrid-proof certifies a lrat-certificate. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a baseline-suite reports a gate-report then a hybrid-proof certifies a lrat-certificate. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a baseline-suite reports a gate-report then a hybrid-proof certifies a lrat-certificate. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 1800,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "p16"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "acceptance": "Verify Slice6pc.lean proves Alternating Closure with zero sorry and clean #print axioms.",
+      "form": "work",
+      "phase": "stratum_2"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "acceptance": "Formally certify 6-piece proofs and emit the mechanical Stage 2 Go/No-Go gate report.",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-004",
+    "CHK-006"
+  ]
+}

@@ -1,0 +1,96 @@
+{
+  "id": "derived-chk-07e",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a checkers-core applies an atomic-move then the checkers-core validates a board-state.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check p03 exits 1 with p03_transition_defs error 'missing lean/CheckersCore/Transition.lean'.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check p03; it exits 1 with ok=false today and exits 0 with ok=true once satisfied.\nWhat constraints apply? State them in plain prose. Implement odd/even row diagonal masks over 32 playable squares, mandatory capture check hasAnyJump, atomic mid-jump continuation semantics, king-row promotion-stop rule, isLegal, and apply in lean/CheckersCore/Transition.lean; zero sorry; autoImplicit false.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) lean/CheckersCore/Transition.lean\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Consume closed BoardState and AtomicMove types inside CheckersCore.Transition.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Preserve zero-sorry and invariant separation while implementing English draughts transition rules.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Implement exact atomic English draughts transitions hasAnyJump, isLegal, and apply in lean/CheckersCore/Transition.lean.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.",
+  "restatement": "If a checkers-core X1 applies an atomic-move then the checkers-core X1 validates a board-state.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a checkers-core X1 applies an atomic-move then the checkers-core X1 validates a board-state."
+    }
+  ],
+  "goal": "If a checkers-core X1 applies an atomic-move then the checkers-core X1 validates a board-state.",
+  "acceptance_criteria": [
+    "If a checkers-core X1 applies an atomic-move then the checkers-core X1 validates a board-state. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a checkers-core X1 applies an atomic-move then the checkers-core X1 validates a board-state. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a checkers-core X1 applies an atomic-move then the checkers-core X1 validates a board-state. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a checkers-core X1 applies an atomic-move then the checkers-core X1 validates a board-state. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        }
+      ],
+      "timeout_seconds": 120,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "p03"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "acceptance": "Consume closed BoardState and AtomicMove types inside CheckersCore.Transition.",
+      "form": "work",
+      "phase": "stratum_1"
+    },
+    {
+      "acceptance": "Preserve zero-sorry and invariant separation while implementing English draughts transition rules.",
+      "form": "work",
+      "phase": "stratum_2"
+    },
+    {
+      "acceptance": "Implement exact atomic English draughts transitions hasAnyJump, isLegal, and apply in lean/CheckersCore/Transition.lean.",
+      "form": "work",
+      "phase": "stratum_3"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_6",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    }
+  ],
+  "invariant_ids": [
+    "CHK-000",
+    "CHK-002"
+  ]
+}

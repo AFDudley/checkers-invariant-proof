@@ -1,3 +1,5 @@
 pebbles.db
 events.jsonl.lock
 pebbles.db.rebuild.lock
+reducer_ledger.jsonl
+reducer_ledger.jsonl.lock

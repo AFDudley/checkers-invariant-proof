@@ -1,0 +1,95 @@
+{
+  "id": "derived-chk-265",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a neural-model trains a sae-latent then the neural-model reports a benchmark-report.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check p09 exits 1 with p09_resnet_sae error listing missing ml/train_az_sae.py and reports/train_4pc.json.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check p09; it exits 1 with ok=false today and exits 0 with ok=true once satisfied.\nWhat constraints apply? State them in plain prose. Implement ml/train_az_sae.py training a 6-block 128-channel value/policy ResNet (>99.5% 4pc WLD accuracy) and Top-k Sparse Autoencoder (8x-16x expansion) on kelce RTX 5090/5070 with deterministic seeds against the 4-piece retrograde oracle slices; write reports/train_4pc.json recording val_wld_accuracy, sae_l0, reconstruction MSE, and checkpoint_sha256.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) ml/train_az_sae.py and reports/train_4pc.json\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Train 4-piece value/policy ResNet and Top-k SAE with deterministic benchmark metrics.",
+  "restatement": "If a neural-model X1 trains a sae-latent then the neural-model X1 reports a benchmark-report.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a neural-model X1 trains a sae-latent then the neural-model X1 reports a benchmark-report."
+    }
+  ],
+  "goal": "If a neural-model X1 trains a sae-latent then the neural-model X1 reports a benchmark-report.",
+  "acceptance_criteria": [
+    "If a neural-model X1 trains a sae-latent then the neural-model X1 reports a benchmark-report. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a neural-model X1 trains a sae-latent then the neural-model X1 reports a benchmark-report. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a neural-model X1 trains a sae-latent then the neural-model X1 reports a benchmark-report. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a neural-model X1 trains a sae-latent then the neural-model X1 reports a benchmark-report. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 60,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "p09"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "acceptance": "Train 4-piece value/policy ResNet and Top-k SAE with deterministic benchmark metrics.",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}

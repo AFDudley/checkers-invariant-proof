@@ -1,0 +1,95 @@
+{
+  "id": "derived-chk-223",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a baseline-suite evaluates a slice-manifest then the baseline-suite reports a benchmark-report.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check p08 exits 1 with p08_baselines_4pc error listing missing baselines/run_baselines.py and reports/baselines_4pc.json.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check p08; it exits 1 with ok=false today and exits 0 with ok=true once satisfied.\nWhat constraints apply? State them in plain prose. Implement baselines/run_baselines.py running Baseline 1 (Explicit + zstd), Baseline 2 (CUDD BDD with sifting, Berkeley ABC AIG resyn2/dc2, and CART decision trees with don't-care minimization outside closed strategies), and Baseline 3 (hand-crafted checkers features) on 4-piece All-Draws and 10 Single-Root targets; assert zero classification errors against the retrograde oracle; write reports/baselines_4pc.json.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) baselines/run_baselines.py and reports/baselines_4pc.json\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by other pebbles in the 22-pebble DAG.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Execute all three mandatory non-NN baselines on 4-piece targets and emit verified benchmark JSON.",
+  "restatement": "If a baseline-suite X1 evaluates a slice-manifest then the baseline-suite X1 reports a benchmark-report.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a baseline-suite X1 evaluates a slice-manifest then the baseline-suite X1 reports a benchmark-report."
+    }
+  ],
+  "goal": "If a baseline-suite X1 evaluates a slice-manifest then the baseline-suite X1 reports a benchmark-report.",
+  "acceptance_criteria": [
+    "If a baseline-suite X1 evaluates a slice-manifest then the baseline-suite X1 reports a benchmark-report. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a baseline-suite X1 evaluates a slice-manifest then the baseline-suite X1 reports a benchmark-report. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a baseline-suite X1 evaluates a slice-manifest then the baseline-suite X1 reports a benchmark-report. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a baseline-suite X1 evaluates a slice-manifest then the baseline-suite X1 reports a benchmark-report. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        }
+      ],
+      "timeout_seconds": 120,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "p08"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Owned by other pebbles in the 22-pebble DAG."
+    },
+    {
+      "acceptance": "Execute all three mandatory non-NN baselines on 4-piece targets and emit verified benchmark JSON.",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}

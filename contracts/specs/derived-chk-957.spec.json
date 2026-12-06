@@ -1,0 +1,95 @@
+{
+  "id": "derived-chk-957",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a retrograde-oracle generates a slice-manifest then the retrograde-oracle verifies a benchmark-report.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check p13 exits 1 with p13_slices_6pc error 'missing reports/slices_6pc.json'.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check p13; it exits 1 with ok=false today and exits 0 with ok=true once satisfied.\nWhat constraints apply? State them in plain prose. Run material-sliced CUDA retrograde on kelce RTX 5090 for all <=6-piece positions (1.3e8 states) using strictly generated checkers_ir.cuh; cross-check 4-piece subset bit-identical; emit reports/slices_6pc.json containing the required 6-piece manifest fields (piece count, all draws count, 10 canonical single-root openings, and IR SHA-256).\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) cpp/retrograde/solve_tb.cu and reports/slices_6pc.json\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by Stage 0 pebbles.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by Stage 0 pebbles.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by Stage 0 pebbles.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by Stage 0 pebbles.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by Stage 0 pebbles.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by Stage 0 pebbles.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Generate complete <=6-piece retrograde oracle and canonical benchmark slice manifest on kelce.",
+  "restatement": "If a retrograde-oracle X1 generates a slice-manifest then the retrograde-oracle X1 verifies a benchmark-report.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a retrograde-oracle X1 generates a slice-manifest then the retrograde-oracle X1 verifies a benchmark-report."
+    }
+  ],
+  "goal": "If a retrograde-oracle X1 generates a slice-manifest then the retrograde-oracle X1 verifies a benchmark-report.",
+  "acceptance_criteria": [
+    "If a retrograde-oracle X1 generates a slice-manifest then the retrograde-oracle X1 verifies a benchmark-report. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a retrograde-oracle X1 generates a slice-manifest then the retrograde-oracle X1 verifies a benchmark-report. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a retrograde-oracle X1 generates a slice-manifest then the retrograde-oracle X1 verifies a benchmark-report. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a retrograde-oracle X1 generates a slice-manifest then the retrograde-oracle X1 verifies a benchmark-report. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 120,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "p13"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Owned by Stage 0 pebbles."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Owned by Stage 0 pebbles."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Owned by Stage 0 pebbles."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Owned by Stage 0 pebbles."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Owned by Stage 0 pebbles."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Owned by Stage 0 pebbles."
+    },
+    {
+      "acceptance": "Generate complete <=6-piece retrograde oracle and canonical benchmark slice manifest on kelce.",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}
