@@ -42,11 +42,14 @@
       become: true
       when: ansible_facts['os_family'] == "Debian"
 
-    - name: Create the per-user fleet-tools build directory
+    - name: Create the per-user fleet-tools and .local/bin directories
       ansible.builtin.file:
-        path: "{{ fleet_tools_dir }}"
+        path: "{{ item }}"
         state: directory
         mode: "0755"
+      loop:
+        - "{{ fleet_tools_dir }}"
+        - "{{ fleet_user_home }}/.local/bin"
 
     # --- Bitwuzla (SMT solver; LRAT/bv_decide certification, CHK-007) -----
     - name: Clone bitwuzla at the pinned release tag
@@ -55,18 +58,17 @@
         dest: "{{ fleet_tools_dir }}/bitwuzla"
         version: "{{ bitwuzla_version }}"
 
-    - name: Configure the bitwuzla release build
+    - name: Configure the bitwuzla release build (user prefix, no sudo)
       ansible.builtin.command:
-        cmd: python3 ./configure.py
+        cmd: "python3 ./configure.py --prefix {{ fleet_user_home }}/.local"
         chdir: "{{ fleet_tools_dir }}/bitwuzla"
         creates: "{{ fleet_tools_dir }}/bitwuzla/build/build.ninja"
 
-    - name: Build and install bitwuzla
+    - name: Build and install bitwuzla into ~/.local/bin
       ansible.builtin.command:
         cmd: ninja install
         chdir: "{{ fleet_tools_dir }}/bitwuzla/build"
-        creates: /usr/local/bin/bitwuzla
-      become: true
+        creates: "{{ fleet_user_home }}/.local/bin/bitwuzla"
 
     # --- Berkeley abc (AIG baseline, reports/baselines_*.json) ------------
     - name: Clone berkeley-abc/abc at the pinned commit
@@ -75,19 +77,18 @@
         dest: "{{ fleet_tools_dir }}/abc"
         version: "{{ abc_commit }}"
 
-    - name: Build abc
+    - name: Build abc (no readline dependency)
       ansible.builtin.command:
-        cmd: "make -j{{ ansible_facts['processor_vcpus'] | default(2) }}"
+        cmd: "make ABC_USE_NO_READLINE=1 -j{{ ansible_facts['processor_vcpus'] | default(2) }}"
         chdir: "{{ fleet_tools_dir }}/abc"
         creates: "{{ fleet_tools_dir }}/abc/abc"
 
-    - name: Install the abc binary onto PATH
+    - name: Install the abc binary into ~/.local/bin
       ansible.builtin.copy:
         src: "{{ fleet_tools_dir }}/abc/abc"
-        dest: /usr/local/bin/abc
+        dest: "{{ fleet_user_home }}/.local/bin/abc"
         remote_src: true
         mode: "0755"
-      become: true
 
     # --- dd[cudd] (BDD baseline, reports/baselines_*.json) ----------------
     - name: Create the Python venv for the dd/CUDD build
@@ -110,6 +111,7 @@
         rm -rf "$workdir"
         mkdir -p "$workdir"
         cd "$workdir"
+        "$venv/bin/pip" install --upgrade pip setuptools wheel cython
         "$venv/bin/pip" download --no-deps dd --no-binary dd
         tar -xzf dd-*.tar.gz
         cd dd-*/
