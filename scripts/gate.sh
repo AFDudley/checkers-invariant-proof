@@ -240,6 +240,10 @@ elif target == "p22":
 elif target:
     fail("unknown_target", f"unknown --check target: {target}")
 
-print(json.dumps({"ok": ok, "target": target or "default", "checks": checks}))
+flat = {"ok": ok, "target": target or "default"}
+for k, v in checks.items():
+    flat[k] = bool(v.get("ok", False))
+flat["checks"] = checks
+print(json.dumps(flat))
 sys.exit(0 if ok else 1)
 PYEOF
