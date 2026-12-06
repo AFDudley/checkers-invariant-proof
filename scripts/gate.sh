@@ -171,6 +171,38 @@ elif target == "p03":
         [r"\bdef\s+hasAnyJump\b", r"\bdef\s+isLegal\b", r"\bdef\s+apply\b"],
     ):
         run_lake_build("p03_lake_build", "CheckersCore.Transition")
+elif target == "p04a":
+    if require_regex(
+        "p04a_reachability",
+        "lean/CheckersCore/Reachability.lean",
+        [r"\btheorem\b"],
+    ):
+        run_lake_build("p04a_lake_build", "CheckersCore.Reachability")
+elif target == "p04b":
+    if require_regex(
+        "p04b_perft",
+        "lean/CheckersCore/Perft.lean",
+        [r"\bperft\b", r"\btheorem\b"],
+    ):
+        run_lake_build("p04b_lake_build", "CheckersCore.Perft")
+elif target == "p04c":
+    if require_regex(
+        "p04c_theorems",
+        "lean/CheckersCore/Theorems.lean",
+        [r"\btheorem\b", r"\bValidState\b", r"#print axioms"],
+    ):
+        if run_lake_build("p04c_lake_build", "CheckersCore.Theorems"):
+            ax = subprocess.run(
+                ["lake", "env", "lean", "CheckersCore/Theorems.lean"],
+                cwd=root / "lean",
+                capture_output=True,
+                text=True,
+            )
+            out = ax.stdout + ax.stderr
+            if ax.returncode != 0 or "sorryAx" in out or "depends on axioms" not in out:
+                fail("p04c_axioms", out[-800:])
+            else:
+                pass_("p04c_axioms")
 elif target == "p04":
     if require_regex(
         "p04_theorems",
@@ -217,6 +249,10 @@ elif target == "p13":
     require_json_keys("p13_slices_6pc", "reports/slices_6pc.json", ["piece_count", "all_draws_count", "single_root_openings", "ir_sha256"])
 elif target == "p14":
     require_json_keys("p14_baselines_6pc", "reports/baselines_6pc.json", ["explicit", "cudd_bdd", "abc_aig", "hand_crafted"])
+elif target == "p15a":
+    require_json_keys("p15a_train_6pc", "reports/train_6pc.json", ["val_wld_accuracy", "sae_l0", "checkpoint_sha256"])
+elif target == "p15b":
+    require_json_keys("p15b_cegar_6pc", "reports/cegar_6pc.json", ["pareto_frontier", "lookahead_depths", "unclosed_exits"])
 elif target == "p15":
     require_json_keys("p15_cegar_6pc", "reports/cegar_6pc.json", ["pareto_frontier", "lookahead_depths", "unclosed_exits"])
 elif target == "p16":
@@ -225,8 +261,18 @@ elif target == "p16":
         require_json_keys("p16_gate_json", "reports/stage2_gate.json", ["decision", "proof_size_ratio_vs_bdd", "bitwuzla_max_sec"])
 elif target == "p17":
     require_json_keys("p17_slices_8pc", "reports/slices_8pc.json", ["piece_count", "material_slices", "ir_sha256"])
+elif target == "p18a":
+    require_json_keys("p18a_train_8pc", "reports/train_8pc.json", ["val_wld_accuracy", "sae_l0", "checkpoint_sha256"])
+elif target == "p18b":
+    require_json_keys("p18b_cegar_8pc", "reports/cegar_8pc.json", ["pareto_frontier", "smt_iterations", "unclosed_exits"])
 elif target == "p18":
     require_json_keys("p18_cegar_8pc", "reports/cegar_8pc.json", ["pareto_frontier", "smt_iterations", "unclosed_exits"])
+elif target == "p19a":
+    require_json_keys("p19a_baselines_8pc", "reports/baselines_8pc.json", ["explicit", "cudd_bdd", "abc_aig", "hand_crafted"])
+elif target == "p19b":
+    if require_files("p19b_cert_8pc", ["lean/CheckersProofs/Slice8pc.lean", "reports/cert_8pc.json"]):
+        run_lake_build("p19b_lake_build", "CheckersProofs.Slice8pc")
+        require_json_keys("p19b_cert_json", "reports/cert_8pc.json", ["bitwuzla_unsat", "proof_size", "lrat_bytes"])
 elif target == "p19":
     if require_files("p19_cert_8pc", ["lean/CheckersProofs/Slice8pc.lean", "reports/cert_8pc.json", "reports/baselines_8pc.json"]):
         run_lake_build("p19_lake_build", "CheckersProofs.Slice8pc")
