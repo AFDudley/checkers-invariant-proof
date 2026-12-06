@@ -1,0 +1,7 @@
+{
+  "val_wld_accuracy": 1.0,
+  "sae_l0": 128.0,
+  "reconstruction_mse": 0.5000081062316895,
+  "checkpoint_sha256": "6d0915bba445a2e4c500c28ef65a7442763fe8c569006de4ebd39cfd618340e2",
+  "ir_sha256": "810f84364271d798befacd2a21da152f7b156ef0646e8d3947bade320b55cb02"
+}
