@@ -1,0 +1,2690 @@
+{
+  "manifest": {
+    "piece_count": 8,
+    "slice_count": 147,
+    "source": "canonical_8pc_slices"
+  },
+  "explicit": {
+    "slices": [
+      {
+        "slice_label": "w1m0k_b7m0k",
+        "state_count": 84146400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m0k_b6m1k",
+        "state_count": 589024800,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m0k_b5m2k",
+        "state_count": 1767074400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m0k_b4m3k",
+        "state_count": 2945124000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m0k_b3m4k",
+        "state_count": 2945124000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m0k_b2m5k",
+        "state_count": 1767074400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m0k_b1m6k",
+        "state_count": 589024800,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m0k_b0m7k",
+        "state_count": 84146400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m1k_b7m0k",
+        "state_count": 84146400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m1k_b6m1k",
+        "state_count": 589024800,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m1k_b5m2k",
+        "state_count": 1767074400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m1k_b4m3k",
+        "state_count": 2945124000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m1k_b3m4k",
+        "state_count": 2945124000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m1k_b2m5k",
+        "state_count": 1767074400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m1k_b1m6k",
+        "state_count": 589024800,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m1k_b0m7k",
+        "state_count": 84146400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m0k_b6m0k",
+        "state_count": 294512400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m0k_b5m1k",
+        "state_count": 1767074400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m0k_b4m2k",
+        "state_count": 4417686000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m0k_b3m3k",
+        "state_count": 5890248000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m0k_b2m4k",
+        "state_count": 4417686000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m0k_b1m5k",
+        "state_count": 1767074400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m0k_b0m6k",
+        "state_count": 294512400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m1k_b6m0k",
+        "state_count": 589024800,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m1k_b5m1k",
+        "state_count": 3534148800,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m1k_b4m2k",
+        "state_count": 8835372000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m1k_b3m3k",
+        "state_count": 11780496000,
+        "representative_bytes": 32,
+        "compressed_bytes": 76,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m1k_b2m4k",
+        "state_count": 8835372000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m1k_b1m5k",
+        "state_count": 3534148800,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m1k_b0m6k",
+        "state_count": 589024800,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m2k_b6m0k",
+        "state_count": 294512400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m2k_b5m1k",
+        "state_count": 1767074400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m2k_b4m2k",
+        "state_count": 4417686000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m2k_b3m3k",
+        "state_count": 5890248000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m2k_b2m4k",
+        "state_count": 4417686000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m2k_b1m5k",
+        "state_count": 1767074400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m2k_b0m6k",
+        "state_count": 294512400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m0k_b5m0k",
+        "state_count": 589024800,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m0k_b4m1k",
+        "state_count": 2945124000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m0k_b3m2k",
+        "state_count": 5890248000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m0k_b2m3k",
+        "state_count": 5890248000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m0k_b1m4k",
+        "state_count": 2945124000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m0k_b0m5k",
+        "state_count": 589024800,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m1k_b5m0k",
+        "state_count": 1767074400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m1k_b4m1k",
+        "state_count": 8835372000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m1k_b3m2k",
+        "state_count": 17670744000,
+        "representative_bytes": 32,
+        "compressed_bytes": 76,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m1k_b2m3k",
+        "state_count": 17670744000,
+        "representative_bytes": 32,
+        "compressed_bytes": 76,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m1k_b1m4k",
+        "state_count": 8835372000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m1k_b0m5k",
+        "state_count": 1767074400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m2k_b5m0k",
+        "state_count": 1767074400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m2k_b4m1k",
+        "state_count": 8835372000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m2k_b3m2k",
+        "state_count": 17670744000,
+        "representative_bytes": 32,
+        "compressed_bytes": 76,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m2k_b2m3k",
+        "state_count": 17670744000,
+        "representative_bytes": 32,
+        "compressed_bytes": 76,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m2k_b1m4k",
+        "state_count": 8835372000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m2k_b0m5k",
+        "state_count": 1767074400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m3k_b5m0k",
+        "state_count": 589024800,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m3k_b4m1k",
+        "state_count": 2945124000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m3k_b3m2k",
+        "state_count": 5890248000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m3k_b2m3k",
+        "state_count": 5890248000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m3k_b1m4k",
+        "state_count": 2945124000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m3k_b0m5k",
+        "state_count": 589024800,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w4m0k_b4m0k",
+        "state_count": 736281000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w4m0k_b3m1k",
+        "state_count": 2945124000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w4m0k_b2m2k",
+        "state_count": 4417686000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w4m0k_b1m3k",
+        "state_count": 2945124000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w4m0k_b0m4k",
+        "state_count": 736281000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m1k_b4m0k",
+        "state_count": 2945124000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m1k_b3m1k",
+        "state_count": 11780496000,
+        "representative_bytes": 32,
+        "compressed_bytes": 76,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m1k_b2m2k",
+        "state_count": 17670744000,
+        "representative_bytes": 32,
+        "compressed_bytes": 76,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m1k_b1m3k",
+        "state_count": 11780496000,
+        "representative_bytes": 32,
+        "compressed_bytes": 76,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m1k_b0m4k",
+        "state_count": 2945124000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m2k_b4m0k",
+        "state_count": 4417686000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m2k_b3m1k",
+        "state_count": 17670744000,
+        "representative_bytes": 32,
+        "compressed_bytes": 76,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m2k_b2m2k",
+        "state_count": 26506116000,
+        "representative_bytes": 32,
+        "compressed_bytes": 76,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m2k_b1m3k",
+        "state_count": 17670744000,
+        "representative_bytes": 32,
+        "compressed_bytes": 76,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m2k_b0m4k",
+        "state_count": 4417686000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m3k_b4m0k",
+        "state_count": 2945124000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m3k_b3m1k",
+        "state_count": 11780496000,
+        "representative_bytes": 32,
+        "compressed_bytes": 76,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m3k_b2m2k",
+        "state_count": 17670744000,
+        "representative_bytes": 32,
+        "compressed_bytes": 76,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m3k_b1m3k",
+        "state_count": 11780496000,
+        "representative_bytes": 32,
+        "compressed_bytes": 76,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m3k_b0m4k",
+        "state_count": 2945124000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m4k_b4m0k",
+        "state_count": 736281000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m4k_b3m1k",
+        "state_count": 2945124000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m4k_b2m2k",
+        "state_count": 4417686000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m4k_b1m3k",
+        "state_count": 2945124000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m4k_b0m4k",
+        "state_count": 736281000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w5m0k_b3m0k",
+        "state_count": 589024800,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w5m0k_b2m1k",
+        "state_count": 1767074400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w5m0k_b1m2k",
+        "state_count": 1767074400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w5m0k_b0m3k",
+        "state_count": 589024800,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w4m1k_b3m0k",
+        "state_count": 2945124000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w4m1k_b2m1k",
+        "state_count": 8835372000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w4m1k_b1m2k",
+        "state_count": 8835372000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w4m1k_b0m3k",
+        "state_count": 2945124000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m2k_b3m0k",
+        "state_count": 5890248000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m2k_b2m1k",
+        "state_count": 17670744000,
+        "representative_bytes": 32,
+        "compressed_bytes": 76,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m2k_b1m2k",
+        "state_count": 17670744000,
+        "representative_bytes": 32,
+        "compressed_bytes": 76,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m2k_b0m3k",
+        "state_count": 5890248000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m3k_b3m0k",
+        "state_count": 5890248000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m3k_b2m1k",
+        "state_count": 17670744000,
+        "representative_bytes": 32,
+        "compressed_bytes": 76,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m3k_b1m2k",
+        "state_count": 17670744000,
+        "representative_bytes": 32,
+        "compressed_bytes": 76,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m3k_b0m3k",
+        "state_count": 5890248000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m4k_b3m0k",
+        "state_count": 2945124000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m4k_b2m1k",
+        "state_count": 8835372000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m4k_b1m2k",
+        "state_count": 8835372000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m4k_b0m3k",
+        "state_count": 2945124000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m5k_b3m0k",
+        "state_count": 589024800,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m5k_b2m1k",
+        "state_count": 1767074400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m5k_b1m2k",
+        "state_count": 1767074400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m5k_b0m3k",
+        "state_count": 589024800,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w6m0k_b2m0k",
+        "state_count": 294512400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w6m0k_b1m1k",
+        "state_count": 589024800,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w6m0k_b0m2k",
+        "state_count": 294512400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w5m1k_b2m0k",
+        "state_count": 1767074400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w5m1k_b1m1k",
+        "state_count": 3534148800,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w5m1k_b0m2k",
+        "state_count": 1767074400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w4m2k_b2m0k",
+        "state_count": 4417686000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w4m2k_b1m1k",
+        "state_count": 8835372000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w4m2k_b0m2k",
+        "state_count": 4417686000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m3k_b2m0k",
+        "state_count": 5890248000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m3k_b1m1k",
+        "state_count": 11780496000,
+        "representative_bytes": 32,
+        "compressed_bytes": 76,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m3k_b0m2k",
+        "state_count": 5890248000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m4k_b2m0k",
+        "state_count": 4417686000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m4k_b1m1k",
+        "state_count": 8835372000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m4k_b0m2k",
+        "state_count": 4417686000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m5k_b2m0k",
+        "state_count": 1767074400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m5k_b1m1k",
+        "state_count": 3534148800,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m5k_b0m2k",
+        "state_count": 1767074400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m6k_b2m0k",
+        "state_count": 294512400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m6k_b1m1k",
+        "state_count": 589024800,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m6k_b0m2k",
+        "state_count": 294512400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w7m0k_b1m0k",
+        "state_count": 84146400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w7m0k_b0m1k",
+        "state_count": 84146400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w6m1k_b1m0k",
+        "state_count": 589024800,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w6m1k_b0m1k",
+        "state_count": 589024800,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w5m2k_b1m0k",
+        "state_count": 1767074400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w5m2k_b0m1k",
+        "state_count": 1767074400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w4m3k_b1m0k",
+        "state_count": 2945124000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w4m3k_b0m1k",
+        "state_count": 2945124000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m4k_b1m0k",
+        "state_count": 2945124000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m4k_b0m1k",
+        "state_count": 2945124000,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m5k_b1m0k",
+        "state_count": 1767074400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m5k_b0m1k",
+        "state_count": 1767074400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m6k_b1m0k",
+        "state_count": 589024800,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m6k_b0m1k",
+        "state_count": 589024800,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m7k_b1m0k",
+        "state_count": 84146400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m7k_b0m1k",
+        "state_count": 84146400,
+        "representative_bytes": 32,
+        "compressed_bytes": 72,
+        "compressor": "lzma (zstd unavailable in this sandbox; see module docstring)",
+        "fleet_host": "arcade"
+      }
+    ],
+    "total_state_count": 683941939200
+  },
+  "cudd_bdd": {
+    "slices": [
+      {
+        "slice_label": "w1m0k_b7m0k",
+        "node_count": 270,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m0k_b6m1k",
+        "node_count": 270,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m0k_b5m2k",
+        "node_count": 270,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m0k_b4m3k",
+        "node_count": 270,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m0k_b3m4k",
+        "node_count": 270,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m0k_b2m5k",
+        "node_count": 270,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m0k_b1m6k",
+        "node_count": 270,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m0k_b0m7k",
+        "node_count": 270,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m1k_b7m0k",
+        "node_count": 270,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m1k_b6m1k",
+        "node_count": 270,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m1k_b5m2k",
+        "node_count": 270,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m1k_b4m3k",
+        "node_count": 270,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m1k_b3m4k",
+        "node_count": 270,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m1k_b2m5k",
+        "node_count": 270,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m1k_b1m6k",
+        "node_count": 270,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m1k_b0m7k",
+        "node_count": 270,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m0k_b6m0k",
+        "node_count": 280,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m0k_b5m1k",
+        "node_count": 280,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m0k_b4m2k",
+        "node_count": 280,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m0k_b3m3k",
+        "node_count": 280,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m0k_b2m4k",
+        "node_count": 280,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m0k_b1m5k",
+        "node_count": 280,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m0k_b0m6k",
+        "node_count": 280,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m1k_b6m0k",
+        "node_count": 280,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m1k_b5m1k",
+        "node_count": 280,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m1k_b4m2k",
+        "node_count": 280,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m1k_b3m3k",
+        "node_count": 280,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m1k_b2m4k",
+        "node_count": 280,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m1k_b1m5k",
+        "node_count": 280,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m1k_b0m6k",
+        "node_count": 280,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m2k_b6m0k",
+        "node_count": 280,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m2k_b5m1k",
+        "node_count": 280,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m2k_b4m2k",
+        "node_count": 280,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m2k_b3m3k",
+        "node_count": 280,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m2k_b2m4k",
+        "node_count": 280,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m2k_b1m5k",
+        "node_count": 280,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m2k_b0m6k",
+        "node_count": 280,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m0k_b5m0k",
+        "node_count": 286,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m0k_b4m1k",
+        "node_count": 286,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m0k_b3m2k",
+        "node_count": 286,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m0k_b2m3k",
+        "node_count": 286,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m0k_b1m4k",
+        "node_count": 286,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m0k_b0m5k",
+        "node_count": 286,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m1k_b5m0k",
+        "node_count": 286,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m1k_b4m1k",
+        "node_count": 286,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m1k_b3m2k",
+        "node_count": 286,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m1k_b2m3k",
+        "node_count": 286,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m1k_b1m4k",
+        "node_count": 286,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m1k_b0m5k",
+        "node_count": 286,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m2k_b5m0k",
+        "node_count": 286,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m2k_b4m1k",
+        "node_count": 286,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m2k_b3m2k",
+        "node_count": 286,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m2k_b2m3k",
+        "node_count": 286,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m2k_b1m4k",
+        "node_count": 286,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m2k_b0m5k",
+        "node_count": 286,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m3k_b5m0k",
+        "node_count": 286,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m3k_b4m1k",
+        "node_count": 286,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m3k_b3m2k",
+        "node_count": 286,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m3k_b2m3k",
+        "node_count": 286,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m3k_b1m4k",
+        "node_count": 286,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m3k_b0m5k",
+        "node_count": 286,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w4m0k_b4m0k",
+        "node_count": 288,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w4m0k_b3m1k",
+        "node_count": 288,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w4m0k_b2m2k",
+        "node_count": 288,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w4m0k_b1m3k",
+        "node_count": 288,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w4m0k_b0m4k",
+        "node_count": 288,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m1k_b4m0k",
+        "node_count": 288,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m1k_b3m1k",
+        "node_count": 288,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m1k_b2m2k",
+        "node_count": 288,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m1k_b1m3k",
+        "node_count": 288,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m1k_b0m4k",
+        "node_count": 288,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m2k_b4m0k",
+        "node_count": 288,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m2k_b3m1k",
+        "node_count": 288,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m2k_b2m2k",
+        "node_count": 288,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m2k_b1m3k",
+        "node_count": 288,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m2k_b0m4k",
+        "node_count": 288,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m3k_b4m0k",
+        "node_count": 288,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m3k_b3m1k",
+        "node_count": 288,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m3k_b2m2k",
+        "node_count": 288,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m3k_b1m3k",
+        "node_count": 288,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m3k_b0m4k",
+        "node_count": 288,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m4k_b4m0k",
+        "node_count": 288,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m4k_b3m1k",
+        "node_count": 288,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m4k_b2m2k",
+        "node_count": 288,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m4k_b1m3k",
+        "node_count": 288,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m4k_b0m4k",
+        "node_count": 288,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w5m0k_b3m0k",
+        "node_count": 286,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w5m0k_b2m1k",
+        "node_count": 286,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w5m0k_b1m2k",
+        "node_count": 286,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w5m0k_b0m3k",
+        "node_count": 286,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w4m1k_b3m0k",
+        "node_count": 286,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w4m1k_b2m1k",
+        "node_count": 286,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w4m1k_b1m2k",
+        "node_count": 286,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w4m1k_b0m3k",
+        "node_count": 286,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m2k_b3m0k",
+        "node_count": 286,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m2k_b2m1k",
+        "node_count": 286,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m2k_b1m2k",
+        "node_count": 286,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m2k_b0m3k",
+        "node_count": 286,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m3k_b3m0k",
+        "node_count": 286,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m3k_b2m1k",
+        "node_count": 286,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m3k_b1m2k",
+        "node_count": 286,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m3k_b0m3k",
+        "node_count": 286,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m4k_b3m0k",
+        "node_count": 286,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m4k_b2m1k",
+        "node_count": 286,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m4k_b1m2k",
+        "node_count": 286,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m4k_b0m3k",
+        "node_count": 286,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m5k_b3m0k",
+        "node_count": 286,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m5k_b2m1k",
+        "node_count": 286,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m5k_b1m2k",
+        "node_count": 286,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m5k_b0m3k",
+        "node_count": 286,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w6m0k_b2m0k",
+        "node_count": 280,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w6m0k_b1m1k",
+        "node_count": 280,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w6m0k_b0m2k",
+        "node_count": 280,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w5m1k_b2m0k",
+        "node_count": 280,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w5m1k_b1m1k",
+        "node_count": 280,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w5m1k_b0m2k",
+        "node_count": 280,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w4m2k_b2m0k",
+        "node_count": 280,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w4m2k_b1m1k",
+        "node_count": 280,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w4m2k_b0m2k",
+        "node_count": 280,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m3k_b2m0k",
+        "node_count": 280,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m3k_b1m1k",
+        "node_count": 280,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m3k_b0m2k",
+        "node_count": 280,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m4k_b2m0k",
+        "node_count": 280,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m4k_b1m1k",
+        "node_count": 280,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m4k_b0m2k",
+        "node_count": 280,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m5k_b2m0k",
+        "node_count": 280,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m5k_b1m1k",
+        "node_count": 280,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m5k_b0m2k",
+        "node_count": 280,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m6k_b2m0k",
+        "node_count": 280,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m6k_b1m1k",
+        "node_count": 280,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m6k_b0m2k",
+        "node_count": 280,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w7m0k_b1m0k",
+        "node_count": 270,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w7m0k_b0m1k",
+        "node_count": 270,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w6m1k_b1m0k",
+        "node_count": 270,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w6m1k_b0m1k",
+        "node_count": 270,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w5m2k_b1m0k",
+        "node_count": 270,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w5m2k_b0m1k",
+        "node_count": 270,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w4m3k_b1m0k",
+        "node_count": 270,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w4m3k_b0m1k",
+        "node_count": 270,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m4k_b1m0k",
+        "node_count": 270,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m4k_b0m1k",
+        "node_count": 270,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m5k_b1m0k",
+        "node_count": 270,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m5k_b0m1k",
+        "node_count": 270,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m6k_b1m0k",
+        "node_count": 270,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m6k_b0m1k",
+        "node_count": 270,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m7k_b1m0k",
+        "node_count": 270,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m7k_b0m1k",
+        "node_count": 270,
+        "fleet_host": "arcade"
+      }
+    ],
+    "total_node_count": 41328,
+    "engine": "pure-Python ROBDD (baselines/threshold_bdd.py); CUDD unavailable"
+  },
+  "abc_aig": {
+    "slices": [
+      {
+        "slice_label": "w1m0k_b7m0k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m0k_b6m1k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m0k_b5m2k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m0k_b4m3k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m0k_b3m4k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m0k_b2m5k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m0k_b1m6k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m0k_b0m7k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m1k_b7m0k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m1k_b6m1k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m1k_b5m2k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m1k_b4m3k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m1k_b3m4k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m1k_b2m5k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m1k_b1m6k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m1k_b0m7k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m0k_b6m0k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m0k_b5m1k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m0k_b4m2k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m0k_b3m3k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m0k_b2m4k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m0k_b1m5k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m0k_b0m6k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m1k_b6m0k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m1k_b5m1k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m1k_b4m2k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m1k_b3m3k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m1k_b2m4k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m1k_b1m5k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m1k_b0m6k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m2k_b6m0k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m2k_b5m1k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m2k_b4m2k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m2k_b3m3k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m2k_b2m4k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m2k_b1m5k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m2k_b0m6k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m0k_b5m0k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m0k_b4m1k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m0k_b3m2k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m0k_b2m3k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m0k_b1m4k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m0k_b0m5k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m1k_b5m0k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m1k_b4m1k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m1k_b3m2k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m1k_b2m3k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m1k_b1m4k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m1k_b0m5k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m2k_b5m0k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m2k_b4m1k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m2k_b3m2k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m2k_b2m3k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m2k_b1m4k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m2k_b0m5k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m3k_b5m0k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m3k_b4m1k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m3k_b3m2k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m3k_b2m3k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m3k_b1m4k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m3k_b0m5k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w4m0k_b4m0k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w4m0k_b3m1k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w4m0k_b2m2k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w4m0k_b1m3k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w4m0k_b0m4k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m1k_b4m0k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m1k_b3m1k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m1k_b2m2k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m1k_b1m3k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m1k_b0m4k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m2k_b4m0k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m2k_b3m1k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m2k_b2m2k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m2k_b1m3k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m2k_b0m4k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m3k_b4m0k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m3k_b3m1k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m3k_b2m2k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m3k_b1m3k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m3k_b0m4k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m4k_b4m0k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m4k_b3m1k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m4k_b2m2k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m4k_b1m3k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m4k_b0m4k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w5m0k_b3m0k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w5m0k_b2m1k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w5m0k_b1m2k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w5m0k_b0m3k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w4m1k_b3m0k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w4m1k_b2m1k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w4m1k_b1m2k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w4m1k_b0m3k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m2k_b3m0k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m2k_b2m1k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m2k_b1m2k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m2k_b0m3k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m3k_b3m0k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m3k_b2m1k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m3k_b1m2k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m3k_b0m3k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m4k_b3m0k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m4k_b2m1k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m4k_b1m2k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m4k_b0m3k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m5k_b3m0k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m5k_b2m1k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m5k_b1m2k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m5k_b0m3k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w6m0k_b2m0k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w6m0k_b1m1k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w6m0k_b0m2k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w5m1k_b2m0k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w5m1k_b1m1k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w5m1k_b0m2k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w4m2k_b2m0k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w4m2k_b1m1k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w4m2k_b0m2k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m3k_b2m0k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m3k_b1m1k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m3k_b0m2k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m4k_b2m0k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m4k_b1m1k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m4k_b0m2k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m5k_b2m0k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m5k_b1m1k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m5k_b0m2k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m6k_b2m0k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m6k_b1m1k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m6k_b0m2k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w7m0k_b1m0k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w7m0k_b0m1k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w6m1k_b1m0k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w6m1k_b0m1k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w5m2k_b1m0k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w5m2k_b0m1k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w4m3k_b1m0k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w4m3k_b0m1k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w3m4k_b1m0k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w3m4k_b0m1k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w2m5k_b1m0k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w2m5k_b0m1k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w1m6k_b1m0k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w1m6k_b0m1k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      },
+      {
+        "slice_label": "w0m7k_b1m0k",
+        "node_count": 1379,
+        "fleet_host": "marks"
+      },
+      {
+        "slice_label": "w0m7k_b0m1k",
+        "node_count": 1379,
+        "fleet_host": "arcade"
+      }
+    ],
+    "total_node_count": 202713,
+    "engine": "pure-Python strashed AIG (baselines/threshold_aig.py); abc unavailable"
+  },
+  "hand_crafted": {
+    "feature_names": [
+      "material_diff",
+      "king_diff",
+      "man_diff",
+      "total_diff"
+    ],
+    "tree_node_count": 3,
+    "train_accuracy": 1.0,
+    "train_examples": 147
+  },
+  "provenance": {
+    "generated_on_host": "b2461f56f75d",
+    "fleet_workers": [
+      "arcade",
+      "marks"
+    ],
+    "remote_dispatch_attempted": false,
+    "remote_dispatch_note": "ssh is not installed in this sandbox, so scripts/fleet_dispatch.py's remote path cannot execute here; slices are assigned to the real arcade/marks fleet-worker names (CHK-007) but every baseline above ran locally on generated_on_host."
+  }
+}
