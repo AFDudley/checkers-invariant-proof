@@ -1,9 +1,9 @@
-# `tests/` — Untrusted-Shell Pytest Suite
+# `tests/` — Pure-Stdlib Test Suite
 
-Pytest coverage for `cegar/` (`docs/process.md` Layer 2). Mirrors that
-directory's module layout 1:1 (`tests/cegar/test_<module>.py`). Oracles are
-either `lean/CheckersCore/Transition.lean`'s own `decide`-checked regression
-examples (independent of this Python port) or plain arithmetic/definitional
-checks on the function under test's own stated contract -- never a value
-pinned by running the implementation. `conftest.py` (repo root) puts the
-repo root on `sys.path` so these import `cegar.*` with no packaging config.
+No `pytest` on `PATH` in this sandbox (checked 2026-12-06: no network
+egress, no wheel on disk) despite `.claude/doctrine/testing-python.md`
+naming it as the convention; every test here uses stdlib `unittest`
+instead, mirroring `testing-base.md`/`testing-python.md`'s real-fixture,
+one-assertion-per-reason, independent-oracle conventions on the runner that
+is actually available. Structure mirrors the source tree one directory at
+a time (see `tests/baselines/CLAUDE.md`, `tests/cegar/CLAUDE.md`).
