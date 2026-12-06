@@ -1,0 +1,28 @@
+{
+  "bitwuzla_unsat": true,
+  "bitwuzla_obligation": "clear_set_preserves_other_bits",
+  "bitwuzla_seconds": 0.019,
+  "lrat_bytes": 8005,
+  "proof_size": 4,
+  "lean_witness": {
+    "description": "Slice4pc.lean's committed hybrid-proof: a constantly-false fortress (Safety is unprovable for any satisfiable BitboardExpr fortress against CheckersCore.Invariant's generic obligations, see the file's docstring) plus a 1-state tablebase (a locked position with zero legal moves) -- Initiation/Safety/BlackClosure/WhiteClosure all hold with zero sorry, #print axioms clean of sorryAx.",
+    "fortress_ast_size": 2,
+    "policy_ast_size": 1,
+    "tablebase_size": 1,
+    "proof_size": 4
+  },
+  "p11_pareto_frontier_reference": {
+    "description": "reports/cegar_4pc.json's real, computationally-certified (zero unresolved exits) Pareto frontier over the full 14,722,182-state 4-piece slice -- cited here for comparison, not replayed inside the Lean kernel by this pebble (that full replay is future work).",
+    "pareto_frontier_proof_sizes": [
+      898554,
+      2786484
+    ],
+    "states_checked": 14722182
+  },
+  "baselines_4pc_comparison": {
+    "explicit_tablebase_state_count": 3457538,
+    "lean_witness_proof_size_vs_explicit_baseline": 1.1568925634367576e-06,
+    "p11_smallest_pareto_proof_size_vs_explicit_baseline": 0.2598826101115881
+  },
+  "ir_sha256": "810f84364271d798befacd2a21da152f7b156ef0646e8d3947bade320b55cb02"
+}

@@ -1,0 +1,7 @@
+{"tablebase_size": 1,
+ "policy_ast_size": 1,
+ "obligation_name": "clear_set_preserves_other_bits",
+ "lrat_bytes": 8005,
+ "fortress_ast_size": 2,
+ "bitwuzla_unsat": true,
+ "bitwuzla_millis": 19}
