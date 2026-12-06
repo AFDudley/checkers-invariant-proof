@@ -12,6 +12,24 @@ noun_sg('inductive-leakage', 'inductive-leakage', neutr).
 noun_sg('retrograde-oracle', 'retrograde-oracle', neutr).
 noun_sg('registry', 'registry', neutr).
 noun_sg('invariant', 'invariant', neutr).
+noun_sg('result', 'result', neutr).
+noun_sg('theorem-suite', 'theorem-suite', neutr).
+noun_sg('codegen-emitter', 'codegen-emitter', neutr).
+noun_sg('cuda-kernel', 'cuda-kernel', neutr).
+noun_sg('smt-obligation', 'smt-obligation', neutr).
+noun_sg('fleet-worker', 'fleet-worker', neutr).
+noun_sg('slice-manifest', 'slice-manifest', neutr).
+noun_sg('baseline-suite', 'baseline-suite', neutr).
+noun_sg('benchmark-report', 'benchmark-report', neutr).
+noun_sg('neural-model', 'neural-model', neutr).
+noun_sg('sae-latent', 'sae-latent', neutr).
+noun_sg('cegar-loop', 'cegar-loop', neutr).
+noun_sg('pareto-frontier', 'pareto-frontier', neutr).
+noun_sg('lrat-certificate', 'lrat-certificate', neutr).
+noun_sg('gate-report', 'gate-report', neutr).
+noun_sg('ablation-matrix', 'ablation-matrix', neutr).
+noun_sg('leakage-audit', 'leakage-audit', neutr).
+noun_sg('repro-bundle', 'repro-bundle', neutr).
 tv_finsg('validates', 'validate').
 tv_infpl('validate', 'validate').
 tv_pp('validated', 'validate').
@@ -30,3 +48,45 @@ tv_pp('satisfied', 'satisfy').
 tv_finsg('classifies', 'classify').
 tv_infpl('classify', 'classify').
 tv_pp('classified', 'classify').
+tv_finsg('defines', 'define').
+tv_infpl('define', 'define').
+tv_pp('defined', 'define').
+tv_finsg('proves', 'prove').
+tv_infpl('prove', 'prove').
+tv_pp('proved', 'prove').
+tv_finsg('emits', 'emit').
+tv_infpl('emit', 'emit').
+tv_pp('emitted', 'emit').
+tv_finsg('provisions', 'provision').
+tv_infpl('provision', 'provision').
+tv_pp('provisioned', 'provision').
+tv_finsg('generates', 'generate').
+tv_infpl('generate', 'generate').
+tv_pp('generated', 'generate').
+tv_finsg('evaluates', 'evaluate').
+tv_infpl('evaluate', 'evaluate').
+tv_pp('evaluated', 'evaluate').
+tv_finsg('trains', 'train').
+tv_infpl('train', 'train').
+tv_pp('trained', 'train').
+tv_finsg('distills', 'distill').
+tv_infpl('distill', 'distill').
+tv_pp('distilled', 'distill').
+tv_finsg('closes', 'close').
+tv_infpl('close', 'close').
+tv_pp('closed', 'close').
+tv_finsg('certifies', 'certify').
+tv_infpl('certify', 'certify').
+tv_pp('certified', 'certify').
+tv_finsg('reports', 'report').
+tv_infpl('report', 'report').
+tv_pp('reported', 'report').
+tv_finsg('audits', 'audit').
+tv_infpl('audit', 'audit').
+tv_pp('audited', 'audit').
+tv_finsg('verifies', 'verify').
+tv_infpl('verify', 'verify').
+tv_pp('verified', 'verify').
+tv_finsg('executes', 'execute').
+tv_infpl('execute', 'execute').
+tv_pp('executed', 'execute').
