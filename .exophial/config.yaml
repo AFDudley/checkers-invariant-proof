@@ -51,7 +51,7 @@ phases:
 intake_derivation:
   tiers:
     small: "anthropic/claude-sonnet-5"
-    frontier: "claude-opus-5"
+    frontier: "anthropic/claude-sonnet-5"
   thinking_budgets:
     small: 4000
     frontier: 16000
@@ -64,24 +64,11 @@ intake_derivation:
 worker_model:
   tiers:
     default: "anthropic/claude-sonnet-5"
-    frontier: "anthropic/claude-opus-5"
-    haiku: "anthropic/claude-haiku-5-5"
-    hydrogen: "gemini-4-hydrogen-high"
-    flash: "gemini-3.8-flash-high"
+    frontier: "anthropic/claude-sonnet-5"
   routing:
     default: default
 
 workers:
-  hydrogen:
-    backend: agy
-    model: "gemini-4-hydrogen-high"
-    credential:
-      command: ["cat", "/home/rix/.gemini/antigravity-cli/antigravity-oauth-token"]
-  flash:
-    backend: agy
-    model: "gemini-3.8-flash-high"
-    credential:
-      command: ["cat", "/home/rix/.gemini/antigravity-cli/antigravity-oauth-token"]
   default:
     backend: omp
     credential:
@@ -91,7 +78,7 @@ workers:
     credential:
       command: ["omp", "token", "anthropic"]
 
-# Keep kelce's RTX 5090 100% free for CUDA retrograde and ResNet+SAE training.
+# Pin all judgment and worker execution strictly to Sonnet (also keeps kelce's RTX 5090 free for CUDA/PyTorch).
 judge_tier: default
 
 llm_transport:
