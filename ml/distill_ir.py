@@ -169,6 +169,9 @@ class NotE(BitboardExpr):
 
 
 class PolicyExpr:
+    def select(self, bm: int, wm: int, kg: int) -> tuple[int, int, bool]:
+        raise NotImplementedError
+
     def lean(self) -> str:
         raise NotImplementedError
 
@@ -182,6 +185,9 @@ class Choose(PolicyExpr):
     def __init__(self, move: tuple[int, int, bool]):
         self.from_sq, self.dir, self.is_jump = move
 
+    def select(self, bm, wm, kg) -> tuple[int, int, bool]:
+        return (self.from_sq, self.dir, self.is_jump)
+
     def lean(self) -> str:
         j = "true" if self.is_jump else "false"
         return f".choose {{ fromSq := {self.from_sq}#5, dir := {self.dir}#2, isJump := {j} }}"
@@ -194,11 +200,60 @@ class Ite(PolicyExpr):
     def __init__(self, cond: BitboardExpr, then: PolicyExpr, els: PolicyExpr):
         self.cond, self.then, self.els = cond, then, els
 
+    def select(self, bm, wm, kg) -> tuple[int, int, bool]:
+        branch = self.then if self.cond.eval(bm, wm, kg) else self.els
+        return branch.select(bm, wm, kg)
+
     def lean(self) -> str:
         return f".ite ({self.cond.lean()}) ({self.then.lean()}) ({self.els.lean()})"
 
     def to_json(self) -> dict:
         return {"node": "ite", "cond": self.cond.to_json(), "then": self.then.to_json(), "else": self.els.to_json()}
+
+
+# ---------------------------------------------------------------------------
+# `to_json`'s exact inverse: reconstruct the real `MaskExpr`/`BitboardExpr`/
+# `PolicyExpr` objects (never a second AST shape) from a candidate already
+# committed to `reports/distill_4pc.json` -- `cegar/hybrid_cegar.py` (P11)
+# needs live objects back, not the serialized dict, to call `.eval`/
+# `.select` (the real semantics) when it CEGAR-refines a P10 candidate.
+# ---------------------------------------------------------------------------
+
+def mask_from_json(d: dict) -> MaskExpr:
+    node = d["node"]
+    if node == "blackMask":
+        return MBlack()
+    if node == "whiteMask":
+        return MWhite()
+    if node == "kingsMask":
+        return MKings()
+    raise ValueError(f"unknown MaskExpr node: {node!r}")
+
+
+def bexpr_from_json(d: dict) -> BitboardExpr:
+    node = d["node"]
+    if node == "isEmpty":
+        return IsEmpty(mask_from_json(d["e"]))
+    if node == "isSubset":
+        return IsSubset(mask_from_json(d["l"]), mask_from_json(d["r"]))
+    if node == "popcountAtMost":
+        return PopcountAtMost(d["bound"], mask_from_json(d["e"]))
+    if node == "andE":
+        return AndE(bexpr_from_json(d["l"]), bexpr_from_json(d["r"]))
+    if node == "orE":
+        return OrE(bexpr_from_json(d["l"]), bexpr_from_json(d["r"]))
+    if node == "notE":
+        return NotE(bexpr_from_json(d["e"]))
+    raise ValueError(f"unknown BitboardExpr node: {node!r}")
+
+
+def policy_from_json(d: dict) -> PolicyExpr:
+    node = d["node"]
+    if node == "choose":
+        return Choose((d["fromSq"], d["dir"], d["isJump"]))
+    if node == "ite":
+        return Ite(bexpr_from_json(d["cond"]), policy_from_json(d["then"]), policy_from_json(d["else"]))
+    raise ValueError(f"unknown PolicyExpr node: {node!r}")
 
 
 # ---------------------------------------------------------------------------

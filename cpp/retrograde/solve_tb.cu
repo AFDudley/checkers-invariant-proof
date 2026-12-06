@@ -656,6 +656,38 @@ static std::string sha256OfFile(const std::string &path) {
   return hex;
 }
 
+// Raw per-state dump consumed by `cegar/hybrid_cegar.py` (P11): the exact
+// retrograde oracle `solveHost`/`solveDevice` already computed above, as a
+// flat binary so the CEGAR loop never re-derives WLD or re-implements move
+// generation -- it is strictly a reader of this file's own single
+// authoritative solve. Format: two `uint64_t` headers (`numBoards`, `N =
+// numBoards*2`), then `numBoards` `Board3` records (blackMen/whiteMen/kings,
+// each `uint32_t`, matching `g_boards`'s enumeration order so a state's
+// board is `g_boards[stateIdx/2]` on both ends), then `N` `uint8_t` `cls`
+// bytes, then `N` `int32_t` `dist` values -- the identical arrays
+// `writeJsonReport` summarizes, never a second computation of them. Emitted
+// only when a 3rd CLI arg is given; the default 2-arg invocation this file
+// has always supported is untouched.
+static void writeStateDump(const std::string &path, i64 numBoards, const SolveResult &res) {
+  FILE *f = fopen(path.c_str(), "wb");
+  if (!f) {
+    fprintf(stderr, "solve_tb: cannot open %s for writing\n", path.c_str());
+    exit(1);
+  }
+  uint64_t nb = (uint64_t)numBoards, n = (uint64_t)res.totalStates;
+  fwrite(&nb, sizeof(nb), 1, f);
+  fwrite(&n, sizeof(n), 1, f);
+  for (i64 i = 0; i < numBoards; ++i) {
+    uint32_t bm = g_boards[i].blackMen, wm = g_boards[i].whiteMen, kg = g_boards[i].kings;
+    fwrite(&bm, sizeof(bm), 1, f);
+    fwrite(&wm, sizeof(wm), 1, f);
+    fwrite(&kg, sizeof(kg), 1, f);
+  }
+  fwrite(res.cls.data(), sizeof(uint8_t), res.cls.size(), f);
+  fwrite(res.dist.data(), sizeof(int32_t), res.dist.size(), f);
+  fclose(f);
+}
+
 struct RootOpening {
   const char *material;
   int bm, bk, wm, wk;
@@ -746,6 +778,7 @@ static void writeJsonReport(const std::string &outPath, const std::string &irPat
 int main(int argc, char **argv) {
   std::string irPath = argc > 1 ? argv[1] : "cpp/generated/checkers_ir.cuh";
   std::string outPath = argc > 2 ? argv[2] : "reports/slices_4pc.json";
+  std::string dumpPath = argc > 3 ? argv[3] : "";
 
   moveGenRegressionSelfCheck();
 
@@ -763,8 +796,9 @@ int main(int argc, char **argv) {
 #endif
 
   writeJsonReport(outPath, irPath, res);
-  printf("solve_tb: %lld <=%d-piece states, backend=%s, %.2fs, wrote %s\n",
+  if (!dumpPath.empty()) writeStateDump(dumpPath, numBoards, res);
+  printf("solve_tb: %lld <=%d-piece states, backend=%s, %.2fs, wrote %s%s%s\n",
          (long long)res.totalStates, CKR_MAX_PIECES, res.backend, res.solveSeconds,
-         outPath.c_str());
+         outPath.c_str(), dumpPath.empty() ? "" : " + ", dumpPath.c_str());
   return 0;
 }

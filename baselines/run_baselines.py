@@ -43,6 +43,81 @@ COL3 = 0x88888888        # CHECKERS_COL3_MASK
 # Direction constants (solve_tb.cu):
 DIR_UP_LEFT, DIR_UP_RIGHT, DIR_DOWN_LEFT, DIR_DOWN_RIGHT = 0, 1, 2, 3
 
+CKR_MAX_PIECES = 4
+TY_EMPTY, TY_BLACK_MAN, TY_BLACK_KING, TY_WHITE_MAN, TY_WHITE_KING = 0, 1, 2, 3, 4
+
+
+def _classify_square(i: int, bm: int, wm: int, kg: int) -> int:
+    occ_b = _testSquare(bm, i)
+    occ_w = _testSquare(wm, i)
+    if not occ_b and not occ_w:
+        return TY_EMPTY
+    king = _testSquare(kg, i)
+    if occ_b:
+        return TY_BLACK_KING if king else TY_BLACK_MAN
+    return TY_WHITE_KING if king else TY_WHITE_MAN
+
+
+def _allowed_nonzero_types(i: int) -> list[int]:
+    buf = []
+    if not _testSquare(BLACK_PROMO, i):
+        buf.append(TY_BLACK_MAN)
+    buf.append(TY_BLACK_KING)
+    if not _testSquare(WHITE_PROMO, i):
+        buf.append(TY_WHITE_MAN)
+    buf.append(TY_WHITE_KING)
+    return buf
+
+
+def _num_types_at(i: int) -> int:
+    return 4 - (1 if _testSquare(BLACK_PROMO, i) else 0) - (1 if _testSquare(WHITE_PROMO, i) else 0)
+
+
+def build_rank_dp(max_pieces: int = CKR_MAX_PIECES) -> list[list[int]]:
+    """`solve_tb.cu`'s `buildDp`, ported one-for-one: the budget-constrained
+    combinatorial-number-system table backing `rank_board`'s dense perfect
+    hash. A pure indexing scheme, not move-generation logic, so porting it
+    here carries none of `docs/process.md`'s "zero duplicate hand-written
+    move generator" risk -- `cegar/hybrid_cegar.py` (P11) cross-checks every
+    one of this port's ranks against `solve_tb.cu`'s own dumped enumeration
+    order (exhaustively, vectorized) before trusting a single lookup."""
+    dp = [[0] * (max_pieces + 1) for _ in range(33)]
+    for b in range(max_pieces + 1):
+        dp[32][b] = 1
+    for i in range(31, -1, -1):
+        num_t = _num_types_at(i)
+        for b in range(max_pieces + 1):
+            dp[i][b] = dp[i + 1][b] + (num_t * dp[i + 1][b - 1] if b >= 1 else 0)
+    return dp
+
+
+def rank_board(bm: int, wm: int, kg: int, dp: list[list[int]], max_pieces: int = CKR_MAX_PIECES) -> int:
+    """`solve_tb.cu`'s `rankBoard`, ported one-for-one: the dense
+    combinatorial-number-system rank of `(blackMen, whiteMen, kings)` among
+    every valid `<=max_pieces`-piece board -- the same perfect hash
+    `g_boards`'s enumeration order (and `reports/slices_4pc.json`'s
+    `state_index`es) already use."""
+    rank = 0
+    budget = max_pieces
+    for i in range(32):
+        ty = _classify_square(i, bm, wm, kg)
+        if ty != TY_EMPTY:
+            rank += dp[i + 1][budget]
+            if budget >= 1:
+                for cand in _allowed_nonzero_types(i):
+                    if cand == ty:
+                        break
+                    rank += dp[i + 1][budget - 1]
+            budget -= 1
+    return rank
+
+
+def encode_full(bm: int, wm: int, kg: int, white_turn: bool, dp: list[list[int]]) -> int:
+    """`solve_tb.cu`'s `encodeFull`: the dense state index `rank_board(...) *
+    2 + (1 if white_turn else 0)` the oracle dump and `reports/
+    slices_4pc.json`'s `state_index` both key by."""
+    return rank_board(bm, wm, kg, dp) * 2 + (1 if white_turn else 0)
+
 
 def _bitAt(sq: int) -> int:
     return 1 << sq
@@ -212,6 +287,75 @@ def _generateSuccessors(bm, wm, kg, white_turn):
             r_b, r_w, r_kg = _applyQuiet(bm, wm, kg, white_turn, sq, t)
             succs.append((r_b, r_w, r_kg, not white_turn))
     return succs
+
+
+def _continueJumpsFromTagged(bm, wm, kg, white_turn, sq, origin_sq, origin_dir, out):
+    """Same recursion as `_continueJumpsFrom`, but every leaf is tagged with
+    the ORIGINATING `(fromSq, dir)` of the whole jump chain (the first hop
+    `generate_tagged_successors` started from) instead of the current hop --
+    the Skolem `PolicyExpr.choose` leaf P11's CEGAR loop repairs/validates
+    names only that first atomic step, never an interior continuation
+    square."""
+    occ = bm | wm
+    opp = bm if white_turn else wm
+    for d in _dirsFor(white_turn, _isKingAt(kg, sq)):
+        j = _jumpTarget(d, sq)
+        if j is None:
+            continue
+        mid, land = j
+        if not _testSquare(opp, mid):
+            continue
+        if _testSquare(occ, land):
+            continue
+        r_b, r_w, r_kg, continues = _applyJump(bm, wm, kg, white_turn, sq, mid, land)
+        if continues:
+            _continueJumpsFromTagged(r_b, r_w, r_kg, white_turn, land, origin_sq, origin_dir, out)
+        else:
+            out.append((origin_sq, origin_dir, True, (r_b, r_w, r_kg, not white_turn)))
+
+
+def generate_tagged_successors(bm, wm, kg, white_turn):
+    """`_generateSuccessors`, origin-tagged: every full-turn successor paired
+    with the `(fromSq, dir, isJump)` `AtomicMove` (`glossary.md`) that began
+    it -- built from the identical primitives `_generateSuccessors` uses
+    (`_hasAnyJump`, `_canJumpFrom`, `_dirsFor`, `_stepTarget`, `_applyQuiet`),
+    never a second move generator. `cegar/hybrid_cegar.py` (P11) needs this
+    to match a `PolicyExpr.select` witness move against the real successor
+    it actually produces, and to repair a witness by searching the real
+    alternatives when it does not."""
+    side = wm if white_turn else bm
+    out = []
+    if _hasAnyJump(bm, wm, kg, white_turn):
+        for sq in range(32):
+            if not _testSquare(side, sq):
+                continue
+            if _canJumpFrom(bm, wm, kg, white_turn, sq):
+                for d in _dirsFor(white_turn, _isKingAt(kg, sq)):
+                    j = _jumpTarget(d, sq)
+                    if j is None:
+                        continue
+                    mid, land = j
+                    opp = bm if white_turn else wm
+                    occ = bm | wm
+                    if not _testSquare(opp, mid) or _testSquare(occ, land):
+                        continue
+                    r_b, r_w, r_kg, continues = _applyJump(bm, wm, kg, white_turn, sq, mid, land)
+                    if continues:
+                        _continueJumpsFromTagged(r_b, r_w, r_kg, white_turn, land, sq, d, out)
+                    else:
+                        out.append((sq, d, True, (r_b, r_w, r_kg, not white_turn)))
+        return out
+    occ = bm | wm
+    for sq in range(32):
+        if not _testSquare(side, sq):
+            continue
+        for d in _dirsFor(white_turn, _isKingAt(kg, sq)):
+            t = _stepTarget(d, sq)
+            if t < 0 or _testSquare(occ, t):
+                continue
+            r_b, r_w, r_kg = _applyQuiet(bm, wm, kg, white_turn, sq, t)
+            out.append((sq, d, False, (r_b, r_w, r_kg, not white_turn)))
+    return out
 
 
 def _collect_reachable(root):
