@@ -1,0 +1,23 @@
+{
+  "piece_count": 4,
+  "total_states": 14722182,
+  "win_count": 6302794,
+  "loss_count": 4961850,
+  "all_draws_count": 3457538,
+  "max_distance_plies": 109,
+  "compute_backend": "cpu_host_fallback",
+  "solve_seconds": 6.706,
+  "single_root_openings": [
+    {"material": "1_man_v_1_man", "black_men": 1, "black_kings": 0, "white_men": 1, "white_kings": 0, "turn": "black", "state_index": 4182562, "wld": "draw", "distance_plies": null},
+    {"material": "2_men_v_2_men", "black_men": 2, "black_kings": 0, "white_men": 2, "white_kings": 0, "turn": "black", "state_index": 4175494, "wld": "draw", "distance_plies": null},
+    {"material": "3_men_v_1_man", "black_men": 3, "black_kings": 0, "white_men": 1, "white_kings": 0, "turn": "black", "state_index": 4175170, "wld": "win", "distance_plies": 39},
+    {"material": "4_men_v_0", "black_men": 4, "black_kings": 0, "white_men": 0, "white_kings": 0, "turn": "black", "state_index": 4175166, "wld": "win", "distance_plies": 1},
+    {"material": "1_king_v_1_king", "black_men": 0, "black_kings": 1, "white_men": 0, "white_kings": 1, "turn": "black", "state_index": 4395166, "wld": "draw", "distance_plies": null},
+    {"material": "2_kings_v_1_king", "black_men": 0, "black_kings": 2, "white_men": 0, "white_kings": 1, "turn": "black", "state_index": 4388102, "wld": "win", "distance_plies": 7},
+    {"material": "1_king_v_2_kings", "black_men": 0, "black_kings": 1, "white_men": 0, "white_kings": 2, "turn": "black", "state_index": 4401906, "wld": "loss", "distance_plies": 22},
+    {"material": "2_kings_v_2_kings", "black_men": 0, "black_kings": 2, "white_men": 0, "white_kings": 2, "turn": "black", "state_index": 4388262, "wld": "draw", "distance_plies": null},
+    {"material": "1_man+1_king_v_1_man+1_king", "black_men": 1, "black_kings": 1, "white_men": 1, "white_kings": 1, "turn": "black", "state_index": 4182398, "wld": "draw", "distance_plies": null},
+    {"material": "1_king_v_1_man", "black_men": 0, "black_kings": 1, "white_men": 1, "white_kings": 0, "turn": "black", "state_index": 4388264, "wld": "draw", "distance_plies": null}
+  ],
+  "ir_sha256": "810f84364271d798befacd2a21da152f7b156ef0646e8d3947bade320b55cb02"
+}
