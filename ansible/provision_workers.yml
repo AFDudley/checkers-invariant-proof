@@ -51,6 +51,22 @@
         - "{{ fleet_tools_dir }}"
         - "{{ fleet_user_home }}/.local/bin"
 
+    - name: Build and install mpfr into ~/.local on macOS (no sudo)
+      ansible.builtin.shell: |
+        set -euo pipefail
+        mkdir -p "{{ fleet_tools_dir }}/mpfr-build"
+        cd "{{ fleet_tools_dir }}/mpfr-build"
+        curl -fsSLO https://ftp.gnu.org/gnu/mpfr/mpfr-4.2.1.tar.xz
+        tar -xf mpfr-4.2.1.tar.xz
+        cd mpfr-4.2.1
+        ./configure --prefix="{{ fleet_user_home }}/.local" --with-gmp=/opt/local
+        make -j"$(sysctl -n hw.ncpu)"
+        make install
+      args:
+        executable: /bin/bash
+        creates: "{{ fleet_user_home }}/.local/lib/pkgconfig/mpfr.pc"
+      when: ansible_facts['os_family'] == "Darwin"
+
     # --- Bitwuzla (SMT solver; LRAT/bv_decide certification, CHK-007) -----
     - name: Clone bitwuzla at the pinned release tag
       ansible.builtin.git:
@@ -60,15 +76,20 @@
 
     - name: Configure the bitwuzla release build (user prefix, no sudo)
       ansible.builtin.command:
-        cmd: "python3 ./configure.py --prefix {{ fleet_user_home }}/.local"
+        cmd: "python3 ./configure.py --wipe --build-dir build-user --prefix {{ fleet_user_home }}/.local"
         chdir: "{{ fleet_tools_dir }}/bitwuzla"
-        creates: "{{ fleet_tools_dir }}/bitwuzla/build/build.ninja"
+        creates: "{{ fleet_tools_dir }}/bitwuzla/build-user/build.ninja"
+      environment:
+        PATH: "{{ fleet_user_home }}/.local/bin:/opt/local/bin:/opt/homebrew/bin:{{ ansible_facts['env']['PATH'] }}"
+        PKG_CONFIG_PATH: "{{ fleet_user_home }}/.local/lib/pkgconfig:/opt/local/lib/pkgconfig"
 
     - name: Build and install bitwuzla into ~/.local/bin
       ansible.builtin.command:
         cmd: ninja install
-        chdir: "{{ fleet_tools_dir }}/bitwuzla/build"
+        chdir: "{{ fleet_tools_dir }}/bitwuzla/build-user"
         creates: "{{ fleet_user_home }}/.local/bin/bitwuzla"
+      environment:
+        PATH: "{{ fleet_user_home }}/.local/bin:/opt/local/bin:/opt/homebrew/bin:{{ ansible_facts['env']['PATH'] }}"
 
     # --- Berkeley abc (AIG baseline, reports/baselines_*.json) ------------
     - name: Clone berkeley-abc/abc at the pinned commit
@@ -111,8 +132,8 @@
         rm -rf "$workdir"
         mkdir -p "$workdir"
         cd "$workdir"
-        "$venv/bin/pip" install --upgrade pip setuptools wheel cython
-        "$venv/bin/pip" download --no-deps dd --no-binary dd
+        "$venv/bin/pip" install --upgrade pip 'setuptools<81' wheel cython
+        "$venv/bin/pip" download --no-deps --no-build-isolation dd --no-binary dd
         tar -xzf dd-*.tar.gz
         cd dd-*/
         "$venv/bin/pip" install . -vvv --use-pep517 --no-build-isolation
