@@ -1,0 +1,148 @@
+---
+# Idempotent provisioning for the closed fleet declared in
+# ansible/inventory.yml: kelce (control), arcade, and marks. Installs the
+# four tools docs/process.md "Fleet Execution" / CHK-007 requires before a
+# fleet-worker can run a benchmark-report (chk-8f5 g0): the Bitwuzla SMT
+# solver, Berkeley abc, the `dd` CUDD BDD bindings, and Lean 4.35.0 (matching
+# the repo's own lean-toolchain pin).
+#
+# Every build step below is guarded by `creates:`/a prior importability
+# check, so re-running this playbook against an already-provisioned host
+# changes nothing. No `become:` at the play level: package installation and
+# the two system-wide binary installs (bitwuzla, abc) elevate per-task;
+# everything else builds and installs under the connecting user's own home
+# so a fleet worker never ends up with root-owned build artifacts it then
+# cannot rebuild.
+
+- name: Provision bitwuzla, abc, CUDD, and Lean 4.35.0 on the closed fleet
+  hosts: all
+  vars:
+    fleet_tools_dir: "{{ fleet_user_home }}/fleet-tools"
+    bitwuzla_version: "0.11.0"
+    abc_commit: "2d8696f2a270911075d90d2a19fbd2b2e410b215"
+
+  tasks:
+    - name: Install build toolchain packages
+      ansible.builtin.package:
+        name:
+          - build-essential
+          - cmake
+          - meson
+          - ninja-build
+          - pkg-config
+          - git
+          - curl
+          - python3
+          - python3-dev
+          - python3-pip
+          - python3-venv
+          - libgmp-dev
+          - libmpfr-dev
+        state: present
+      become: true
+      when: ansible_facts['os_family'] == "Debian"
+
+    - name: Create the per-user fleet-tools build directory
+      ansible.builtin.file:
+        path: "{{ fleet_tools_dir }}"
+        state: directory
+        mode: "0755"
+
+    # --- Bitwuzla (SMT solver; LRAT/bv_decide certification, CHK-007) -----
+    - name: Clone bitwuzla at the pinned release tag
+      ansible.builtin.git:
+        repo: https://github.com/bitwuzla/bitwuzla.git
+        dest: "{{ fleet_tools_dir }}/bitwuzla"
+        version: "{{ bitwuzla_version }}"
+
+    - name: Configure the bitwuzla release build
+      ansible.builtin.command:
+        cmd: python3 ./configure.py
+        chdir: "{{ fleet_tools_dir }}/bitwuzla"
+        creates: "{{ fleet_tools_dir }}/bitwuzla/build/build.ninja"
+
+    - name: Build and install bitwuzla
+      ansible.builtin.command:
+        cmd: ninja install
+        chdir: "{{ fleet_tools_dir }}/bitwuzla/build"
+        creates: /usr/local/bin/bitwuzla
+      become: true
+
+    # --- Berkeley abc (AIG baseline, reports/baselines_*.json) ------------
+    - name: Clone berkeley-abc/abc at the pinned commit
+      ansible.builtin.git:
+        repo: https://github.com/berkeley-abc/abc.git
+        dest: "{{ fleet_tools_dir }}/abc"
+        version: "{{ abc_commit }}"
+
+    - name: Build abc
+      ansible.builtin.command:
+        cmd: "make -j{{ ansible_facts['processor_vcpus'] | default(2) }}"
+        chdir: "{{ fleet_tools_dir }}/abc"
+        creates: "{{ fleet_tools_dir }}/abc/abc"
+
+    - name: Install the abc binary onto PATH
+      ansible.builtin.copy:
+        src: "{{ fleet_tools_dir }}/abc/abc"
+        dest: /usr/local/bin/abc
+        remote_src: true
+        mode: "0755"
+      become: true
+
+    # --- dd[cudd] (BDD baseline, reports/baselines_*.json) ----------------
+    - name: Create the Python venv for the dd/CUDD build
+      ansible.builtin.command:
+        cmd: "python3 -m venv {{ fleet_tools_dir }}/dd-venv"
+        creates: "{{ fleet_tools_dir }}/dd-venv/bin/python3"
+
+    - name: Check whether dd.cudd is already importable in the venv
+      ansible.builtin.command:
+        cmd: "{{ fleet_tools_dir }}/dd-venv/bin/python3 -c 'import dd.cudd'"
+      register: dd_cudd_check
+      changed_when: false
+      failed_when: false
+
+    - name: Build and install dd with the CUDD extension in the venv
+      ansible.builtin.shell: |
+        set -euo pipefail
+        venv="{{ fleet_tools_dir }}/dd-venv"
+        workdir="{{ fleet_tools_dir }}/dd-cudd-build"
+        rm -rf "$workdir"
+        mkdir -p "$workdir"
+        cd "$workdir"
+        "$venv/bin/pip" download --no-deps dd --no-binary dd
+        tar -xzf dd-*.tar.gz
+        cd dd-*/
+        "$venv/bin/pip" install . -vvv --use-pep517 --no-build-isolation
+      args:
+        executable: /bin/bash
+      environment:
+        DD_FETCH: "1"
+        DD_CUDD: "1"
+        DD_CUDD_ZDD: "1"
+      changed_when: true
+      when: dd_cudd_check.rc != 0
+
+    # --- Lean 4.35.0 via elan (matches the repo's own lean-toolchain) -----
+    - name: Download the elan installer script
+      ansible.builtin.get_url:
+        url: https://elan.lean-lang.org/elan-init.sh
+        dest: "{{ fleet_tools_dir }}/elan-init.sh"
+        mode: "0755"
+
+    - name: Install elan
+      ansible.builtin.command:
+        cmd: "{{ fleet_tools_dir }}/elan-init.sh -y --no-modify-path --default-toolchain none"
+        creates: "{{ fleet_user_home }}/.elan/bin/elan"
+
+    - name: Install the pinned Lean 4.35.0 toolchain
+      ansible.builtin.command:
+        cmd: "{{ fleet_user_home }}/.elan/bin/elan toolchain install {{ lean_toolchain }}"
+      register: elan_toolchain_install
+      changed_when: "'installing' in elan_toolchain_install.stdout | lower"
+
+    - name: Make Lean 4.35.0 the default elan toolchain
+      ansible.builtin.command:
+        cmd: "{{ fleet_user_home }}/.elan/bin/elan default {{ lean_toolchain }}"
+      register: elan_default_set
+      changed_when: "'now using' in elan_default_set.stdout | lower"

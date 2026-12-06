@@ -1,0 +1,34 @@
+---
+# Closed fleet inventory for chk-8f5 / CHK-007 (docs/process.md "Fleet
+# Execution"). Exactly these three hosts may appear below: kelce (the
+# control node exophial itself runs on), arcade, and marks. Adding a fourth
+# host, or widening either group, is out of scope for this pebble -- file a
+# new pebble instead of editing this file to add one.
+#
+# `fleet_workers` (arcade, marks) is the group ansible/provision_workers.yml
+# and scripts/fleet_dispatch.py's remote-dispatch path both read; `control`
+# (kelce) is provisioned with the same toolchain but never dispatched to --
+# it is the integrator, not a benchmark-report executor (CHK-007).
+all:
+  children:
+    control:
+      hosts:
+        kelce:
+          ansible_connection: local
+          fleet_user_home: /root
+    fleet_workers:
+      hosts:
+        arcade:
+          ansible_host: arcade
+          ansible_user: rix
+          ansible_ssh_common_args: -o ProxyJump=barda.ny1.vaasl.io
+          fleet_user_home: /home/rix
+          remote_work_dir: /home/rix/checkers-fleet
+        marks:
+          ansible_host: 10.5.5.1
+          ansible_user: rix
+          fleet_user_home: /home/rix
+          remote_work_dir: /home/rix/checkers-fleet
+  vars:
+    checkers_repo_url: https://github.com/AFDudley/checkers-invariant-proof.git
+    lean_toolchain: leanprover/lean4:v4.35.0
