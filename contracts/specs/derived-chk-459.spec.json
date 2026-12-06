@@ -1,0 +1,96 @@
+{
+  "id": "derived-chk-459",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a cegar-loop closes an exit-boundary then the cegar-loop verifies a pareto-frontier.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check p15b exits 1 with p15b_cegar_6pc error 'missing reports/cegar_6pc.json'.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check p15b; it exits 1 with ok=false today and exits 0 with ok=true once satisfied.\nWhat constraints apply? State them in plain prose. Distill 6-piece SAE latents from P15a into strict BitboardExpr ASTs across kelce, arcade, and marks, then run 1,000-iteration GPU bidirectional hybrid CEGAR on kelce RTX 5090 for lookahead depths d in {0, 2}; emit the converged 6-piece Pareto frontier report in reports/cegar_6pc.json matching scripts/gate.sh --check p15b.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) reports/cegar_6pc.json\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by Stage 0 pebbles.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by Stage 0 pebbles.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by Stage 0 pebbles.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by Stage 0 pebbles.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by Stage 0 pebbles.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Owned by Stage 0 pebbles.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Distill 6-piece SAE latents and converge GPU bidirectional CEGAR into reports/cegar_6pc.json.",
+  "restatement": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 verifies a pareto-frontier.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 verifies a pareto-frontier."
+    }
+  ],
+  "goal": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 verifies a pareto-frontier.",
+  "acceptance_criteria": [
+    "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 verifies a pareto-frontier. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 verifies a pareto-frontier. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 verifies a pareto-frontier. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 verifies a pareto-frontier. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 60,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "p15b"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Owned by Stage 0 pebbles."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Owned by Stage 0 pebbles."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Owned by Stage 0 pebbles."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Owned by Stage 0 pebbles."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Owned by Stage 0 pebbles."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Owned by Stage 0 pebbles."
+    },
+    {
+      "acceptance": "Distill 6-piece SAE latents and converge GPU bidirectional CEGAR into reports/cegar_6pc.json.",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-005",
+    "CHK-006"
+  ]
+}
