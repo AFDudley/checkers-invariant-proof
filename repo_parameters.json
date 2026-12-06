@@ -11,6 +11,11 @@
     "infrastructure",
     "pebble-filing"
   ],
+  "environment_command": [
+    "bash",
+    "-c",
+    "true"
+  ],
   "gate_commands": {
     "gate": "bash scripts/gate.sh"
   },
