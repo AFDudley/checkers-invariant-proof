@@ -1,0 +1,95 @@
+{
+  "id": "derived-chk-72a",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a baseline-suite evaluates a slice-manifest then the baseline-suite reports a benchmark-report.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check p08 exits 1 with ir_sha256 mismatch against the current generated cpp/generated/checkers_ir.sha256. In baselines/run_baselines.py, _explicit_baseline compresses a synthetic sorted constant buffer bytes([0]*draw + [1]*win + [2]*loss) yielding 514 bytes (lines 462-478), _cudd_bdd_baseline and _abc_aig_baseline hardcode win_c + loss_c + draw_c = 14722182 without invoking dd.cudd or abc (lines 481-512), _hand_crafted_baseline returns a static list of 8 strings without training a classifier (lines 515-527), and lines 146-358 maintain a duplicate hand-written Python move generator.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check p08; it exits 1 with ok=false today and exits 0 with ok=true once baselines/run_baselines.py runs real baselines and updates reports/baselines_4pc.json.\nWhat constraints apply? State them in plain prose. Delete the hand-written Python move generator in baselines/run_baselines.py (lines 146-358) and expose a thin compiled shared-library (ctypes) binding built from cpp/generated/checkers_ir.cuh for Python consumers. Compile and run cpp/retrograde/solve_tb.cu to obtain the real 14,722,182-state WLD dump and record tb_dump_sha256. Run real zstd on the raw indexed WLD array (not a sorted constant array). Run real dd.cudd BDD construction with dynamic sifting (recording bdd_tool=dd.cudd and real bdd_node_count < tablebase_bytes). Synthesize and minimize a real Berkeley abc AIG (resyn2; dc2), verify equivalence via abc cec (cec_verified=true, real aig_gate_count < tablebase_bytes), and commit or verify the artifact. Train and evaluate a real hand-crafted feature classifier on >=100,000 real 4-piece oracle states with held-out validation split. Write reports/baselines_4pc.json pinned to current cpp/generated/checkers_ir.sha256.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) baselines/run_baselines.py, reports/baselines_4pc.json\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary already fixed in glossary.md and .exophial/lkb/.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Closed Lean core types already landed in lean/CheckersCore/.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariant soundness already landed in lean/CheckersCore/Invariant.lean.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Transition codegen already landed in lean/CheckersCore/Codegen.lean.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability theorems already proved in lean/CheckersCore/Theorems.lean.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Delete duplicate Python move generator in baselines/run_baselines.py and bind Python transition calls to compiled cpp/generated/checkers_ir.cuh.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Run real zstd, dd.cudd BDD, Berkeley abc AIG + cec, and trained hand-crafted baselines on the 4-piece slice and write reports/baselines_4pc.json.",
+  "restatement": "If a baseline-suite X1 evaluates a slice-manifest then the baseline-suite X1 reports a benchmark-report.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a baseline-suite X1 evaluates a slice-manifest then the baseline-suite X1 reports a benchmark-report."
+    }
+  ],
+  "goal": "If a baseline-suite X1 evaluates a slice-manifest then the baseline-suite X1 reports a benchmark-report.",
+  "acceptance_criteria": [
+    "If a baseline-suite X1 evaluates a slice-manifest then the baseline-suite X1 reports a benchmark-report. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a baseline-suite X1 evaluates a slice-manifest then the baseline-suite X1 reports a benchmark-report. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a baseline-suite X1 evaluates a slice-manifest then the baseline-suite X1 reports a benchmark-report. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a baseline-suite X1 evaluates a slice-manifest then the baseline-suite X1 reports a benchmark-report. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        }
+      ],
+      "timeout_seconds": 120,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "p08"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary already fixed in glossary.md and .exophial/lkb/."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Closed Lean core types already landed in lean/CheckersCore/."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariant soundness already landed in lean/CheckersCore/Invariant.lean."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Transition codegen already landed in lean/CheckersCore/Codegen.lean."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability theorems already proved in lean/CheckersCore/Theorems.lean."
+    },
+    {
+      "acceptance": "Delete duplicate Python move generator in baselines/run_baselines.py and bind Python transition calls to compiled cpp/generated/checkers_ir.cuh.",
+      "form": "work",
+      "phase": "stratum_5"
+    },
+    {
+      "acceptance": "Run real zstd, dd.cudd BDD, Berkeley abc AIG + cec, and trained hand-crafted baselines on the 4-piece slice and write reports/baselines_4pc.json.",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}
