@@ -1,0 +1,119 @@
+{
+  "id": "derived-chk-cd9",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a neural-model trains a sae-latent then the neural-model reports a benchmark-report.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check p09 exits 1 with ir_sha256 mismatch against the current generated cpp/generated/checkers_ir.sha256. In ml/train_az_sae.py, synth_board_dataset (lines 46-58) generates random 128-bit vectors labeled by bit_sum >= 100 / <= 90 instead of reading real 4-piece oracle boards, train_resnet_4pc (lines 91-110) never backpropagates into residual blocks, train_topk_sae (lines 117-147) performs zero weight updates on W_enc and W_dec, and main (lines 156-160) saves fresh Gaussian noise to ml/train_4pc_checkpoint.npy.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check p09; it exits 1 with ok=false today and exits 0 with ok=true once ml/train_az_sae.py trains a real ResNet and Top-k SAE on the 4-piece oracle dump and writes reports/train_4pc.json.\nWhat constraints apply? State them in plain prose. Delete synth_board_dataset, the no-op NumPy loops, and the random-noise checkpoint write in ml/train_az_sae.py. Load real 4-piece (blackMen, whiteMen, kings, turn) -> WLD states from cpp/retrograde/solve_tb.cu's binary dump (dataset_source=solve_tb_dump, num_train_states >= 1,000,000, stratified non-degenerate W/L/D class counts with each class > 10%). Train a real 6-block 128-channel PyTorch ResNet (using CUDA GPU on kelce when available, else CPU) with genuine gradient backpropagation into all residual blocks (recording param_l2_delta > 0 and real held-out val_wld_accuracy). Train a real Top-k Sparse Autoencoder (8x expansion) with genuine optimizer steps on W_enc and W_dec over ResNet trunk activations (recording initial and final reconstruction MSE with sae_reconstruction_mse_delta < 0). Save the real trained model and SAE weights and pin checkpoint_sha256 and current cpp/generated/checkers_ir.sha256 into reports/train_4pc.json.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) ml/train_az_sae.py, reports/train_4pc.json\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary already fixed in glossary.md and .exophial/lkb/.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Closed Lean core types already landed in lean/CheckersCore/.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariant soundness already landed in lean/CheckersCore/Invariant.lean.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Transition codegen already landed in lean/CheckersCore/Codegen.lean.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability theorems already proved in lean/CheckersCore/Theorems.lean.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential Lean-vs-CUDA equivalence is owned by the codegen/gate checks.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Train real PyTorch 4-piece ResNet and Top-k SAE against the exact solve_tb retrograde oracle dump and write reports/train_4pc.json.",
+  "restatement": "If a neural-model X1 trains a sae-latent then the neural-model X1 reports a benchmark-report.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a neural-model X1 trains a sae-latent then the neural-model X1 reports a benchmark-report."
+    }
+  ],
+  "goal": "If a neural-model X1 trains a sae-latent then the neural-model X1 reports a benchmark-report.",
+  "acceptance_criteria": [
+    "If a neural-model X1 trains a sae-latent then the neural-model X1 reports a benchmark-report. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a neural-model X1 trains a sae-latent then the neural-model X1 reports a benchmark-report. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a neural-model X1 trains a sae-latent then the neural-model X1 reports a benchmark-report. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a neural-model X1 trains a sae-latent then the neural-model X1 reports a benchmark-report. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "dataset_source",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": "solve_tb_dump"
+        },
+        {
+          "field": "num_train_states",
+          "observe": "stdout_json",
+          "op": "ge",
+          "value": 1000000
+        },
+        {
+          "field": "param_l2_delta",
+          "observe": "stdout_json",
+          "op": "gt",
+          "value": 0
+        },
+        {
+          "field": "sae_reconstruction_mse_delta",
+          "observe": "stdout_json",
+          "op": "lt",
+          "value": 0
+        }
+      ],
+      "timeout_seconds": 1800,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "p09"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary already fixed in glossary.md and .exophial/lkb/."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Closed Lean core types already landed in lean/CheckersCore/."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariant soundness already landed in lean/CheckersCore/Invariant.lean."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Transition codegen already landed in lean/CheckersCore/Codegen.lean."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability theorems already proved in lean/CheckersCore/Theorems.lean."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential Lean-vs-CUDA equivalence is owned by the codegen/gate checks."
+    },
+    {
+      "acceptance": "Train real PyTorch 4-piece ResNet and Top-k SAE against the exact solve_tb retrograde oracle dump and write reports/train_4pc.json.",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-005"
+  ]
+}
