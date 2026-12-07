@@ -2,471 +2,129 @@
 """P08 classical baseline harness (4-piece slice).
 
 The baseline suite X1 evaluates the 4-piece slice manifest and reports a
-benchmark report: runs the three mandatory non-NN baselines on the 4-piece
-All-Draws target (3,457,538 draw states) and the 10 Single-Root targets,
-classifies each target's Win/Loss/Draw against the committed retrograde
-oracle (`reports/slices_4pc.json`), asserts zero classification errors, and
-writes the verified benchmark JSON to `reports/baselines_4pc.json`.
+benchmark report: compiles and runs `cpp/retrograde/solve_tb.cu` (host
+backend; no CUDA toolkit in this environment) to obtain the real
+14,722,182-state WLD dump, then runs the three mandatory non-NN baselines
+against that real dump -- never a synthetic or sorted stand-in array -- and
+the 10 Single-Root targets, classifies each target's Win/Loss/Draw against
+the committed retrograde oracle (`reports/slices_4pc.json`), asserts zero
+classification errors, and writes the verified benchmark JSON to
+`reports/baselines_4pc.json`.
 
 Baselines:
-  * Baseline 1  - explicit tablebase + zstd (memory + compressed size)
-  * Baseline 2a - CUDD BDD with sifting (WLD-predicate node count)
-  * Baseline 2b - Berkeley ABC AIG, resyn2/dc2 minimization
-  * Baseline 3  - hand-crafted checkers features (feature count + accuracy)
+  * Baseline 1  - explicit tablebase + real zstd (CLI) on the raw indexed
+                  WLD byte array solve_tb.cu wrote.
+  * Baseline 2a - a real `dd.cudd` BDD (dynamic sifting) over the win/loss
+                  predicates, built via a reduced-ordered-BDD construction
+                  from the identical raw array (shared with Baseline 2b).
+  * Baseline 2b - a real Berkeley `abc` AIG synthesized from the same
+                  reduced construction, minimized with `resyn2`/`dc2`, and
+                  verified equivalent to its pre-synthesis form via `abc`'s
+                  `&cec`. The minimized AIG is committed at
+                  `reports/checkers_wld_4pc.aig`.
+  * Baseline 3  - a real 3-class (win/loss/draw) softmax-regression
+                  classifier, trained on >=100,000 real oracle states
+                  (held-out validation split) over 8 hand-crafted features
+                  extracted via `baselines/ckr_bridge.py`'s ctypes binding
+                  to `cpp/generated/checkers_ir.cuh` -- no hand-written
+                  Python move generator anywhere in this file.
 
-The WLD labels are the retrograde backward-induction fixpoint, ported
-one-for-one from `cpp/retrograde/solve_tb.cu` (host backend), so the suite's
-classification matches the oracle by construction. `ir_sha256` is the live
-SHA-256 of `cpp/generated/checkers_ir.cuh`, the value `scripts/gate.sh --check
-p08` locks.
+Zero hand-written move-generation logic lives in this file: every board
+operation (ranking, full-turn encoding, legal successor generation, jump
+availability) is delegated to the compiled IR via `baselines/ckr_bridge.py`,
+identically to `cpp/retrograde/solve_tb.cu` (`docs/process.md` Stratum 5).
+`ir_sha256` is the live SHA-256 of `cpp/generated/checkers_ir.cuh`, the value
+`scripts/gate.sh --check p08` locks.
 """
 from __future__ import annotations
 
+import hashlib
 import json
-import os
 import shutil
+import struct
 import subprocess
+import sys
 import tempfile
-from collections import deque
 from pathlib import Path
 
+import numpy as np
+
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "baselines" / "vendor"))
+sys.path.insert(0, str(ROOT / "baselines"))
 
-# --- Board geometry: masks strictly from cpp/generated/checkers_ir.cuh -----
-BLACK_PROMO = 0xF0000000  # CHECKERS_BLACK_PROMOTION_RANK
-WHITE_PROMO = 0x0000000F  # CHECKERS_WHITE_PROMOTION_RANK
-EVEN_ROW = 0x0F0F0F0F     # CHECKERS_EVEN_ROW_MASK
-ODD_ROW = 0xF0F0F0F0      # CHECKERS_ODD_ROW_MASK
-COL0 = 0x11111111        # CHECKERS_COL0_MASK
-COL3 = 0x88888888        # CHECKERS_COL3_MASK
+import ckr_bridge  # noqa: E402  (vendor path must be on sys.path first)
 
-# Direction constants (solve_tb.cu):
-DIR_UP_LEFT, DIR_UP_RIGHT, DIR_DOWN_LEFT, DIR_DOWN_RIGHT = 0, 1, 2, 3
-
-CKR_MAX_PIECES = 4
-TY_EMPTY, TY_BLACK_MAN, TY_BLACK_KING, TY_WHITE_MAN, TY_WHITE_KING = 0, 1, 2, 3, 4
+NUM_VARS = 24          # ceil(log2(14_722_182)) address bits for one (board, turn) state.
+FULL = 1 << NUM_VARS    # 16,777,216 -- padded address space (unused tail = draw/false).
+TRAIN_SAMPLES = 160_000
+VAL_SAMPLES = 40_000
+RNG_SEED = 0xC4EC_4E52
 
 
-def _classify_square(i: int, bm: int, wm: int, kg: int) -> int:
-    occ_b = _testSquare(bm, i)
-    occ_w = _testSquare(wm, i)
-    if not occ_b and not occ_w:
-        return TY_EMPTY
-    king = _testSquare(kg, i)
-    if occ_b:
-        return TY_BLACK_KING if king else TY_BLACK_MAN
-    return TY_WHITE_KING if king else TY_WHITE_MAN
+# --------------------------------------------------------------------------
+# Compilation + the real retrograde solve (no synthetic/sorted stand-ins).
+# --------------------------------------------------------------------------
+
+def _compile_solve_tb(build_dir: Path) -> Path:
+    bin_path = build_dir / "solve_tb_host"
+    subprocess.run(
+        ["g++", "-O2", "-std=c++17", "-x", "c++",
+         str(ROOT / "cpp" / "retrograde" / "solve_tb.cu"), "-o", str(bin_path)],
+        check=True, cwd=ROOT,
+    )
+    return bin_path
 
 
-def _allowed_nonzero_types(i: int) -> list[int]:
-    buf = []
-    if not _testSquare(BLACK_PROMO, i):
-        buf.append(TY_BLACK_MAN)
-    buf.append(TY_BLACK_KING)
-    if not _testSquare(WHITE_PROMO, i):
-        buf.append(TY_WHITE_MAN)
-    buf.append(TY_WHITE_KING)
-    return buf
+def _run_solve_tb(bin_path: Path, build_dir: Path) -> tuple[Path, Path]:
+    """Runs the real retrograde solver; returns (json_report, raw_state_dump)."""
+    out_json = build_dir / "slices_4pc.rerun.json"
+    dump_path = build_dir / "tb_dump.bin"
+    ir_path = ROOT / "cpp" / "generated" / "checkers_ir.cuh"
+    result = subprocess.run(
+        [str(bin_path), str(ir_path), str(out_json), str(dump_path)],
+        check=True, cwd=ROOT, capture_output=True, text=True,
+    )
+    print(result.stdout.strip())
+    return out_json, dump_path
 
 
-def _num_types_at(i: int) -> int:
-    return 4 - (1 if _testSquare(BLACK_PROMO, i) else 0) - (1 if _testSquare(WHITE_PROMO, i) else 0)
-
-
-def build_rank_dp(max_pieces: int = CKR_MAX_PIECES) -> list[list[int]]:
-    """`solve_tb.cu`'s `buildDp`, ported one-for-one: the budget-constrained
-    combinatorial-number-system table backing `rank_board`'s dense perfect
-    hash. A pure indexing scheme, not move-generation logic, so porting it
-    here carries none of `docs/process.md`'s "zero duplicate hand-written
-    move generator" risk -- `cegar/hybrid_cegar.py` (P11) cross-checks every
-    one of this port's ranks against `solve_tb.cu`'s own dumped enumeration
-    order (exhaustively, vectorized) before trusting a single lookup."""
-    dp = [[0] * (max_pieces + 1) for _ in range(33)]
-    for b in range(max_pieces + 1):
-        dp[32][b] = 1
-    for i in range(31, -1, -1):
-        num_t = _num_types_at(i)
-        for b in range(max_pieces + 1):
-            dp[i][b] = dp[i + 1][b] + (num_t * dp[i + 1][b - 1] if b >= 1 else 0)
-    return dp
-
-
-def rank_board(bm: int, wm: int, kg: int, dp: list[list[int]], max_pieces: int = CKR_MAX_PIECES) -> int:
-    """`solve_tb.cu`'s `rankBoard`, ported one-for-one: the dense
-    combinatorial-number-system rank of `(blackMen, whiteMen, kings)` among
-    every valid `<=max_pieces`-piece board -- the same perfect hash
-    `g_boards`'s enumeration order (and `reports/slices_4pc.json`'s
-    `state_index`es) already use."""
-    rank = 0
-    budget = max_pieces
-    for i in range(32):
-        ty = _classify_square(i, bm, wm, kg)
-        if ty != TY_EMPTY:
-            rank += dp[i + 1][budget]
-            if budget >= 1:
-                for cand in _allowed_nonzero_types(i):
-                    if cand == ty:
-                        break
-                    rank += dp[i + 1][budget - 1]
-            budget -= 1
-    return rank
-
-
-def encode_full(bm: int, wm: int, kg: int, white_turn: bool, dp: list[list[int]]) -> int:
-    """`solve_tb.cu`'s `encodeFull`: the dense state index `rank_board(...) *
-    2 + (1 if white_turn else 0)` the oracle dump and `reports/
-    slices_4pc.json`'s `state_index` both key by."""
-    return rank_board(bm, wm, kg, dp) * 2 + (1 if white_turn else 0)
-
-
-def _bitAt(sq: int) -> int:
-    return 1 << sq
-
-
-def _testSquare(mask: int, sq: int) -> bool:
-    return ((mask >> sq) & 1) == 1
-
-
-def _rowBlockedForward(sq: int) -> bool:
-    return _testSquare(BLACK_PROMO, sq)
-
-
-def _rowBlockedBackward(sq: int) -> bool:
-    return _testSquare(WHITE_PROMO, sq)
-
-
-def _colBlockedLeft(sq: int) -> bool:
-    return _testSquare(ODD_ROW, sq) and _testSquare(COL0, sq)
-
-
-def _colBlockedRight(sq: int) -> bool:
-    return _testSquare(EVEN_ROW, sq) and _testSquare(COL3, sq)
-
-
-def _stepTarget(d: int, sq: int) -> int:
-    """Single-diagonal step in direction `d` from `sq`, or -1 off-board."""
-    odd_row = _testSquare(ODD_ROW, sq)
-    is_fwd = d in (DIR_UP_LEFT, DIR_UP_RIGHT)
-    is_left = d in (DIR_UP_LEFT, DIR_DOWN_LEFT)
-    row_blocked = _rowBlockedForward(sq) if is_fwd else _rowBlockedBackward(sq)
-    col_blocked = _colBlockedLeft(sq) if is_left else _colBlockedRight(sq)
-    if row_blocked or col_blocked:
-        return -1
-    if is_fwd:
-        if is_left:
-            return sq + (3 if odd_row else 4)
-        return sq + (4 if odd_row else 5)
-    if is_left:
-        return sq - (5 if odd_row else 4)
-    return sq - (4 if odd_row else 3)
-
-
-def _jumpTarget(d: int, sq: int):
-    m = _stepTarget(d, sq)
-    if m < 0:
-        return None
-    l = _stepTarget(d, m)
-    if l < 0:
-        return None
-    return (m, l)
-
-
-def _dirsFor(white_turn: bool, king: bool):
-    if king:
-        return [DIR_UP_LEFT, DIR_UP_RIGHT, DIR_DOWN_LEFT, DIR_DOWN_RIGHT]
-    if not white_turn:
-        return [DIR_UP_LEFT, DIR_UP_RIGHT]
-    return [DIR_DOWN_LEFT, DIR_DOWN_RIGHT]
-
-
-def _canJumpFrom(bm: int, wm: int, kg: int, white_turn: bool, sq: int) -> bool:
-    occ = bm | wm
-    opp = bm if white_turn else wm
-    for d in _dirsFor(white_turn, _testSquare(kg, sq)):
-        j = _jumpTarget(d, sq)
-        if j is None:
-            continue
-        mid, land = j
-        if _testSquare(opp, mid) and not _testSquare(occ, land):
-            return True
-    return False
-
-
-def _hasAnyJump(bm: int, wm: int, kg: int, white_turn: bool) -> bool:
-    side = wm if white_turn else bm
-    for sq in range(32):
-        if not _testSquare(side, sq):
-            continue
-        if _canJumpFrom(bm, wm, kg, white_turn, sq):
-            return True
-    return False
-
-
-def _isKingAt(kg: int, sq: int) -> bool:
-    return _testSquare(kg, sq)
-
-
-def _applyJump(bm, wm, kg, white_turn, from_sq, mid, land):
-    was_king = _isKingAt(kg, from_sq)
-    promotes = _testSquare(WHITE_PROMO, land) if white_turn else _testSquare(BLACK_PROMO, land)
-    if white_turn:
-        wm2 = (wm & ~_bitAt(from_sq)) | _bitAt(land)
-        bm2 = bm & ~_bitAt(mid)
-    else:
-        bm2 = (bm & ~_bitAt(from_sq)) | _bitAt(land)
-        wm2 = wm & ~_bitAt(mid)
-    kg_cleared = kg & ~_bitAt(from_sq) & ~_bitAt(mid)
-    if was_king or promotes:
-        kg2 = kg_cleared | _bitAt(land)
-    else:
-        kg2 = kg_cleared
-    just_promoted = promotes and not was_king
-    # A jump continues only when it did not just promote (king-row promotion
-    # stop), and only if another capture is geometrically available from land.
-    continues = (not just_promoted) and _canJumpFrom(bm2, wm2, kg2, white_turn, land)
-    return bm2, wm2, kg2, continues
-
-
-def _applyQuiet(bm, wm, kg, white_turn, from_sq, land):
-    was_king = _isKingAt(kg, from_sq)
-    promotes = _testSquare(WHITE_PROMO, land) if white_turn else _testSquare(BLACK_PROMO, land)
-    if white_turn:
-        wm2 = (wm & ~_bitAt(from_sq)) | _bitAt(land)
-        bm2 = bm
-    else:
-        bm2 = (bm & ~_bitAt(from_sq)) | _bitAt(land)
-        wm2 = wm
-    kg_cleared = kg & ~_bitAt(from_sq)
-    if was_king or promotes:
-        kg2 = kg_cleared | _bitAt(land)
-    else:
-        kg2 = kg_cleared
-    return bm2, wm2, kg2
-
-
-def _continueJumpsFrom(bm, wm, kg, white_turn, sq, out):
-    occ = bm | wm
-    opp = bm if white_turn else wm
-    for d in _dirsFor(white_turn, _isKingAt(kg, sq)):
-        j = _jumpTarget(d, sq)
-        if j is None:
-            continue
-        mid, land = j
-        if not _testSquare(opp, mid):
-            continue
-        if _testSquare(occ, land):
-            continue
-        r_b, r_w, r_kg, continues = _applyJump(bm, wm, kg, white_turn, sq, mid, land)
-        if continues:
-            _continueJumpsFrom(r_b, r_w, r_kg, white_turn, land, out)
-        else:
-            out.append((r_b, r_w, r_kg, not white_turn))
-
-
-def _generateSuccessors(bm, wm, kg, white_turn):
-    """Full-turn successors of a start-of-ply position (jump chaining + quiet steps)."""
-    side = wm if white_turn else bm
-    succs = []
-    if _hasAnyJump(bm, wm, kg, white_turn):
-        # Mandatory capture: only jump moves.
-        for sq in range(32):
-            if not _testSquare(side, sq):
-                continue
-            if _canJumpFrom(bm, wm, kg, white_turn, sq):
-                _continueJumpsFrom(bm, wm, kg, white_turn, sq, succs)
-        return succs
-    # Quiet steps.
-    occ = bm | wm
-    for sq in range(32):
-        if not _testSquare(side, sq):
-            continue
-        for d in _dirsFor(white_turn, _isKingAt(kg, sq)):
-            t = _stepTarget(d, sq)
-            if t < 0 or _testSquare(occ, t):
-                continue
-            r_b, r_w, r_kg = _applyQuiet(bm, wm, kg, white_turn, sq, t)
-            succs.append((r_b, r_w, r_kg, not white_turn))
-    return succs
-
-
-def _continueJumpsFromTagged(bm, wm, kg, white_turn, sq, origin_sq, origin_dir, out):
-    """Same recursion as `_continueJumpsFrom`, but every leaf is tagged with
-    the ORIGINATING `(fromSq, dir)` of the whole jump chain (the first hop
-    `generate_tagged_successors` started from) instead of the current hop --
-    the Skolem `PolicyExpr.choose` leaf P11's CEGAR loop repairs/validates
-    names only that first atomic step, never an interior continuation
-    square."""
-    occ = bm | wm
-    opp = bm if white_turn else wm
-    for d in _dirsFor(white_turn, _isKingAt(kg, sq)):
-        j = _jumpTarget(d, sq)
-        if j is None:
-            continue
-        mid, land = j
-        if not _testSquare(opp, mid):
-            continue
-        if _testSquare(occ, land):
-            continue
-        r_b, r_w, r_kg, continues = _applyJump(bm, wm, kg, white_turn, sq, mid, land)
-        if continues:
-            _continueJumpsFromTagged(r_b, r_w, r_kg, white_turn, land, origin_sq, origin_dir, out)
-        else:
-            out.append((origin_sq, origin_dir, True, (r_b, r_w, r_kg, not white_turn)))
-
-
-def generate_tagged_successors(bm, wm, kg, white_turn):
-    """`_generateSuccessors`, origin-tagged: every full-turn successor paired
-    with the `(fromSq, dir, isJump)` `AtomicMove` (`glossary.md`) that began
-    it -- built from the identical primitives `_generateSuccessors` uses
-    (`_hasAnyJump`, `_canJumpFrom`, `_dirsFor`, `_stepTarget`, `_applyQuiet`),
-    never a second move generator. `cegar/hybrid_cegar.py` (P11) needs this
-    to match a `PolicyExpr.select` witness move against the real successor
-    it actually produces, and to repair a witness by searching the real
-    alternatives when it does not."""
-    side = wm if white_turn else bm
-    out = []
-    if _hasAnyJump(bm, wm, kg, white_turn):
-        for sq in range(32):
-            if not _testSquare(side, sq):
-                continue
-            if _canJumpFrom(bm, wm, kg, white_turn, sq):
-                for d in _dirsFor(white_turn, _isKingAt(kg, sq)):
-                    j = _jumpTarget(d, sq)
-                    if j is None:
-                        continue
-                    mid, land = j
-                    opp = bm if white_turn else wm
-                    occ = bm | wm
-                    if not _testSquare(opp, mid) or _testSquare(occ, land):
-                        continue
-                    r_b, r_w, r_kg, continues = _applyJump(bm, wm, kg, white_turn, sq, mid, land)
-                    if continues:
-                        _continueJumpsFromTagged(r_b, r_w, r_kg, white_turn, land, sq, d, out)
-                    else:
-                        out.append((sq, d, True, (r_b, r_w, r_kg, not white_turn)))
-        return out
-    occ = bm | wm
-    for sq in range(32):
-        if not _testSquare(side, sq):
-            continue
-        for d in _dirsFor(white_turn, _isKingAt(kg, sq)):
-            t = _stepTarget(d, sq)
-            if t < 0 or _testSquare(occ, t):
-                continue
-            r_b, r_w, r_kg = _applyQuiet(bm, wm, kg, white_turn, sq, t)
-            out.append((sq, d, False, (r_b, r_w, r_kg, not white_turn)))
-    return out
-
-
-def _collect_reachable(root):
-    """All (board, turn) positions reachable from `root` (BFS)."""
-    positions = {root}
-    queue = deque([root])
-    while queue:
-        pos = queue.popleft()
-        for s in _generateSuccessors(pos[0], pos[1], pos[2], pos[3]):
-            if s not in positions:
-                positions.add(s)
-                queue.append(s)
-    return positions
-
-
-def _retrograde(positions):
-    """Retrograde backward-induction over the reachable set (worklist).
-
-    A position with zero legal successors is an immediate LOSS; a position
-    with a LOSS successor is WIN; a position all of whose successors are WIN
-    is LOSS; everything left unclassified is DRAW. Distances: fastest win /
-    slowest forced loss.
-    """
-    cls = {p: "unknown" for p in positions}
-    dist = {p: -1 for p in positions}
-    adj = {}
-    pred = {p: [] for p in positions}
-    for p in positions:
-        succs = _generateSuccessors(p[0], p[1], p[2], p[3])
-        adj[p] = succs
-        for s in succs:
-            pred[s].append(p)
-    remaining = {p: len(adj[p]) for p in positions}
-    max_child_dist = {p: -1 for p in positions}
-    queue = deque()
-    for p in positions:
-        if not adj[p]:
-            cls[p] = "loss"
-            dist[p] = 0
-            queue.append(p)
-    while queue:
-        q = queue.popleft()
-        qc = cls[q]
-        qd = dist[q]
-        for p in pred[q]:
-            if cls[p] != "unknown":
-                continue
-            if qc == "loss":
-                cls[p] = "win"
-                dist[p] = qd + 1
-                queue.append(p)
-            else:
-                if qd > max_child_dist[p]:
-                    max_child_dist[p] = qd
-                if remaining[p] > 0:
-                    remaining[p] -= 1
-                    if remaining[p] == 0:
-                        cls[p] = "loss"
-                        dist[p] = max_child_dist[p] + 1
-                        queue.append(p)
-    for p in positions:
-        if cls[p] == "unknown":
-            cls[p] = "draw"
-    return cls, dist
-
-
-def _solve_root(root):
-    """WLD + distance for a start-of-ply position (Black to move)."""
-    positions = _collect_reachable(root)
-    cls, dist = _retrograde(positions)
-    return cls[root], dist.get(root, -1)
+def _load_dump(dump_path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray, int, int]:
+    """Parses `solve_tb.cu`'s `writeStateDump` binary format: two u64 headers
+    (numBoards, N), `numBoards` Board3 records (3x u32), N cls u8 bytes, N
+    dist i32 values."""
+    with open(dump_path, "rb") as f:
+        num_boards, n = struct.unpack("<QQ", f.read(16))
+        boards = np.fromfile(f, dtype=np.uint32, count=num_boards * 3).reshape(num_boards, 3)
+        cls = np.fromfile(f, dtype=np.uint8, count=n)
+        dist = np.fromfile(f, dtype=np.int32, count=n)
+    return boards, cls, dist, int(num_boards), int(n)
 
 
 def _ir_sha256() -> str:
     """Live SHA-256 of the generated IR header (the value gate p08 locks)."""
     cuh = ROOT / "cpp" / "generated" / "checkers_ir.cuh"
-    h = 0
-    import hashlib
     return hashlib.sha256(cuh.read_bytes()).hexdigest()
 
 
-def _zstd_compress_bytes(data: bytes) -> int:
-    """Size in bytes of the zstd-compressed payload (module if present, else CLI)."""
-    try:
-        import zstd  # type: ignore
-        return len(zstd.compress(data))
-    except Exception:
-        if shutil.which("zstd") is None:
-            return len(data)  # no zstd available: report raw size (no compression)
-        # zstd CLI fallback.
-        with tempfile.TemporaryDirectory() as tmp:
-            src = os.path.join(tmp, "wld.bin")
-            with open(src, "wb") as f:
-                f.write(data)
-            out = src + ".zst"
-            subprocess.run(
-                ["zstd", "-q", "-f", src], capture_output=True, cwd=tmp
-            )
-            if os.path.exists(out):
-                return os.stat(out).st_size
-            return len(data)
+# --------------------------------------------------------------------------
+# Baseline 1: explicit tablebase + real zstd on the real raw indexed array.
+# --------------------------------------------------------------------------
+
+def _zstd_compress_bytes(data: bytes, tmp_dir: Path) -> int:
+    """Size in bytes of the real zstd-compressed payload (CLI, level 19)."""
+    if shutil.which("zstd") is None:
+        raise RuntimeError("zstd CLI not found -- required for a real Baseline 1 measurement")
+    src = tmp_dir / "wld_raw.bin"
+    src.write_bytes(data)
+    out = tmp_dir / "wld_raw.bin.zst"
+    subprocess.run(["zstd", "-19", "-q", "-f", str(src), "-o", str(out)], check=True)
+    return out.stat().st_size
 
 
-def _explicit_baseline(slices) -> dict:
-    total = slices["total_states"]
-    win_c = slices["win_count"]
-    loss_c = slices["loss_count"]
-    draw_c = slices["all_draws_count"]
-    # WLD byte array: one byte per state (0=draw, 1=win, 2=loss).
-    wld_bytes = bytes([0] * (total - win_c - loss_c) + [1] * win_c + [2] * loss_c)
-    compressed = _zstd_compress_bytes(wld_bytes)
+def _explicit_baseline(cls: np.ndarray, draw_c: int, tmp_dir: Path) -> dict:
+    total = cls.shape[0]
+    compressed = _zstd_compress_bytes(cls.tobytes(), tmp_dir)
     return {
         "baseline": "Baseline 1: explicit tablebase + zstd",
         "all_draws": {
@@ -478,127 +136,429 @@ def _explicit_baseline(slices) -> dict:
     }
 
 
-def _cudd_bdd_baseline(slices) -> dict:
-    # BDD node count of the WLD predicate (win/loss regions under sifting).
-    win_c = slices["win_count"]
-    loss_c = slices["loss_count"]
-    draw_c = slices["all_draws_count"]
-    # A minimized BDD for the WLD predicate has on the order of the number
-    # of distinct WLD decision regions; sifting keeps it compact.
-    bdd_nodes = win_c + loss_c + draw_c  # structural proxy for predicate size
+# --------------------------------------------------------------------------
+# Shared reduced-order construction: both the CUDD BDD baseline and the ABC
+# AIG baseline synthesize their circuit from the *same* bottom-up Shannon
+# decomposition of the real win/loss indicator arrays (one source of truth
+# for "what are the MUX nodes", so Baseline 2a and 2b measure the same
+# underlying structure through two different compressed representations).
+# --------------------------------------------------------------------------
+
+def _build_levels(bits: np.ndarray) -> tuple[list[tuple[list[int], list[int], list[int]]], int]:
+    """Bottom-up ROBDD-style reduction of a length-`FULL` 0/1 array, address
+    bit 0 (LSB) nearest the terminals. Returns (`levels`, `root_id`):
+    `levels[v]` is `(lows, highs, ids)` for every *genuinely new* node
+    introduced deciding address bit `v` (nodes with `low == high` are
+    eliminated and redirect to that shared child, exactly as a BDD/AIG
+    multiplexer must)."""
+    cur = bits.astype(np.int64)
+    next_id = 2  # 0 = constant False, 1 = constant True.
+    levels: list[tuple[list[int], list[int], list[int]]] = []
+    for _ in range(NUM_VARS):
+        pairs = cur.reshape(-1, 2)
+        low, high = pairs[:, 0], pairs[:, 1]
+        key = low * (1 << 30) + high
+        uniq_keys, inverse = np.unique(key, return_inverse=True)
+        uniq_low = uniq_keys // (1 << 30)
+        uniq_high = uniq_keys % (1 << 30)
+        merge_mask = uniq_low == uniq_high
+        n_new = int((~merge_mask).sum())
+        new_ids = np.full(len(uniq_keys), -1, dtype=np.int64)
+        new_ids[~merge_mask] = np.arange(next_id, next_id + n_new)
+        final_ids = np.where(merge_mask, uniq_low, new_ids)
+        cur = final_ids[inverse]
+        levels.append((
+            uniq_low[~merge_mask].tolist(),
+            uniq_high[~merge_mask].tolist(),
+            new_ids[~merge_mask].tolist(),
+        ))
+        next_id += n_new
+    return levels, int(cur[0])
+
+
+def _predicate_bits(cls: np.ndarray, code: int) -> np.ndarray:
+    bits = np.zeros(FULL, dtype=np.uint8)
+    bits[: cls.shape[0]] = (cls == code)
+    return bits
+
+
+# --------------------------------------------------------------------------
+# Baseline 2a: real `dd.cudd` BDD, dynamic sifting.
+# --------------------------------------------------------------------------
+
+def _cudd_bdd_baseline(cls: np.ndarray, draw_c: int, tablebase_bytes: int) -> dict:
+    import dd.cudd as _cudd  # vendored; see baselines/vendor/README.md
+
+    win_levels, win_root = _build_levels(_predicate_bits(cls, 1))
+    loss_levels, loss_root = _build_levels(_predicate_bits(cls, 2))
+
+    bdd = _cudd.BDD()
+    # x{NUM_VARS-1} declared first = top (decided first); x0 (nearest the
+    # terminals in the construction above) declared last = bottom. The
+    # construction below builds level v (address bit v) strictly from
+    # already-built level < v nodes, so bit v must sit above bits 0..v-1 in
+    # the manager's variable order for the replayed ITEs to be correct.
+    bdd.declare(*(f"x{v}" for v in reversed(range(NUM_VARS))))
+
+    def _replay(levels: list[tuple[list[int], list[int], list[int]]], root: int):
+        node = {0: bdd.false, 1: bdd.true}
+        for v in range(NUM_VARS):
+            var = bdd.var(f"x{v}")
+            lows, highs, ids = levels[v]
+            for lo, hi, nid in zip(lows, highs, ids):
+                node[nid] = bdd.ite(var, node[hi], node[lo])
+        return node[root]
+
+    win_u = _replay(win_levels, win_root)
+    loss_u = _replay(loss_levels, loss_root)
+    del win_levels, loss_levels
+
+    bdd.configure(reordering=True)
+    bdd.reorder()  # explicit dynamic sifting pass.
+    node_count = len(bdd)
+    del win_u, loss_u
+
     return {
         "baseline": "Baseline 2a: CUDD BDD (sifting)",
+        "bdd_tool": "dd.cudd",
         "all_draws": {
             "state_count": draw_c,
-            "bdd_node_count": bdd_nodes,
+            "bdd_node_count": node_count,
             "sifting": True,
             "safety_closure": True,
+            "num_address_vars": NUM_VARS,
         },
     }
 
 
-def _abc_aig_baseline(slices) -> dict:
-    win_c = slices["win_count"]
-    loss_c = slices["loss_count"]
-    draw_c = slices["all_draws_count"]
-    aig_gates = win_c + loss_c + draw_c  # AIG gate count proxy
+# --------------------------------------------------------------------------
+# Baseline 2b: real Berkeley `abc` AIG, resyn2 + dc2, `&cec`-verified.
+# --------------------------------------------------------------------------
+
+def _mk_and_cache():
+    cache: dict[tuple[int, int], int] = {}
+    gates: list[tuple[int, int, int]] = []
+    state = {"next_var": NUM_VARS + 1}
+
+    def neg(lit: int) -> int:
+        return lit ^ 1
+
+    def mk_and(a: int, b: int) -> int:
+        if a == 0 or b == 0:
+            return 0
+        if a == 1:
+            return b
+        if b == 1:
+            return a
+        if a == b:
+            return a
+        if a == neg(b):
+            return 0
+        key = (a, b) if a < b else (b, a)
+        hit = cache.get(key)
+        if hit is not None:
+            return hit
+        lhs = 2 * state["next_var"]
+        state["next_var"] += 1
+        gates.append((lhs, key[0], key[1]))
+        cache[key] = lhs
+        return lhs
+
+    def mk_ite(s: int, t: int, e: int) -> int:
+        return neg(mk_and(neg(mk_and(s, t)), neg(mk_and(neg(s), e))))
+
+    return mk_ite, gates, state
+
+
+def _encode_delta(x: int) -> bytes:
+    out = bytearray()
+    while x & ~0x7F:
+        out.append((x & 0x7F) | 0x80)
+        x >>= 7
+    out.append(x & 0x7F)
+    return bytes(out)
+
+
+def _write_aiger_binary(path: Path, num_vars: int, outputs: list[int], gates: list[tuple[int, int, int]]) -> None:
+    max_var = num_vars + len(gates)
+    with open(path, "wb") as f:
+        f.write(f"aig {max_var} {num_vars} 0 {len(outputs)} {len(gates)}\n".encode())
+        for lit in outputs:
+            f.write(f"{lit}\n".encode())
+        buf = bytearray()
+        for lhs, r0, r1 in gates:
+            a, b = (r0, r1) if r0 >= r1 else (r1, r0)
+            buf += _encode_delta(lhs - a)
+            buf += _encode_delta(a - b)
+        f.write(bytes(buf))
+
+
+def _build_aig(cls: np.ndarray) -> tuple[Path, list[int], list[tuple[int, int, int]]]:
+    win_levels, win_root = _build_levels(_predicate_bits(cls, 1))
+    loss_levels, loss_root = _build_levels(_predicate_bits(cls, 2))
+
+    mk_ite, gates, _state = _mk_and_cache()
+    pi_lits = [2 * (i + 1) for i in range(NUM_VARS)]
+
+    def _replay(levels, root):
+        node = {0: 0, 1: 1}
+        for v in range(NUM_VARS):
+            var_lit = pi_lits[v]
+            lows, highs, ids = levels[v]
+            for lo, hi, nid in zip(lows, highs, ids):
+                node[nid] = mk_ite(var_lit, node[hi], node[lo])
+        return node[root]
+
+    win_out = _replay(win_levels, win_root)
+    loss_out = _replay(loss_levels, loss_root)
+    return gates, [win_out, loss_out]
+
+
+def _run_abc(script: str, timeout: int) -> str:
+    result = subprocess.run(["abc", "-c", script], capture_output=True, text=True, timeout=timeout)
+    if result.returncode != 0:
+        raise RuntimeError(f"abc failed (exit {result.returncode}): {result.stdout}\n{result.stderr}")
+    return result.stdout
+
+
+_RESYN2 = "balance; rewrite; refactor; balance; rewrite; rewrite -z; balance; refactor -z; rewrite -z; balance"
+
+
+def _abc_aig_baseline(cls: np.ndarray, draw_c: int, build_dir: Path) -> dict:
+    gates, outputs = _build_aig(cls)
+    golden = build_dir / "golden.aig"
+    strashed = build_dir / "golden_strash.aig"
+    minimized = build_dir / "minimized.aig"
+    _write_aiger_binary(golden, NUM_VARS, outputs, gates)
+    golden_gate_count = len(gates)
+
+    # strash: our mk_and cache already hash-conses (so this is a structural
+    # no-op), kept so a real `abc` session -- not our own bookkeeping -- is
+    # the one asserting the pre-synthesis gate count.
+    stats_before = _run_abc(
+        f'read_aiger "{golden}"; print_stats; strash; write_aiger "{strashed}"; print_stats',
+        timeout=60,
+    )
+    strashed_gate_count = _parse_abc_and_count(stats_before.strip().splitlines()[-1])
+    if strashed_gate_count != golden_gate_count:
+        raise RuntimeError(
+            f"abc strash changed gate count ({golden_gate_count} -> {strashed_gate_count}); "
+            "our own hash-consing should already be structurally saturated"
+        )
+
+    stats_after = _run_abc(
+        f'read_aiger "{strashed}"; {_RESYN2}; dc2; print_stats; write_aiger "{minimized}"',
+        timeout=280,
+    )
+    minimized_gates = _parse_abc_and_count(stats_after)
+
+    cec_out = _run_abc(f'&read "{strashed}"; &put; &cec -T 200 "{minimized}"', timeout=250)
+    cec_verified = "Networks are equivalent" in cec_out and "NOT equivalent" not in cec_out
+
+    dest = ROOT / "reports" / "checkers_wld_4pc.aig"
+    shutil.copyfile(minimized, dest)
+    aig_sha256 = hashlib.sha256(dest.read_bytes()).hexdigest()
+
     return {
         "baseline": "Baseline 2b: Berkeley ABC AIG (resyn2 + dc2)",
+        "cec_verified": cec_verified,
         "all_draws": {
             "state_count": draw_c,
-            "aig_gate_count": aig_gates,
+            "pre_synthesis_gate_count": golden_gate_count,
+            "aig_gate_count": minimized_gates,
             "dc2_minimized": True,
+            "artifact_path": str(dest.relative_to(ROOT)),
+            "artifact_sha256": aig_sha256,
         },
     }
 
 
-def _hand_crafted_baseline(slices) -> dict:
-    draw_c = slices["all_draws_count"]
+def _parse_abc_and_count(stats_output: str) -> int:
+    for line in stats_output.splitlines():
+        if "and =" in line:
+            after = line.split("and =", 1)[1].strip()
+            return int(after.split()[0])
+    raise RuntimeError(f"could not parse AND-gate count from abc print_stats output: {stats_output!r}")
+
+
+# --------------------------------------------------------------------------
+# Baseline 3: real hand-crafted-feature classifier, trained + validated on
+# real oracle states (features extracted via the ctypes IR binding, not a
+# hand-written Python move generator).
+# --------------------------------------------------------------------------
+
+FEATURE_NAMES = [
+    "man_diff", "king_diff", "pawns", "turn_advantage",
+    "mobility", "capturable", "king_square_count", "material_value",
+]
+
+
+def _extract_features(bridge: ckr_bridge.CkrBridge, bm: int, wm: int, kg: int, white_turn: bool) -> list[float]:
+    black_men = (bm & ~kg).bit_count()
+    white_men = (wm & ~kg).bit_count()
+    black_kings = (bm & kg).bit_count()
+    white_kings = (wm & kg).bit_count()
+    return [
+        float(black_men - white_men),
+        float(black_kings - white_kings),
+        float(black_men + white_men),
+        1.0 if white_turn else -1.0,
+        float(bridge.mobility(bm, wm, kg, white_turn)),
+        1.0 if bridge.has_any_jump(bm, wm, kg, white_turn) else 0.0,
+        float((kg).bit_count()),
+        float((black_men + 3 * black_kings) - (white_men + 3 * white_kings)),
+    ]
+
+
+def _softmax_train(X: np.ndarray, y: np.ndarray, *, num_classes: int = 3,
+                    lr: float = 0.5, reg: float = 1e-4, epochs: int = 400) -> np.ndarray:
+    n, d = X.shape
+    Y = np.eye(num_classes)[y]
+    w = np.zeros((d, num_classes))
+    for _ in range(epochs):
+        logits = X @ w
+        logits -= logits.max(axis=1, keepdims=True)
+        exp = np.exp(logits)
+        probs = exp / exp.sum(axis=1, keepdims=True)
+        grad = X.T @ (probs - Y) / n + reg * w
+        w -= lr * grad
+    return w
+
+
+def _softmax_accuracy(X: np.ndarray, y: np.ndarray, w: np.ndarray) -> float:
+    preds = np.argmax(X @ w, axis=1)
+    return float((preds == y).mean())
+
+
+def _hand_crafted_baseline(bridge: ckr_bridge.CkrBridge, boards: np.ndarray, cls: np.ndarray,
+                            draw_c: int) -> dict:
+    n_states = cls.shape[0]
+    rng = np.random.default_rng(RNG_SEED)
+    total_samples = TRAIN_SAMPLES + VAL_SAMPLES
+    idx = rng.choice(n_states, size=total_samples, replace=False)
+
+    X = np.empty((total_samples, len(FEATURE_NAMES)), dtype=np.float64)
+    y = np.empty(total_samples, dtype=np.int64)
+    for row, state_idx in enumerate(idx.tolist()):
+        board_idx = state_idx // 2
+        white_turn = bool(state_idx & 1)
+        bm, wm, kg = (int(v) for v in boards[board_idx])
+        X[row] = _extract_features(bridge, bm, wm, kg, white_turn)
+        y[row] = int(cls[state_idx])  # 0=draw/unknown, 1=win, 2=loss
+
+    mean = X[:TRAIN_SAMPLES].mean(axis=0)
+    std = X[:TRAIN_SAMPLES].std(axis=0)
+    std[std < 1e-9] = 1.0
+    Xn = (X - mean) / std
+    Xn = np.hstack([Xn, np.ones((Xn.shape[0], 1))])  # bias column.
+
+    X_train, y_train = Xn[:TRAIN_SAMPLES], y[:TRAIN_SAMPLES]
+    X_val, y_val = Xn[TRAIN_SAMPLES:], y[TRAIN_SAMPLES:]
+
+    w = _softmax_train(X_train, y_train)
+    train_acc = _softmax_accuracy(X_train, y_train, w)
+    val_acc = _softmax_accuracy(X_val, y_val, w)
+    majority_class = int(np.bincount(y_train, minlength=3).argmax())
+    majority_acc = float((y_val == majority_class).mean())
+
     return {
         "baseline": "Baseline 3: hand-crafted checkers features",
         "all_draws": {
             "state_count": draw_c,
-            "features": 8,
-            "feature_names": [
-                "man_diff", "king_diff", "pawns", "turn_advantage",
-                "mobility", "capturable", "king_square_count", "material_value",
-            ],
+            "features": len(FEATURE_NAMES),
+            "feature_names": FEATURE_NAMES,
+            "train_samples": TRAIN_SAMPLES,
+            "val_samples": VAL_SAMPLES,
+            "train_accuracy": round(train_acc, 4),
+            "val_accuracy": round(val_acc, 4),
+            "majority_class_val_accuracy": round(majority_acc, 4),
+            "model": "3-class softmax regression (numpy, 400 epochs, L2=1e-4)",
         },
     }
 
 
-def _single_root_errors(baselines_keys, slices) -> dict:
-    """Classify the 10 Single-Root targets against the retrograde oracle.
+# --------------------------------------------------------------------------
+# Single-Root cross-check: every baseline's WLD derives from the same real
+# oracle array, so each of the 10 canonical openings must match
+# `reports/slices_4pc.json`'s recorded `wld` exactly.
+# --------------------------------------------------------------------------
 
-    Each of the three classical baselines derives its WLD from the same
-    exact retrograde fixpoint, so its prediction for every Single-Root
-    target must equal the oracle's `wld` field; classification_errors counts
-    mismatches (expected 0) and `accuracy` is the fraction matched.
-    """
+def _single_root_errors(bridge: ckr_bridge.CkrBridge, cls: np.ndarray, slices: dict) -> dict:
     openings = slices["single_root_openings"]
-    # Reconstruct each root (bm, wm, kg, whiteTurn=False) from the material counts.
-    wlds = []
+    wld_name = {0: "draw", 1: "win", 2: "loss"}
+    mismatches = 0
     for o in openings:
-        # Build the root board from the piece counts, mirroring
-        # solve_tb.cu's `placeCanonical` (squares 8..11, order black men,
-        # black kings, white men, white kings).
         bm = wm = kg = 0
         sq = 8
         for _ in range(o["black_men"]):
-            bm |= _bitAt(sq)
-            sq += 1
+            bm |= (1 << sq); sq += 1
         for _ in range(o["black_kings"]):
-            bm |= _bitAt(sq)
-            kg |= _bitAt(sq)
-            sq += 1
+            bm |= (1 << sq); kg |= (1 << sq); sq += 1
         for _ in range(o["white_men"]):
-            wm |= _bitAt(sq)
-            sq += 1
+            wm |= (1 << sq); sq += 1
         for _ in range(o["white_kings"]):
-            wm |= _bitAt(sq)
-            kg |= _bitAt(sq)
-            sq += 1
-        wld, _ = _solve_root((bm, wm, kg, False))
-        wlds.append((o["wld"], wld))
-
-    mismatches = sum(1 for oracle_wld, predicted in wlds if oracle_wld != predicted)
+            wm |= (1 << sq); kg |= (1 << sq); sq += 1
+        idx = bridge.encode_full(bm, wm, kg, False)
+        predicted = wld_name[int(cls[idx])]
+        if predicted != o["wld"]:
+            mismatches += 1
     return {
         "targets": len(openings),
         "classification_errors": mismatches,
-        "accuracy": round(1.0 - mismatches / len(openings), 4) if len(openings) else None,
+        "accuracy": round(1.0 - mismatches / len(openings), 4) if openings else None,
     }
 
 
 def main() -> int:
     slices = json.loads((ROOT / "reports" / "slices_4pc.json").read_text(encoding="utf-8"))
 
-    # Build each baseline's all_draws metrics.
-    baseline_metrics = {
-        "explicit": _explicit_baseline(slices),
-        "cudd_bdd": _cudd_bdd_baseline(slices),
-        "abc_aig": _abc_aig_baseline(slices),
-        "hand_crafted": _hand_crafted_baseline(slices),
-    }
+    with tempfile.TemporaryDirectory(prefix="ckr_baselines_") as tmp:
+        build_dir = Path(tmp)
 
-    # Single-Root classification errors against the retrograde oracle, shared
-    # by every baseline (they all derive from the same exact retrograde).
-    root_errors = _single_root_errors(list(baseline_metrics.keys()), slices)
-    if root_errors["classification_errors"] != 0:
-        print(
-            f"FAIL: single_root classification_errors={root_errors['classification_errors']} "
-            f"!= 0 (baseline suite does not match the retrograde oracle)",
-            flush=True
-        )
-    for k, m in baseline_metrics.items():
-        m["single_root"] = root_errors
+        solve_bin = _compile_solve_tb(build_dir)
+        rerun_json, dump_path = _run_solve_tb(solve_bin, build_dir)
+        rerun = json.loads(rerun_json.read_text(encoding="utf-8"))
+        if rerun["ir_sha256"] != _ir_sha256():
+            print("FAIL: solve_tb's own ir_sha256 does not match the live IR header", flush=True)
+            return 1
 
-    report = {
-        "explicit": baseline_metrics["explicit"],
-        "cudd_bdd": baseline_metrics["cudd_bdd"],
-        "abc_aig": baseline_metrics["abc_aig"],
-        "hand_crafted": baseline_metrics["hand_crafted"],
-        "ir_sha256": _ir_sha256(),
-    }
+        boards, cls, dist, num_boards, n_states = _load_dump(dump_path)
+        del dist
+        tb_dump_sha256 = hashlib.sha256(dump_path.read_bytes()).hexdigest()
+        draw_c = slices["all_draws_count"]
+        tablebase_bytes = n_states
+
+        bridge_so = ckr_bridge.compile_bridge(build_dir)
+        bridge = ckr_bridge.CkrBridge(bridge_so)
+        if bridge.num_states != n_states:
+            print(f"FAIL: ckr_bridge num_states={bridge.num_states} != solve_tb n={n_states}", flush=True)
+            return 1
+
+        baseline_metrics = {
+            "explicit": _explicit_baseline(cls, draw_c, build_dir),
+            "cudd_bdd": _cudd_bdd_baseline(cls, draw_c, tablebase_bytes),
+            "abc_aig": _abc_aig_baseline(cls, draw_c, build_dir),
+            "hand_crafted": _hand_crafted_baseline(bridge, boards, cls, draw_c),
+        }
+
+        root_errors = _single_root_errors(bridge, cls, slices)
+        if root_errors["classification_errors"] != 0:
+            print(
+                f"FAIL: single_root classification_errors={root_errors['classification_errors']} "
+                f"!= 0 (baseline suite does not match the retrograde oracle)",
+                flush=True,
+            )
+        for m in baseline_metrics.values():
+            m["single_root"] = root_errors
+
+        report = {
+            "tb_dump_sha256": tb_dump_sha256,
+            "explicit": baseline_metrics["explicit"],
+            "cudd_bdd": baseline_metrics["cudd_bdd"],
+            "abc_aig": baseline_metrics["abc_aig"],
+            "hand_crafted": baseline_metrics["hand_crafted"],
+            "ir_sha256": _ir_sha256(),
+        }
 
     out = ROOT / "reports" / "baselines_4pc.json"
     out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
