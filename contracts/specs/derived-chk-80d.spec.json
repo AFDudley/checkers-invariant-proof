@@ -1,0 +1,95 @@
+{
+  "id": "derived-chk-80d",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a gate-report evaluates a benchmark-report then the gate-report validates a result.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check gate-selfcheck exits 1 with unknown_target. In scripts/gate.sh (lines 261-276), targets p08, p09, p10, p11, and p12 check only file existence, top-level JSON key presence, and ir_sha256: p08 accepts zstd_compressed_bytes=514 on 14,722,182 bytes and bdd_node_count == aig_gate_count == 14722182; p09 accepts val_wld_accuracy=1.0 on synthetic 128-bit random vectors with zero SAE weight updates; p11 accepts exit_boundary_sample_cap=20000 out of 4,157,257 surviving boards; p12 accepts proof_size=4 with F=False; no check rejects duplicate hand-written move generators outside cpp/generated/; and flat stdout JSON omits validated report metrics.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check gate-selfcheck; it exits 1 with ok=false today and exits 0 with ok=true once satisfied.\nWhat constraints apply? State them in plain prose. Harden scripts/gate.sh targets p08, p09, p10, p11, and p12 without breaking default bash scripts/gate.sh, and surface the validated metrics directly onto the top-level flat stdout JSON object so downstream pebble specs can assert on them: (1) p08 must require real tb_dump_sha256, realistic zstd_compressed_bytes > 10000 on 14.7M states, real dd.cudd BDD (bdd_node_count < tablebase_bytes and bdd_tool == dd.cudd), real Berkeley abc AIG artifact verified with cec (aig_gate_count < tablebase_bytes, cec_verified == true), real trained hand_crafted classifier metrics (train_samples >= 100000), zero hand-written _stepTarget/_jumpTarget/_applyJump/_applyQuiet move generators in baselines/run_baselines.py, and emit top-level zstd_compressed_bytes, bdd_node_count, aig_gate_count, cec_verified, bdd_tool in stdout JSON; (2) p09 must require dataset_source == solve_tb_dump, num_train_states >= 1000000, non-degenerate W/L/D class counts (each class > 10%), param_l2_delta > 0, sae_reconstruction_mse_delta < 0, and emit top-level dataset_source, num_train_states, param_l2_delta, sae_reconstruction_mse_delta in stdout JSON; (3) p10 must require checkpoint_sha256 matching reports/train_4pc.json, lean_validated == true on every candidate, and emit top-level lean_validated (bool) in stdout JSON; (4) p11 must require exhaustive == true (exit_boundary_states_examined >= boards_in_F_final for every Pareto point, no sample cap), closing_T_closed == true, unclosed_exits == 0, and emit top-level closing_T_closed, exhaustive, unclosed_exits in stdout JSON; (5) p12 must require lake build CheckersProofs.Slice4pc, clean #print axioms with zero sorryAx, fortress_nonvacuous == true (fortress_ast_size > 2), bitwuzla_unsat == true on a fortress safety or closure obligation, lrat_bytes > 0, and emit top-level fortress_nonvacuous, bitwuzla_unsat, lrat_bytes, fortress_ast_size in stdout JSON; (6) add --check gate-selfcheck that runs scripts/gate.sh against temporary cheesed fixtures covering all five failure modes and asserts every cheesed fixture exits non-zero.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) scripts/gate.sh\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary already fixed in glossary.md and .exophial/lkb/.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Closed Lean core types already landed in lean/CheckersCore/.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariant soundness already landed in lean/CheckersCore/Invariant.lean.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Transition codegen already landed in lean/CheckersCore/Codegen.lean.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability theorems already proved in lean/CheckersCore/Theorems.lean.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Add duplicate hand-written move-generator detection outside cpp/generated/ in scripts/gate.sh.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Harden p08-p12 report validation and flat stdout JSON surfacing in scripts/gate.sh and add --check gate-selfcheck asserting rejection of cheesed fixtures.",
+  "restatement": "If a gate-report X1 evaluates a benchmark-report then the gate-report X1 validates a result.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a gate-report X1 evaluates a benchmark-report then the gate-report X1 validates a result."
+    }
+  ],
+  "goal": "If a gate-report X1 evaluates a benchmark-report then the gate-report X1 validates a result.",
+  "acceptance_criteria": [
+    "If a gate-report X1 evaluates a benchmark-report then the gate-report X1 validates a result. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a gate-report X1 evaluates a benchmark-report then the gate-report X1 validates a result. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a gate-report X1 evaluates a benchmark-report then the gate-report X1 validates a result. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a gate-report X1 evaluates a benchmark-report then the gate-report X1 validates a result. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 120,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "gate-selfcheck"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary already fixed in glossary.md and .exophial/lkb/."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Closed Lean core types already landed in lean/CheckersCore/."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariant soundness already landed in lean/CheckersCore/Invariant.lean."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Transition codegen already landed in lean/CheckersCore/Codegen.lean."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability theorems already proved in lean/CheckersCore/Theorems.lean."
+    },
+    {
+      "acceptance": "Add duplicate hand-written move-generator detection outside cpp/generated/ in scripts/gate.sh.",
+      "form": "work",
+      "phase": "stratum_5"
+    },
+    {
+      "acceptance": "Harden p08-p12 report validation and flat stdout JSON surfacing in scripts/gate.sh and add --check gate-selfcheck asserting rejection of cheesed fixtures.",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}
