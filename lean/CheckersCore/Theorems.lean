@@ -1,6 +1,7 @@
 import Std.Tactic.BVDecide
 import CheckersCore.State
 import CheckersCore.Transition
+import CheckersCore.Invariant
 
 /-!
 # `CheckersCore.Theorems`
@@ -619,6 +620,64 @@ theorem perftLevelsEq :
     perftFrontier 7 [initialBoard] = [7, 49, 302, 1469, 7361, 36768, 179740] := by
   native_decide
 
+/-!
+## Invariant soundness & `Diagonal.shift` geometric equivalence
+
+Proves that `Invariant.lean`'s row-parity edge-masked `Diagonal.shift` matches
+`Transition.lean`'s `stepTarget` on every `(Diagonal, square)` pair, that any
+blocked Black-turn position with zero legal moves cannot satisfy `BlackClosure`,
+and that a non-vacuous satisfiable `BitboardExpr` fortress satisfies `Safety`.
+-/
+
+/-- Map `Invariant.lean`'s `Diagonal` enum to `Transition.lean`'s 2-bit
+direction code. -/
+def Diagonal.toDir : Diagonal → BitVec 2
+  | .northWest => dirUpLeft
+  | .northEast => dirUpRight
+  | .southWest => dirDownLeft
+  | .southEast => dirDownRight
+
+/-- Exact geometric equivalence between `Diagonal.shift` (`Invariant.lean`) and
+`stepTarget` (`Transition.lean`) across all `4 × 32 = 128` `(d, sq)` pairs. -/
+theorem diagonal_shift_eq_stepTarget (d : Diagonal) (sq : BitVec 5) :
+    d.shift (squareBit sq) =
+      match stepTarget d.toDir sq with
+      | none => 0#32
+      | some sq' => squareBit sq' := by
+  cases d <;> (revert sq; decide)
+
+/-- A blocked (zero-legal-move) Black-turn position cannot satisfy
+`BlackClosure` under any step relation — making locked-position "draws"
+unprovable by construction. -/
+theorem blocked_state_cannot_satisfy_blackClosure
+    (h : HybridProof) (Step : StepRel) (s : BoardState)
+    (hvalid : ValidState s = true) (hinv : h.invariant s = true)
+    (hturn : s.turn = .black) (hblocked : ∀ m s', ¬ Step s m s') :
+    ¬ BlackClosure h Step := by
+  intro hbc
+  obtain ⟨s', hstep, _⟩ := hbc s hvalid hinv hturn
+  exact hblocked (h.policy.select s) s' hstep
+
+/-- Concrete non-vacuous `BitboardExpr` fortress satisfied by any valid board
+with at least one Black piece. -/
+def nonEmptyBlackFortress : BitboardExpr :=
+  .notE (.isEmpty .blackMask)
+
+/-- `nonEmptyBlackFortress` is satisfiable on a structurally valid board. -/
+theorem nonEmptyBlackFortress_satisfiable :
+    ∃ s, ValidState s = true ∧ nonEmptyBlackFortress.eval s = true :=
+  ⟨initialBoard, initialBoard_valid, by decide⟩
+
+/-- Every valid Black-turn state satisfying `nonEmptyBlackFortress` is safe
+(`isLoss = false`), confirming `Safety` is provable for non-empty
+`BitboardExpr` fortresses. -/
+theorem nonEmptyBlackFortress_safety (π : PolicyExpr) :
+    Safety { fortress := nonEmptyBlackFortress, policy := π, tablebase := fun _ => false } := by
+  intro s _hvalid hinv hturn
+  simp only [HybridProof.invariant, Bool.or_false, nonEmptyBlackFortress,
+    BitboardExpr.eval, MaskExpr.eval, Bool.not_eq_true', beq_eq_false_iff_ne] at hinv
+  simp [isLoss, BoardState.sideOccupancy, hturn, hinv]
+
 end CheckersCore
 
 #print axioms CheckersCore.apply_preserves_ValidState
@@ -628,3 +687,7 @@ end CheckersCore
 #print axioms CheckersCore.reachable_king_row_crowning
 #print axioms CheckersCore.initialBoard_valid
 #print axioms CheckersCore.perftLevelsEq
+#print axioms CheckersCore.diagonal_shift_eq_stepTarget
+#print axioms CheckersCore.blocked_state_cannot_satisfy_blackClosure
+#print axioms CheckersCore.nonEmptyBlackFortress_satisfiable
+#print axioms CheckersCore.nonEmptyBlackFortress_safety

@@ -29,20 +29,54 @@ inductive Diagonal where
 deriving DecidableEq, Repr
 
 /--
-Structural diagonal bit-shift of a 32-bit mask. The shift amounts here are
-a placeholder AST shape shared by Lean, SMT-LIB2, and CUDA codegen; the
-row-parity correction that makes a shift land on the actual geometric
-diagonal neighbor (rather than wrapping across a board edge) is validated
-against `Transition.lean`'s real adjacency in a later pebble's theorems, not
-here — `Invariant.lean` states obligations, it does not prove board
-geometry.
+Row-parity edge-masked diagonal shift parameters over the 32 playable dark
+squares. Even rows (`0,2,4,6`, mask `0x0F0F0F0F`) and odd rows (`1,3,5,7`,
+mask `0xF0F0F0F0`) use different bit offsets (`3`, `4`, or `5`) and mask out
+board edges (`row 0`/`row 7` and `col 0` on odd rows / `col 3` on even rows)
+so a diagonal shift never wraps across a board edge. Exact equivalence with
+`CheckersCore.Transition.stepTarget` is proved in `CheckersCore.Theorems`
+without importing `Transition.lean` here (Stratum 2).
 -/
+def Diagonal.maskA : Diagonal → BitVec 32
+  | .northWest => 0x0F0F0F0F#32
+  | .northEast => 0x07070707#32
+  | .southWest => 0x0F0F0F00#32
+  | .southEast => 0x07070700#32
+
+/-- Primary bit-shift magnitude applied to `b &&& d.maskA`. -/
+def Diagonal.shiftAmtA : Diagonal → Nat
+  | .northWest => 4
+  | .northEast => 5
+  | .southWest => 4
+  | .southEast => 3
+
+/-- Secondary source-square mask (odd-row playable squares not edge-blocked). -/
+def Diagonal.maskB : Diagonal → BitVec 32
+  | .northWest => 0x00E0E0E0#32
+  | .northEast => 0x00F0F0F0#32
+  | .southWest => 0xE0E0E0E0#32
+  | .southEast => 0xF0F0F0F0#32
+
+/-- Secondary bit-shift magnitude applied to `b &&& d.maskB`. -/
+def Diagonal.shiftAmtB : Diagonal → Nat
+  | .northWest => 3
+  | .northEast => 4
+  | .southWest => 5
+  | .southEast => 4
+
+/-- Whether `d` shifts toward higher square indices (`<<<`) or lower (`>>>`). -/
+def Diagonal.shiftLeft : Diagonal → Bool
+  | .northWest => true
+  | .northEast => true
+  | .southWest => false
+  | .southEast => false
+
+/-- Exact edge-masked diagonal bit-shift of a 32-bit occupancy mask. -/
 def Diagonal.shift (d : Diagonal) (b : BitVec 32) : BitVec 32 :=
-  match d with
-  | .northEast => b <<< 4
-  | .northWest => b <<< 3
-  | .southEast => b >>> 3
-  | .southWest => b >>> 4
+  if d.shiftLeft then
+    ((b &&& d.maskA) <<< d.shiftAmtA) ||| ((b &&& d.maskB) <<< d.shiftAmtB)
+  else
+    ((b &&& d.maskA) >>> d.shiftAmtA) ||| ((b &&& d.maskB) >>> d.shiftAmtB)
 
 /--
 Typed bitmask sub-expression (`glossary.md` `bitboard-expr`, mask half):
@@ -87,6 +121,8 @@ inductive BitboardExpr where
   | isSubset (l r : MaskExpr)
   | popcountAtMost (bound : Nat) (e : MaskExpr)
   | adjacent (d : Diagonal) (from_ to : MaskExpr)
+  | isMidJump
+  | isBlackTurn
   | andE (l r : BitboardExpr)
   | orE (l r : BitboardExpr)
   | notE (e : BitboardExpr)
@@ -109,6 +145,8 @@ def BitboardExpr.eval : BitboardExpr → BoardState → Bool
   | .isSubset l r, s => (MaskExpr.eval l s &&& ~~~(MaskExpr.eval r s)) == 0#32
   | .popcountAtMost bound e, s => Nat.ble (popcount32 (MaskExpr.eval e s)) bound
   | .adjacent d from_ to, s => (d.shift (MaskExpr.eval from_ s) &&& MaskExpr.eval to s) != 0#32
+  | .isMidJump, s => s.midJump
+  | .isBlackTurn, s => s.turn == .black
   | .andE l r, s => eval l s && eval r s
   | .orE l r, s => eval l s || eval r s
   | .notE e, s => !(eval e s)
@@ -168,29 +206,33 @@ semantics: `Step s m s'` reads "applying `m` to `s` is legal and yields
 `s'`". -/
 abbrev StepRel := BoardState → AtomicMove → BoardState → Prop
 
-/-- Initiation: the designated start state already satisfies the invariant
-induced by `h`. -/
+/-- Initiation: the designated start state is structurally valid and satisfies
+the invariant induced by `h`. -/
 def Initiation (h : HybridProof) (start : BoardState) : Prop :=
-  h.invariant start = true
+  ValidState start = true ∧ h.invariant start = true
 
-/-- Safety: every state the invariant covers is structurally valid and not
-a loss for the side to move — the invariant never certifies an ill-formed
-or already-lost position as "still drawing". -/
+/-- Safety: every structurally valid Black-turn state covered by the invariant
+is not already a loss for Black — the invariant never certifies an already-lost
+Black position as "still drawing", while permitting Black to win by capturing
+White's last piece (where White has no pieces on White's turn). -/
 def Safety (h : HybridProof) : Prop :=
-  ∀ s, h.invariant s = true → ValidState s = true ∧ isLoss s = false
+  ∀ s, ValidState s = true → h.invariant s = true → s.turn = .black → isLoss s = false
 
-/-- `BlackClosure`: on Black's turn, stepping by the policy's own selected
-move from an invariant-satisfying state lands back inside the invariant —
-`π(s)` never steers Black out of `I`. -/
+/-- `BlackClosure`: from every structurally valid Black-turn state inside the
+invariant, the Skolem policy `h.policy.select s` is a **witnessed legal move**
+whose resulting state `s'` stays inside the invariant. Requiring `∃ s', Step ...`
+rules out vacuous closure over blocked/stalemated positions (which are immediate
+losses in English draughts). -/
 def BlackClosure (h : HybridProof) (Step : StepRel) : Prop :=
-  ∀ s s', h.invariant s = true → s.turn = .black →
-    Step s (h.policy.select s) s' → h.invariant s' = true
+  ∀ s, ValidState s = true → h.invariant s = true → s.turn = .black →
+    ∃ s', Step s (h.policy.select s) s' ∧ h.invariant s' = true
 
-/-- `WhiteClosure`: on White's turn, every legal step out of an
-invariant-satisfying state lands back inside the invariant — White has no
-legal move that escapes `I`. -/
+/-- `WhiteClosure`: from every structurally valid White-turn state inside the
+invariant, every legal step out of `s` lands back inside the invariant — White
+has no legal move that escapes `I` (and if White has zero legal moves, White
+has lost and closure holds vacuously). -/
 def WhiteClosure (h : HybridProof) (Step : StepRel) : Prop :=
-  ∀ s m s', h.invariant s = true → s.turn = .white →
+  ∀ s m s', ValidState s = true → h.invariant s = true → s.turn = .white →
     Step s m s' → h.invariant s' = true
 
 /-- `HybridClosure`: the combined `alternating-closure` obligation for a
