@@ -65,14 +65,10 @@ worker_model:
   tiers:
     default: "anthropic/claude-sonnet-5"
     frontier: "anthropic/claude-sonnet-5"
-    local_5090: "vllm/qwen3.8-27b-ablit"
   routing:
     default: default
 
 workers:
-  local_5090:
-    backend: omp
-    tier_class: local
   default:
     backend: omp
     tier_class: cloud
@@ -84,8 +80,8 @@ workers:
     credential:
       command: ["omp", "token", "anthropic"]
 
-# Route routine leaves local-first (local_5090) and judge via local_5090; keep P0/escalations on Sonnet.
-judge_tier: local_5090
+# Pin all judgment and worker execution strictly to Sonnet (keeps kelce's RTX 5090 free for CUDA/PyTorch and avoids local_5090 worker boot failures).
+judge_tier: default
 
 llm_transport:
   backend: claude_cli
