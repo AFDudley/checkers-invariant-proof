@@ -3,7 +3,8 @@
 # Emits one flat JSON object on stdout and exits non-zero on any failure.
 # Usage:
 #   bash scripts/gate.sh               # default commit-boundary checks
-#   bash scripts/gate.sh --check p01   # per-pebble red-before-green acceptance check (p01..p22)
+#   bash scripts/gate.sh --check p01   # per-pebble red-before-green acceptance check (p01..p22, arch-core..arch-cert)
+#   bash scripts/gate.sh --check arch-selfcheck  # proves arch-core..arch-cert reject cheesed fixtures
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -347,6 +348,338 @@ def check_p12(root: Path) -> None:
         return
     pass_("p12_cert_hardened")
 
+# --- Stratum 6 arch-* validators (arch-core..arch-cert, chk-a95) ------------
+# Each arch-* target hardens a Stage-1/2/3 subsystem beyond the shallow
+# require_json_keys-only p08-p22 checks above: real structural assertions
+# against the committed Lean/C++/Python sources plus the report JSON they
+# produce. `--check arch-selfcheck` proves every one of these validators
+# actually rejects a cheesed fixture (the same pattern `gate-selfcheck`
+# already uses for p08-p12), never trusting a check that has not been seen
+# to fail on a bad input.
+NATIVE_DECIDE_RE = re.compile(r"\bnative_decide\b")
+
+def _strip_lean_comments(txt: str) -> str:
+    t = re.sub(r"/-.*?-/", "", txt, flags=re.S)
+    t = re.sub(r"--.*", "", t)
+    return t
+
+def check_lean_source_clean(name: str, rel_paths: list[str], *, require_print_axioms: bool = True, root: Path = root) -> bool:
+    """Source-level ban: zero `sorry`/`sorryAx` and zero `native_decide`
+    tactic usage across the given Lean files, with a `#print axioms` marker
+    present to prove the axiom surface is actually inspected (the p04c/p12
+    pattern) -- catches the cheap cases without needing a real `lake build`."""
+    problems = []
+    seen_print_axioms = False
+    for rel in rel_paths:
+        p = root / rel
+        if not p.exists():
+            problems.append(f"missing {rel}")
+            continue
+        raw = p.read_text(encoding="utf-8")
+        stripped = _strip_lean_comments(raw)
+        if re.search(r"\bsorry\b", stripped):
+            problems.append(f"{rel}: sorry found")
+        if NATIVE_DECIDE_RE.search(stripped):
+            problems.append(f"{rel}: native_decide found (banned)")
+        if "#print axioms" in raw:
+            seen_print_axioms = True
+    if require_print_axioms and not seen_print_axioms:
+        problems.append("no `#print axioms` found across: " + ", ".join(rel_paths))
+    if problems:
+        fail(name, "; ".join(problems))
+        return False
+    pass_(name)
+    return True
+
+def check_arch_core(root: Path) -> None:
+    if not require_files("arch_core_files", [
+        "lean/CheckersCore/State.lean", "lean/CheckersCore/Invariant.lean",
+        "lean/CheckersCore/Theorems.lean", "glossary.md",
+    ], root=root):
+        return
+    if not check_lean_source_clean("arch_core_theorems_clean", ["lean/CheckersCore/Theorems.lean"], root=root):
+        return
+    if not require_regex(
+        "arch_core_state_canonical", "lean/CheckersCore/State.lean",
+        [r"jumperSq\s*:=\s*0#5", r"(?i)canonical"], root=root,
+    ):
+        return
+    if not require_regex(
+        "arch_core_invariant_shapes", "lean/CheckersCore/Invariant.lean",
+        [
+            r"\bjumperMask\b",
+            r"popcountAtMost\s*\(bound\s*:\s*BitVec 6\)",
+            r"\btablebasePolicy\b",
+            r"\bList\s+BoardState\b",
+            r"\bphantomMidJump\b",
+            r"\bblockedLoss\b",
+        ],
+        root=root,
+    ):
+        return
+    inv_txt = (root / "lean/CheckersCore/Invariant.lean").read_text(encoding="utf-8")
+    if re.search(r"\bquiesce\b", inv_txt):
+        fail("arch_core_no_quiesce", "BitboardExpr.quiesce no-op must be deleted")
+        return
+    pass_("arch_core_no_quiesce")
+    policy_block = re.search(r"inductive\s+PolicyExpr\s+where(.*?)deriving", inv_txt, re.S)
+    ctor_count = len(re.findall(r"^\s*\|\s*\w+", policy_block.group(1), re.M)) if policy_block else 0
+    if ctor_count < 4:
+        fail("arch_core_policy_combinators", f"PolicyExpr has {ctor_count} constructors, need >=4 symbolic combinators")
+        return
+    pass_("arch_core_policy_combinators")
+    glossary_txt = (root / "glossary.md").read_text(encoding="utf-8").lower()
+    core_dir = root / "lean" / "CheckersCore"
+    missing_types = []
+    for p in sorted(core_dir.glob("*.lean")) if core_dir.exists() else []:
+        txt = _strip_lean_comments(p.read_text(encoding="utf-8"))
+        for m in re.finditer(r"^(?:structure|inductive)\s+([A-Z]\w*)", txt, re.M):
+            kebab = re.sub(r"(?<!^)(?=[A-Z])", "-", m.group(1)).lower()
+            if kebab not in glossary_txt and m.group(1).lower() not in glossary_txt:
+                missing_types.append(m.group(1))
+    if missing_types:
+        fail("arch_core_glossary_coverage", f"public types missing from glossary.md: {sorted(set(missing_types))}")
+        return
+    pass_("arch_core_glossary_coverage")
+
+def check_arch_codegen(root: Path) -> None:
+    if not require_files("arch_codegen_files", [
+        "lean/CheckersCore/Codegen.lean", "cpp/generated/checkers_ir.cuh",
+    ], root=root):
+        return
+    gen_txt = (root / "lean/CheckersCore/Codegen.lean").read_text(encoding="utf-8")
+    if re.search(r"^#eval\s+regenerate\s*$", gen_txt, re.M):
+        fail("arch_codegen_no_eval_sideeffect", "Codegen.lean must not run `#eval regenerate` unconditionally on every build; needs a non-side-effecting `--check` CLI mode instead")
+        return
+    pass_("arch_codegen_no_eval_sideeffect")
+    if re.search(r"\bkCheckersIrSmtObligation\b", gen_txt):
+        fail("arch_codegen_no_dead_obligation", "dead kCheckersIrSmtObligation must be deleted")
+        return
+    pass_("arch_codegen_no_dead_obligation")
+    smt_names = ["ValidState", "Step", "BitboardExpr", "PolicyExpr", "HybridProof",
+                 "Initiation", "Safety", "BlackClosure", "WhiteClosure"]
+    missing_smt = [n for n in smt_names if not re.search(rf"\b{n}\b", gen_txt)]
+    if not re.search(r"\btoSmt\b", gen_txt) or missing_smt:
+        fail("arch_codegen_smt_targets", f"Codegen.lean must emit QF_BV toSmt for {smt_names}; missing identifiers: {missing_smt}")
+        return
+    pass_("arch_codegen_smt_targets")
+    if not require_regex("arch_codegen_cuh_bounds", "cpp/generated/checkers_ir.cuh", [r"sq\s*<\s*32", r"dir\s*<\s*4"], root=root):
+        return
+    if not (root / "scripts" / "oracles" / "oracle_differential_check.py").exists():
+        fail("arch_codegen_stratum5", "missing Stratum 5 enum-mutation/differential check oracle at scripts/oracles/oracle_differential_check.py")
+        return
+    pass_("arch_codegen_stratum5")
+
+def check_arch_retro(root: Path) -> None:
+    if not require_files("arch_retro_files", [
+        "cpp/retrograde/board_rank.hpp", "cpp/retrograde/solve_tb.cu",
+        "baselines/ckr_bridge.cpp", "baselines/ckr_bridge.py",
+    ], root=root):
+        return
+    bridge_txt = (root / "baselines/ckr_bridge.cpp").read_text(encoding="utf-8")
+    if re.search(r"\bg_boards\b", bridge_txt):
+        fail("arch_retro_no_global_leak", "baselines/ckr_bridge.cpp must not leak board state through a global g_boards; expose an atomic (midJump, jumperSq) API instead")
+        return
+    pass_("arch_retro_no_global_leak")
+    if not re.search(r"\bmidJump\b", bridge_txt) or not re.search(r"\bjumperSq\b", bridge_txt):
+        fail("arch_retro_atomic_api", "baselines/ckr_bridge.cpp must expose atomic (midJump, jumperSq) state, not just full-turn results")
+        return
+    pass_("arch_retro_atomic_api")
+    rank_txt = (root / "cpp/retrograde/board_rank.hpp").read_text(encoding="utf-8")
+    if not re.search(r"\brankSlice\b", rank_txt) or not re.search(r"\bunrankSlice\b", rank_txt):
+        fail("arch_retro_material_sliced_rank", "board_rank.hpp must implement material-sliced (bm,bk,wm,wk) rankSlice/unrankSlice")
+        return
+    pass_("arch_retro_material_sliced_rank")
+    solve_txt = (root / "cpp/retrograde/solve_tb.cu").read_text(encoding="utf-8")
+    missing = [p for p in [r"0xFF", r"\bdouble\b"] if not re.search(p, solve_txt)]
+    if missing:
+        fail("arch_retro_cuda_sweep", f"solve_tb.cu missing double-buffered sweep / 0xFF draw-distance markers: {missing}")
+        return
+    pass_("arch_retro_cuda_sweep")
+
+def check_arch_fleet(root: Path) -> None:
+    if not require_files("arch_fleet_files", [
+        "scripts/fleet_schedule.py", "scripts/reproduce_all.sh",
+        "ansible/provision_workers.yml", "nix/pins.nix", "docs/process.md",
+    ], root=root):
+        return
+    repro = root / "scripts" / "reproduce_all.sh"
+    if not os.access(repro, os.X_OK):
+        fail("arch_fleet_repro_executable", "scripts/reproduce_all.sh must be executable")
+        return
+    pass_("arch_fleet_repro_executable")
+    sched_txt = (root / "scripts/fleet_schedule.py").read_text(encoding="utf-8")
+    missing = [p for p in [r"\bflock\b", r"\bVRAM\b", r"\bkelce\b", r"\barcade\b", r"\bmarks\b"] if not re.search(p, sched_txt)]
+    if missing:
+        fail("arch_fleet_schedule_shape", f"scripts/fleet_schedule.py missing required markers: {missing}")
+        return
+    pass_("arch_fleet_schedule_shape")
+    pins_txt = (root / "nix/pins.nix").read_text(encoding="utf-8")
+    stale = [p for p in [r"armada-client", r"\bnode18\b"] if re.search(p, pins_txt)]
+    if stale:
+        fail("arch_fleet_pins_clean", f"nix/pins.nix still references stale/unused: {stale}")
+        return
+    pass_("arch_fleet_pins_clean")
+    if not re.search(r"Two-Zone", (root / "docs/process.md").read_text(encoding="utf-8")):
+        fail("arch_fleet_process_docs", "docs/process.md must document the Two-Zone Compute/Verify boundary")
+        return
+    pass_("arch_fleet_process_docs")
+
+def check_arch_baselines(root: Path) -> None:
+    if not require_files("arch_baselines_files", ["baselines/run_baselines.py", "reports/baselines_4pc.json"], root=root):
+        return
+    if not require_json_keys(
+        "arch_baselines_json", "reports/baselines_4pc.json",
+        ["explicit", "cudd_bdd", "abc_aig", "hand_crafted", "ir_sha256"],
+        require_ir_sha=True, root=root,
+    ):
+        return
+    data = json.loads((root / "reports/baselines_4pc.json").read_text(encoding="utf-8"))
+    methods = [data.get(b, {}).get("single_root", {}).get("eval_method") for b in ["explicit", "cudd_bdd", "abc_aig", "hand_crafted"]]
+    if any(m is None for m in methods) or len(set(methods)) != len(methods):
+        fail("arch_baselines_independent_single_root", f"each baseline must independently evaluate the 10 single-root openings with its own distinct eval_method (no copied oracle self-check), got: {methods}")
+        return
+    pass_("arch_baselines_independent_single_root")
+    if "safety_closure" in data.get("cudd_bdd", {}).get("all_draws", {}):
+        fail("arch_baselines_no_hardcoded_safety", "cudd_bdd.all_draws.safety_closure must not be a hardcoded literal")
+        return
+    pass_("arch_baselines_no_hardcoded_safety")
+    artifact = data.get("abc_aig", {}).get("all_draws", {}).get("artifact_path")
+    if artifact and not (root / artifact).exists():
+        fail("arch_baselines_artifact_exists", f"abc_aig.all_draws.artifact_path={artifact!r} does not exist")
+        return
+    pass_("arch_baselines_artifact_exists")
+    if data.get("abc_aig", {}).get("cec_verified") is not True:
+        fail("arch_baselines_cec_verified", "abc_aig.cec_verified must be true")
+        return
+    pass_("arch_baselines_cec_verified")
+
+def check_arch_ml(root: Path) -> None:
+    if not require_files("arch_ml_files", ["ml/train_az_sae.py", "reports/train_4pc.json"], root=root):
+        return
+    ml_txt = (root / "ml/train_az_sae.py").read_text(encoding="utf-8")
+    missing = [p for p in [r"nn\.Conv2d", r"\bbias", r"unit.norm|unit_norm", r"[Tt]op.?[Kk]"] if not re.search(p, ml_txt)]
+    if missing:
+        fail("arch_ml_resnet_sae_shape", f"ml/train_az_sae.py missing required 2D Conv ResNet / Top-k SAE (biases+unit-norm decoder) markers: {missing}")
+        return
+    pass_("arch_ml_resnet_sae_shape")
+    if not require_json_keys(
+        "arch_ml_report_json", "reports/train_4pc.json",
+        ["val_wld_accuracy", "sae_l0", "checkpoint_sha256", "sae_eval_split", "ir_sha256"],
+        require_ir_sha=True, min_int={"val_wld_accuracy": 0.95}, root=root,
+    ):
+        return
+    data = json.loads((root / "reports/train_4pc.json").read_text(encoding="utf-8"))
+    if data.get("sae_eval_split") != "validation":
+        fail("arch_ml_held_out_sae_eval", f"sae_eval_split={data.get('sae_eval_split')!r} must be 'validation' (held-out), never 'train'")
+        return
+    pass_("arch_ml_held_out_sae_eval")
+
+def check_arch_distill(root: Path) -> None:
+    if not require_files("arch_distill_files", ["ml/distill_ir.py", "reports/distill_4pc.json"], root=root):
+        return
+    if not require_json_keys(
+        "arch_distill_json", "reports/distill_4pc.json",
+        ["candidates", "leakage_ranked", "checkpoint_sha256", "ir_sha256"],
+        require_ir_sha=True, root=root,
+    ):
+        return
+    data = json.loads((root / "reports/distill_4pc.json").read_text(encoding="utf-8"))
+    candidates = data.get("candidates")
+    ids = [c.get("id") for c in candidates] if isinstance(candidates, list) else []
+    if not ids or len(set(ids)) != len(ids):
+        fail("arch_distill_dedup_candidates", f"candidates must be deduplicated by id, got: {ids}")
+        return
+    pass_("arch_distill_dedup_candidates")
+    distill_txt = (root / "ml/distill_ir.py").read_text(encoding="utf-8")
+    if not re.search(r"\.black\b|turn\s*==\s*Side\.black|black.*to.*move", distill_txt, re.I):
+        fail("arch_distill_black_to_move_filter", "ml/distill_ir.py must strictly filter Black-to-move states in policy synthesis")
+        return
+    pass_("arch_distill_black_to_move_filter")
+    if re.search(r"def\s+\w*numpy_resnet\w*\(", distill_txt, re.I):
+        fail("arch_distill_no_duplicate_resnet", "ml/distill_ir.py must not duplicate NumPy ResNet inference; it must load P09's checkpoint through the shared trunk")
+        return
+    pass_("arch_distill_no_duplicate_resnet")
+
+def check_arch_cegar(root: Path) -> None:
+    if not require_files("arch_cegar_files", [
+        "cpp/cegar/cegar_close.cpp", "cegar/hybrid_cegar.py", "reports/cegar_4pc.json",
+    ], root=root):
+        return
+    if not require_json_keys(
+        "arch_cegar_json", "reports/cegar_4pc.json",
+        ["pareto_frontier", "unclosed_exits", "states_checked", "hash_blacklisted_boards", "cegar_passes", "proof_size", "ir_sha256"],
+        require_ir_sha=True,
+        exact_int={"unclosed_exits": 0, "hash_blacklisted_boards": 0},
+        min_int={"cegar_passes": 1, "states_checked": 100000},
+        root=root,
+    ):
+        return
+    cpp_txt = (root / "cpp/cegar/cegar_close.cpp").read_text(encoding="utf-8")
+    if re.search(r"excluded\[\]|effFromOverride", cpp_txt):
+        fail("arch_cegar_no_blacklist", "cegar_close.cpp still has an upfront oracle pre-filter/excluded[] blacklist/effFrom override table")
+        return
+    pass_("arch_cegar_no_blacklist")
+    data = json.loads((root / "reports/cegar_4pc.json").read_text(encoding="utf-8"))
+    baselines_path = root / "reports/baselines_4pc.json"
+    if baselines_path.exists():
+        tb_bytes = json.loads(baselines_path.read_text(encoding="utf-8")).get("explicit", {}).get("all_draws", {}).get("tablebase_bytes")
+        if isinstance(tb_bytes, (int, float)) and not (data.get("proof_size", float("inf")) < tb_bytes):
+            fail("arch_cegar_proof_smaller", f"proof_size={data.get('proof_size')!r} not < explicit tablebase_bytes={tb_bytes!r}")
+            return
+    pass_("arch_cegar_proof_smaller")
+
+def check_arch_cert(root: Path) -> None:
+    if not require_files("arch_cert_files", ["lean/CheckersProofs/Slice4pc.lean", "reports/cert_4pc.json"], root=root):
+        return
+    if not check_lean_source_clean("arch_cert_slice_clean", ["lean/CheckersProofs/Slice4pc.lean"], root=root):
+        return
+    slice_txt = (root / "lean/CheckersProofs/Slice4pc.lean").read_text(encoding="utf-8")
+    if re.search(r"#eval\s+regenerateCert4pc\b", slice_txt):
+        fail("arch_cert_no_eval_sideeffect", "Slice4pc.lean must not run `#eval regenerateCert4pc` unconditionally on every build")
+        return
+    pass_("arch_cert_no_eval_sideeffect")
+    if not require_json_keys(
+        "arch_cert_json", "reports/cert_4pc.json",
+        ["bitwuzla_unsat", "bitwuzla_obligation", "proof_size", "lrat_bytes", "lean_witness", "ir_sha256"],
+        require_ir_sha=True, root=root,
+    ):
+        return
+    data = json.loads((root / "reports/cert_4pc.json").read_text(encoding="utf-8"))
+    obligation = data.get("bitwuzla_obligation")
+    if data.get("bitwuzla_unsat") is not True or not (isinstance(obligation, str) and FORTRESS_OBLIGATION_RE.search(obligation)):
+        fail("arch_cert_real_transition_obligation", f"bitwuzla_obligation={obligation!r} must be a genuine Initiation/Safety/Closure transition obligation, not a trivial non-transition lemma")
+        return
+    pass_("arch_cert_real_transition_obligation")
+    if not data.get("p11_pareto_frontier_reference") and not data.get("baselines_4pc_comparison"):
+        fail("arch_cert_apples_to_apples", "reports/cert_4pc.json must cite an apples-to-apples slice comparison (p11 Pareto / baselines)")
+        return
+    pass_("arch_cert_apples_to_apples")
+
+def require_slice_report_json(name: str, rel_path: str, *, piece_count: int, min_all_draws: int, root: Path = root) -> bool:
+    """Piece-count-parameterized slices_Npc.json validator shared by p13/p17."""
+    if not require_json_keys(
+        name, rel_path, ["piece_count", "all_draws_count", "single_root_openings", "ir_sha256"],
+        require_ir_sha=True, min_int={"all_draws_count": min_all_draws}, exact_int={"piece_count": piece_count},
+        root=root,
+    ):
+        return False
+    openings = json.loads((root / rel_path).read_text(encoding="utf-8")).get("single_root_openings")
+    if not isinstance(openings, list) or len(openings) != 10:
+        got = openings if not isinstance(openings, list) else len(openings)
+        fail(name, f"single_root_openings must have exactly 10 entries, got {got!r}")
+        return False
+    pass_(name)
+    return True
+
+def require_cegar_report_json(name: str, rel_path: str, *, min_states: int, extra_keys: list[str], root: Path = root) -> bool:
+    """Piece-count-parameterized cegar_Npc.json validator shared by p15/p15b/p18/p18b."""
+    keys = ["pareto_frontier", "unclosed_exits", "states_checked", "ir_sha256"] + extra_keys
+    kwargs: dict[str, object] = {"exact_int": {"unclosed_exits": 0}, "require_ir_sha": True}
+    if min_states:
+        kwargs["min_int"] = {"states_checked": min_states}
+    return require_json_keys(name, rel_path, keys, root=root, **kwargs)
+
 # --- gate-selfcheck: cheesed fixtures must be rejected -----------------------
 def _symlink(tmp_root: Path, name: str) -> None:
     (tmp_root / name).symlink_to(root / name, target_is_directory=True)
@@ -376,6 +709,96 @@ def run_against_fixture(label: str, build_fixture, check_fn) -> None:
             fail(f"gate_selfcheck_{label}", f"cheesed fixture must be rejected but passed: {fixture_checks}")
         else:
             pass_(f"gate_selfcheck_{label}", "cheesed fixture correctly rejected")
+
+def _build_arch_core_native_decide(tmp: Path) -> None:
+    _write_text(tmp / "lean" / "CheckersCore" / "State.lean", "-- fixture stub\n")
+    _write_text(tmp / "lean" / "CheckersCore" / "Invariant.lean", "-- fixture stub\n")
+    _write_text(tmp / "glossary.md", "# Glossary\n")
+    _write_text(tmp / "lean" / "CheckersCore" / "Theorems.lean",
+                 "-- #print axioms stub\ntheorem cheat : True := by native_decide\n")
+
+def _build_arch_codegen_eval_sideeffect(tmp: Path) -> None:
+    _write_text(tmp / "lean" / "CheckersCore" / "Codegen.lean", "def regenerate : IO Unit := pure ()\n\n#eval regenerate\n")
+    _write_text(tmp / "cpp" / "generated" / "checkers_ir.cuh", "// fixture stub\n")
+
+def _build_arch_retro_global_leak(tmp: Path) -> None:
+    _write_text(tmp / "cpp" / "retrograde" / "board_rank.hpp", "// fixture stub\n")
+    _write_text(tmp / "cpp" / "retrograde" / "solve_tb.cu", "// fixture stub\n")
+    _write_text(tmp / "baselines" / "ckr_bridge.py", "# fixture stub\n")
+    _write_text(tmp / "baselines" / "ckr_bridge.cpp", "std::vector<Board3> g_boards;\n")
+
+def _build_arch_fleet_missing_markers(tmp: Path) -> None:
+    sched = tmp / "scripts" / "fleet_schedule.py"
+    _write_text(sched, "# fixture stub: no placement markers\n")
+    repro = tmp / "scripts" / "reproduce_all.sh"
+    _write_text(repro, "#!/usr/bin/env bash\necho stub\n")
+    repro.chmod(0o755)
+    _write_text(tmp / "ansible" / "provision_workers.yml", "---\n")
+    _write_text(tmp / "nix" / "pins.nix", "{ }\n")
+    _write_text(tmp / "docs" / "process.md", "# Process\n")
+
+def _build_arch_baselines_copied_single_root(tmp: Path, *, ir_sha: str) -> None:
+    _symlink(tmp, "cpp")
+    _write_text(tmp / "baselines" / "run_baselines.py", "# fixture stub\n")
+    copied = {"targets": 10, "classification_errors": 0, "accuracy": 1.0, "eval_method": "copied_oracle_self_check"}
+    _write_json(tmp / "reports" / "baselines_4pc.json", {
+        "explicit": {"single_root": dict(copied)},
+        "cudd_bdd": {"single_root": dict(copied), "all_draws": {}},
+        "abc_aig": {"single_root": dict(copied), "cec_verified": True, "all_draws": {}},
+        "hand_crafted": {"single_root": dict(copied)},
+        "ir_sha256": ir_sha,
+    })
+
+def _build_arch_ml_1d_mlp(tmp: Path, *, ir_sha: str) -> None:
+    _symlink(tmp, "cpp")
+    _write_text(tmp / "ml" / "train_az_sae.py", "import torch.nn as nn\nclass Net(nn.Module):\n    def __init__(self):\n        self.fc = nn.Linear(32, 32)\n")
+    _write_json(tmp / "reports" / "train_4pc.json", {
+        "val_wld_accuracy": 0.99, "sae_l0": 128.0, "checkpoint_sha256": "a" * 64,
+        "sae_eval_split": "validation", "ir_sha256": ir_sha,
+    })
+
+def _build_arch_distill_duplicate_candidates(tmp: Path, *, ir_sha: str) -> None:
+    _symlink(tmp, "cpp")
+    _write_text(tmp / "ml" / "distill_ir.py", "# fixture stub, filters turn == Side.black\n")
+    _write_json(tmp / "reports" / "distill_4pc.json", {
+        "candidates": [{"id": "dup"}, {"id": "dup"}],
+        "leakage_ranked": ["dup"],
+        "checkpoint_sha256": "b" * 64,
+        "ir_sha256": ir_sha,
+    })
+
+def _build_arch_cegar_unclosed_t(tmp: Path, *, ir_sha: str) -> None:
+    (tmp / "cpp").mkdir(parents=True, exist_ok=True)
+    (tmp / "cpp" / "generated").symlink_to(root / "cpp" / "generated", target_is_directory=True)
+    _write_text(tmp / "cpp" / "cegar" / "cegar_close.cpp", "// fixture stub, no blacklist\n")
+    _write_text(tmp / "cegar" / "hybrid_cegar.py", "# fixture stub\n")
+    _write_json(tmp / "reports" / "cegar_4pc.json", {
+        "pareto_frontier": [], "unclosed_exits": 3, "states_checked": 14722182,
+        "hash_blacklisted_boards": 0, "cegar_passes": 1, "proof_size": 100,
+        "ir_sha256": ir_sha,
+    })
+
+def _build_arch_cegar_hash_blacklist(tmp: Path, *, ir_sha: str) -> None:
+    (tmp / "cpp").mkdir(parents=True, exist_ok=True)
+    (tmp / "cpp" / "generated").symlink_to(root / "cpp" / "generated", target_is_directory=True)
+    _write_text(tmp / "cpp" / "cegar" / "cegar_close.cpp", "// fixture stub, no blacklist\n")
+    _write_text(tmp / "cegar" / "hybrid_cegar.py", "# fixture stub\n")
+    _write_json(tmp / "reports" / "cegar_4pc.json", {
+        "pareto_frontier": [], "unclosed_exits": 0, "states_checked": 14722182,
+        "hash_blacklisted_boards": 7, "cegar_passes": 1, "proof_size": 100,
+        "ir_sha256": ir_sha,
+    })
+
+def _build_arch_cert_trivial_obligation(tmp: Path, *, ir_sha: str) -> None:
+    _symlink(tmp, "cpp")
+    _write_text(tmp / "lean" / "CheckersProofs" / "Slice4pc.lean", "-- #print axioms stub\ntheorem placeholder : True := trivial\n")
+    _write_json(tmp / "reports" / "cert_4pc.json", {
+        "bitwuzla_unsat": True,
+        "bitwuzla_obligation": "clear_set_preserves_other_bits",
+        "proof_size": 4, "lrat_bytes": 10,
+        "lean_witness": {"fortress_ast_size": 2},
+        "ir_sha256": ir_sha,
+    })
 
 def _build_p08_stubbed_baselines(tmp: Path, *, ir_sha: str) -> None:
     _symlink(tmp, "cpp")
@@ -614,43 +1037,79 @@ elif target == "p11":
 elif target == "p12":
     check_p12(root)
 elif target == "p13":
-    require_json_keys("p13_slices_6pc", "reports/slices_6pc.json", ["piece_count", "all_draws_count", "single_root_openings", "ir_sha256"], require_ir_sha=True, min_int={"all_draws_count": 1000000})
+    require_slice_report_json("p13_slices_6pc", "reports/slices_6pc.json", piece_count=6, min_all_draws=1000000)
 elif target == "p14":
     require_json_keys("p14_baselines_6pc", "reports/baselines_6pc.json", ["explicit", "cudd_bdd", "abc_aig", "hand_crafted", "ir_sha256"], require_ir_sha=True)
 elif target == "p15a":
     require_json_keys("p15a_train_6pc", "reports/train_6pc.json", ["val_wld_accuracy", "sae_l0", "checkpoint_sha256", "ir_sha256"], require_ir_sha=True)
 elif target == "p15b":
-    require_json_keys("p15b_cegar_6pc", "reports/cegar_6pc.json", ["pareto_frontier", "lookahead_depths", "unclosed_exits", "states_checked", "ir_sha256"], require_ir_sha=True, min_int={"states_checked": 1000000}, exact_int={"unclosed_exits": 0})
+    require_cegar_report_json("p15b_cegar_6pc", "reports/cegar_6pc.json", min_states=1000000, extra_keys=["lookahead_depths"])
 elif target == "p15":
-    require_json_keys("p15_cegar_6pc", "reports/cegar_6pc.json", ["pareto_frontier", "lookahead_depths", "unclosed_exits", "states_checked", "ir_sha256"], require_ir_sha=True, min_int={"states_checked": 1000000}, exact_int={"unclosed_exits": 0})
+    require_cegar_report_json("p15_cegar_6pc", "reports/cegar_6pc.json", min_states=1000000, extra_keys=["lookahead_depths"])
 elif target == "p16":
     if require_files("p16_gate_6pc", ["lean/CheckersProofs/Slice6pc.lean", "reports/stage2_gate.json"]):
-        run_lake_build("p16_lake_build", "CheckersProofs.Slice6pc")
-        require_json_keys("p16_gate_json", "reports/stage2_gate.json", ["decision", "proof_size_ratio_vs_bdd", "bitwuzla_max_sec", "ir_sha256"], require_ir_sha=True)
+        if check_lean_source_clean("p16_axioms_clean", ["lean/CheckersProofs/Slice6pc.lean"]):
+            if run_lake_build("p16_lake_build", "CheckersProofs.Slice6pc"):
+                require_json_keys("p16_gate_json", "reports/stage2_gate.json", ["decision", "proof_size_ratio_vs_bdd", "bitwuzla_max_sec", "ir_sha256"], require_ir_sha=True)
 elif target == "p17":
-    require_json_keys("p17_slices_8pc", "reports/slices_8pc.json", ["piece_count", "material_slices", "ir_sha256"], require_ir_sha=True)
+    require_json_keys("p17_slices_8pc", "reports/slices_8pc.json", ["piece_count", "material_slices", "ir_sha256"], require_ir_sha=True, exact_int={"piece_count": 8})
 elif target == "p18a":
     require_json_keys("p18a_train_8pc", "reports/train_8pc.json", ["val_wld_accuracy", "sae_l0", "checkpoint_sha256", "ir_sha256"], require_ir_sha=True)
 elif target == "p18b":
-    require_json_keys("p18b_cegar_8pc", "reports/cegar_8pc.json", ["pareto_frontier", "smt_iterations", "unclosed_exits", "ir_sha256"], require_ir_sha=True, exact_int={"unclosed_exits": 0})
+    require_cegar_report_json("p18b_cegar_8pc", "reports/cegar_8pc.json", min_states=0, extra_keys=["smt_iterations"])
 elif target == "p18":
-    require_json_keys("p18_cegar_8pc", "reports/cegar_8pc.json", ["pareto_frontier", "smt_iterations", "unclosed_exits", "ir_sha256"], require_ir_sha=True, exact_int={"unclosed_exits": 0})
+    require_cegar_report_json("p18_cegar_8pc", "reports/cegar_8pc.json", min_states=0, extra_keys=["smt_iterations"])
 elif target == "p19a":
     require_json_keys("p19a_baselines_8pc", "reports/baselines_8pc.json", ["explicit", "cudd_bdd", "abc_aig", "hand_crafted", "ir_sha256"], require_ir_sha=True)
 elif target == "p19b":
     if require_files("p19b_cert_8pc", ["lean/CheckersProofs/Slice8pc.lean", "reports/cert_8pc.json"]):
-        run_lake_build("p19b_lake_build", "CheckersProofs.Slice8pc")
-        require_json_keys("p19b_cert_json", "reports/cert_8pc.json", ["bitwuzla_unsat", "proof_size", "lrat_bytes", "ir_sha256"], require_ir_sha=True)
+        if check_lean_source_clean("p19b_axioms_clean", ["lean/CheckersProofs/Slice8pc.lean"]):
+            if run_lake_build("p19b_lake_build", "CheckersProofs.Slice8pc"):
+                require_json_keys("p19b_cert_json", "reports/cert_8pc.json", ["bitwuzla_unsat", "proof_size", "lrat_bytes", "ir_sha256"], require_ir_sha=True)
 elif target == "p19":
     if require_files("p19_cert_8pc", ["lean/CheckersProofs/Slice8pc.lean", "reports/cert_8pc.json", "reports/baselines_8pc.json"]):
-        run_lake_build("p19_lake_build", "CheckersProofs.Slice8pc")
-        require_json_keys("p19_cert_json", "reports/cert_8pc.json", ["bitwuzla_unsat", "proof_size", "lrat_bytes", "ir_sha256"], require_ir_sha=True)
+        if check_lean_source_clean("p19_axioms_clean", ["lean/CheckersProofs/Slice8pc.lean"]):
+            if run_lake_build("p19_lake_build", "CheckersProofs.Slice8pc"):
+                require_json_keys("p19_cert_json", "reports/cert_8pc.json", ["bitwuzla_unsat", "proof_size", "lrat_bytes", "ir_sha256"], require_ir_sha=True)
 elif target == "p20":
     require_json_keys("p20_ablations", "reports/ablation_matrix.json", ["lookahead_depths", "targets", "representations", "ir_sha256"], require_ir_sha=True)
 elif target == "p21":
     require_json_keys("p21_leakage_audit", "reports/leakage_audit.json", ["feature_support_stats", "cross_slice_transfer", "zero_hash_blacklisting", "ir_sha256"], require_ir_sha=True)
 elif target == "p22":
     require_files("p22_repro_bundle", ["scripts/reproduce_all.sh", "reports/tier2_results.md"])
+elif target == "arch-core":
+    check_arch_core(root)
+elif target == "arch-codegen":
+    check_arch_codegen(root)
+elif target == "arch-retro":
+    check_arch_retro(root)
+elif target == "arch-fleet":
+    check_arch_fleet(root)
+elif target == "arch-baselines":
+    check_arch_baselines(root)
+elif target == "arch-ml":
+    check_arch_ml(root)
+elif target == "arch-distill":
+    check_arch_distill(root)
+elif target == "arch-cegar":
+    check_arch_cegar(root)
+elif target == "arch-cert":
+    check_arch_cert(root)
+elif target == "arch-selfcheck":
+    ir_sha = current_ir_sha256()
+    if not ir_sha:
+        fail("arch_selfcheck_prereq", "cpp/generated/checkers_ir.cuh + .sha256 must be verified before arch-selfcheck can run (P05)")
+    else:
+        run_against_fixture("arch_core_native_decide", _build_arch_core_native_decide, check_arch_core)
+        run_against_fixture("arch_codegen_eval_sideeffect", _build_arch_codegen_eval_sideeffect, check_arch_codegen)
+        run_against_fixture("arch_retro_global_leak", _build_arch_retro_global_leak, check_arch_retro)
+        run_against_fixture("arch_fleet_missing_markers", _build_arch_fleet_missing_markers, check_arch_fleet)
+        run_against_fixture("arch_baselines_copied_single_root", lambda t: _build_arch_baselines_copied_single_root(t, ir_sha=ir_sha), check_arch_baselines)
+        run_against_fixture("arch_ml_1d_mlp", lambda t: _build_arch_ml_1d_mlp(t, ir_sha=ir_sha), check_arch_ml)
+        run_against_fixture("arch_distill_duplicate_candidates", lambda t: _build_arch_distill_duplicate_candidates(t, ir_sha=ir_sha), check_arch_distill)
+        run_against_fixture("arch_cegar_unclosed_t", lambda t: _build_arch_cegar_unclosed_t(t, ir_sha=ir_sha), check_arch_cegar)
+        run_against_fixture("arch_cegar_hash_blacklist", lambda t: _build_arch_cegar_hash_blacklist(t, ir_sha=ir_sha), check_arch_cegar)
+        run_against_fixture("arch_cert_trivial_obligation", lambda t: _build_arch_cert_trivial_obligation(t, ir_sha=ir_sha), check_arch_cert)
 elif target == "gate-selfcheck":
     ir_sha = current_ir_sha256()
     if not ir_sha:
