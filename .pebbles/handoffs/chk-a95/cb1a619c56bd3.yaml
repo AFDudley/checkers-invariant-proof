@@ -1,0 +1,21 @@
+status: completed
+pebble_id: chk-a95
+summary: "The worker exited without writing its own handoff, but the commit it left\
+  \ behind (c0b8fc7b6c17) was captured and graded against its own linked spec (contracts/specs/derived-chk-a95.spec.json)\
+  \ \u2014 accepted. Synthesized by the reducer (exo-556.2) so this capture is not\
+  \ recorded as a failure and left parked for hand recovery just because no handoff\
+  \ was written."
+cost: "unknown \u2014 worker exited without self-reporting its token spend"
+commits:
+- c0b8fc7b6c170662fb3a7912e94300bc1800737f
+verify_transcript:
+  hooks:
+  - name: reducer_capture_grade
+    outcome: passed
+    duration_s: 0.0
+e2e_gate:
+  spec: contracts/specs/derived-chk-a95.spec.json
+  command: exophial.completion.grade_captured_tree (re-run by _finish's gate)
+  result: passed
+  ran_at_sha: c0b8fc7b6c170662fb3a7912e94300bc1800737f
+  mocks_in_path: false
