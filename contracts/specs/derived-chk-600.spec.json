@@ -1,0 +1,95 @@
+{
+  "id": "derived-chk-600",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a cegar-loop closes an exit-boundary then the cegar-loop reports a pareto-frontier.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check arch-cegar exits 1. In reports/cegar_4pc.json, excluded_boards is 2348279 to 3203834, proof_size is 2351820 to 7328044, cegar_passes is 1 and true_loss_white_forced is 0 on every candidate, and reports/witness_4pc.json does not exist.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check arch-cegar; it exits 1 with ok=false today and exits 0 with ok=true once satisfied.\nWhat constraints apply? State them in plain prose. Modify cpp/cegar/cegar_close.cpp, cegar/hybrid_cegar.py, reports/cegar_4pc.json, and reports/witness_4pc.json (new). Strictly include cpp/generated/checkers_ir.cuh with zero duplicate move generators. Specifically: (1) Operate on exact atomic (board, turn, midJump, jumperSq) states matching CheckersCore.Transition (no full-turn approximation, no turn-blind conflation); (2) DELETE upfront oracle pre-filtering, DELETE per-board excluded[] hash blacklisting, and DELETE per-board effFrom/effDir/effIsJump policy lookup override tables; (3) Implement a genuine iterative bidirectional CEGAR loop over (F : BitboardExpr, pi : PolicyExpr, T : finite closed state+move table) targeting real 4-piece canonical single-root weak solutions (from reports/slices_4pc.json) and 4-piece fortress slices: on every pass check Initiation, Safety (zero loss and zero blocked Black states), BlackClosure (using pi actual move for F and T policy for T), and WhiteClosure across ALL states in F union T (iteratively closing EVERY outgoing transition from T until a true fixpoint with zero unclosed exits from F OR T); classify counterexamples via solve_tb oracle to refine F AST on true-loss counterexamples and refine pi AST on false-negative exits, admitting only minimal closed residue into finite T; (4) Record excluded_boards == 0 (zero_hash_blacklisting: true), closing_T_fully_verified: true, unclosed_exits == 0, genuine multi-pass cegar_passes, proof_size = AST(F) + AST(pi) + |T| strictly smaller than explicit reachable/tablebase size on the identical target slice, and serialize the exact closed (F, pi, T, start_state) witness to reports/witness_4pc.json so A9 certifies the exact P11 output. Keep default bash scripts/gate.sh green.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) cpp/cegar/cegar_close.cpp, cegar/hybrid_cegar.py, reports/cegar_4pc.json, reports/witness_4pc.json\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary owned by A1.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Lean core types owned by A1.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariants owned by A1.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Codegen owned by A3.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability already proved.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential checks owned by A3.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Implement atomic AST-refining bidirectional CEGAR closing all of F union T with zero hash blacklisting and serialize reports/witness_4pc.json.",
+  "restatement": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier."
+    }
+  ],
+  "goal": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier.",
+  "acceptance_criteria": [
+    "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 120,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "arch-cegar"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary owned by A1."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Lean core types owned by A1."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariants owned by A1."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Codegen owned by A3."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability already proved."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential checks owned by A3."
+    },
+    {
+      "acceptance": "Implement atomic AST-refining bidirectional CEGAR closing all of F union T with zero hash blacklisting and serialize reports/witness_4pc.json.",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-005"
+  ]
+}
