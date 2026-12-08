@@ -1,0 +1,95 @@
+{
+  "id": "derived-chk-2cd",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a neural-model distills a bitboard-expr then the neural-model reports a benchmark-report.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check arch-distill exits 1. In reports/distill_4pc.json, 4 of the 8 candidates are exact duplicates, all candidates are monotone popcountAtMost bounds without spatial masks or Safety precision, and policy moves include illegal square 30 dir 2.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check arch-distill; it exits 1 with ok=false today and exits 0 with ok=true once satisfied.\nWhat constraints apply? State them in plain prose. Modify ml/distill_ir.py and reports/distill_4pc.json (zero duplicate move generators; use baselines/ckr_bridge.py only). Specifically: (1) Expand synthesis grammar to full spatial CheckersCore.Invariant IR: const region masks (rim, double-corner, center, ranks), shift, adjacent, and/or/not, isEmpty, isSubset, popcountAtMost (BitVec 6), isBlackTurn, isMidJump, jumperMask, plus the symbolic PolicyExpr combinators from A1 (firstLegalJump, firstLegalMoveFrom, orElse, ite, choose); (2) Sample real non-terminal <=4pc boards (black >= 1 && white >= 1, covering 2pc, 3pc, and 4pc) WITH exact WLD labels from solve_tb dump; (3) Score every candidate jointly on Safety precision (fraction non-losing for Black), target-slice recall, AND closure leakage (rejecting vacuous monotone popcountAtMost predicates that accept losing boards); (4) Fix policy synthesis to filter strictly to Black-to-move states, respect mandatory captures and midJump, and verify positive legal-safe move rate; (5) Deduplicate identical AST candidates so all reported candidates have distinct BitboardExpr/PolicyExpr ASTs, remove duplicated ResNet trunk inference by importing shared checkpoint loader cleanly, validate every candidate AST directly in Lean 4, and write reports/distill_4pc.json pinned to A6 checkpoint_sha256 and current ir_sha256. Keep default bash scripts/gate.sh green.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) ml/distill_ir.py, reports/distill_4pc.json\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary owned by A1.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Lean core types owned by A1.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariants owned by A1.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Codegen owned by A3.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability already proved.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential checks owned by A3.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Distill deduplicated spatial BitboardExpr and Black-filtered symbolic PolicyExpr candidates scored on Safety, recall, and leakage.",
+  "restatement": "If a neural-model X1 distills a bitboard-expr then the neural-model X1 reports a benchmark-report.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a neural-model X1 distills a bitboard-expr then the neural-model X1 reports a benchmark-report."
+    }
+  ],
+  "goal": "If a neural-model X1 distills a bitboard-expr then the neural-model X1 reports a benchmark-report.",
+  "acceptance_criteria": [
+    "If a neural-model X1 distills a bitboard-expr then the neural-model X1 reports a benchmark-report. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a neural-model X1 distills a bitboard-expr then the neural-model X1 reports a benchmark-report. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a neural-model X1 distills a bitboard-expr then the neural-model X1 reports a benchmark-report. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a neural-model X1 distills a bitboard-expr then the neural-model X1 reports a benchmark-report. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 120,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "arch-distill"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary owned by A1."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Lean core types owned by A1."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariants owned by A1."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Codegen owned by A3."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability already proved."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential checks owned by A3."
+    },
+    {
+      "acceptance": "Distill deduplicated spatial BitboardExpr and Black-filtered symbolic PolicyExpr candidates scored on Safety, recall, and leakage.",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-005"
+  ]
+}
