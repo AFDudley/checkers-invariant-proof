@@ -41,6 +41,58 @@ gate** before Stage 3 (8 pieces) is unparked.
    are provisioned via idempotent Ansible playbooks and execute strictly from
    pinned git commits.
 
+## Two-Zone Compute/Verify Boundary and Fleet Time-Space Scheduling
+
+The fleet's work splits into exactly two zones, matching the Layers above:
+
+- **Compute zone** (Layer 2, untrusted): every `ComputeJob` kind
+  `scripts/fleet_schedule.py` schedules except `smt_cert` produces a number
+  or a benchmark report, never a proof, and never enters the TCB --
+  `cuda_retrograde`
+  (the CUDA/host retrograde WLD solve, `cpp/retrograde/solve_tb.cu`),
+  `ml_train` (ResNet + Top-$k$ SAE training, `ml/train_az_sae.py` /
+  `ml/distill_ir.py`), `bdd_aig_baseline` (CUDD BDD + Berkeley `abc` AIG
+  baselines, `baselines/run_baselines.py`), and `cegar_sweep` (bidirectional
+  hybrid CEGAR, `cegar/hybrid_cegar.py`).
+- **Verify zone** (Layer 3, trusted): `smt_cert` is the one `ComputeJob` kind
+  that crosses into the trusted kernel -- Bitwuzla `unsat` plus Lean 4
+  `bv_decide` LRAT certification over `lean/CheckersProofs/Slice4pc.lean`
+  (`scripts/write_cert_4pc.py` assembles the result). Its output is checked
+  by the kernel, not merely reported.
+
+`scripts/fleet_schedule.py` places each closed `ComputeJob` kind on exactly
+one physical host per run -- this is time-*space* scheduling because the
+same kelce GPU is reused across jobs over time rather than partitioned
+across space (no job gets a fractional GPU):
+
+| `ComputeJob` kind    | Zone    | Host                           | Why |
+|----------------------|---------|--------------------------------|-----|
+| `cuda_retrograde`    | Compute | `kelce` GPU                    | real CUDA device required, no CPU/MPS fallback |
+| `ml_train`           | Compute | `kelce` GPU, else `marks` MPS  | PyTorch; falls back when no kelce GPU has headroom |
+| `bdd_aig_baseline`   | Compute | `marks`                        | large-RAM native arm64 CUDD (`~/fleet-tools/dd-venv`) |
+| `cegar_sweep`        | Compute | `arcade`                       | high-RAM parallel CPU (32 vCPU / 123 GiB RAM, `/home/rix/checkers-fleet`) |
+| `smt_cert`           | Verify  | `marks`                        | single-thread high-IPC SAT/UNSAT proof search |
+
+`kelce` carries two GPUs: GPU 0 (an RTX 5090, frequently occupied by a
+resident vLLM server) and GPU 1 (an RTX 5070, ~10.7 GiB free). GPU-anchored
+jobs probe both live via `nvidia-smi`, prefer GPU 1, and select GPU 0 only
+when it alone has `required_mib + 1024` MiB free -- an exclusive `flock`
+lease under `/tmp/checkers-gpu-<idx>.lock` makes two jobs placed on the same
+GPU index take turns (time-multiplex) instead of racing for VRAM.
+
+`scripts/reproduce_all.sh --report <name>` maps a committed
+`reports/<name>.json` to its `ComputeJob` kind and hands the underlying
+command to `scripts/fleet_schedule.py run --job <kind> -- <cmd>`, which
+takes the GPU lease (if any) and executes in place. `scripts/fleet_dispatch.py`
+is the ssh layer above that: it narrows a pinned-commit dispatch to the
+single `arcade`/`marks` host `fleet_schedule.decide_placement` currently
+names for a report's job kind -- never `kelce`, which `ansible/inventory.yml`
+provisions but never ssh-dispatches to, since it is the control node, not a
+benchmark-report executor -- and prefixes the remote `PATH` with
+`~/.local/bin:~/.elan/bin:~/fleet-tools/dd-venv/bin` so the native dd-venv
+`python3` (`numpy`, `zstandard`, `pyyaml`, `dd[cudd]`,
+`ansible/provision_workers.yml`) is what actually runs the report.
+
 ## Strata and Executable Gates
 
 Every gate emits one flat JSON object on stdout via `scripts/gate.sh` and exits

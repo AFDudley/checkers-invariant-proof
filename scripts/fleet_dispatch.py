@@ -7,6 +7,15 @@ from pinned git commits of AFDudley/checkers-invariant-proof, never a branch
 name or the dispatcher's own HEAD. chk-8f5 g0: if a fleet worker executes a
 benchmark-report, it reports a result -- `dispatch_fleet` always returns one
 `BenchmarkReport` per targeted worker, success or failure.
+
+`scripts/fleet_schedule.py` owns the Two-Zone Compute/Verify placement
+policy (docs/process.md): `remote_workers_for_report` consults its
+`decide_placement` to narrow dispatch to the single `arcade`/`marks` host a
+report's `ComputeJobKind` actually belongs on, instead of blindly fanning
+every report out to the whole closed fleet. A report whose kind places on
+`kelce` is a programming error to pass here -- `kelce` is the control node
+(ansible/inventory.yml) and is never an ssh dispatch target; run it directly
+via `scripts/fleet_schedule.py run` instead.
 """
 
 from __future__ import annotations
@@ -20,12 +29,27 @@ import subprocess
 import sys
 from collections.abc import Callable, Sequence
 
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import scripts.fleet_schedule as fleet_schedule  # noqa: E402  Two-Zone placement policy
+
 REPO_URL = "https://github.com/AFDudley/checkers-invariant-proof.git"
 _PINNED_COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 _PROXY_JUMP_RE = re.compile(r"ProxyJump=(\S+)")
-_INVENTORY_PATH = (
-    pathlib.Path(__file__).resolve().parent.parent / "ansible" / "inventory.yml"
-)
+_INVENTORY_PATH = ROOT / "ansible" / "inventory.yml"
+
+# Which closed ComputeJobKind each committed benchmark-report name needs --
+# fleet_schedule.decide_placement(kind) is what actually picks the host.
+REPORT_JOB_KIND: dict[str, "fleet_schedule.ComputeJobKind"] = {
+    "slices_4pc": fleet_schedule.ComputeJobKind.CUDA_RETROGRADE,
+    "train_4pc": fleet_schedule.ComputeJobKind.ML_TRAIN,
+    "distill_4pc": fleet_schedule.ComputeJobKind.ML_TRAIN,
+    "baselines_4pc": fleet_schedule.ComputeJobKind.BDD_AIG_BASELINE,
+    "cegar_4pc": fleet_schedule.ComputeJobKind.CEGAR_SWEEP,
+    "cert_4pc": fleet_schedule.ComputeJobKind.SMT_CERT,
+}
 
 
 @dataclasses.dataclass(frozen=True)
@@ -36,6 +60,7 @@ class FleetWorker:
     ansible_host: str
     ansible_user: str
     remote_work_dir: str
+    fleet_user_home: str
     jump_host: str | None = None
 
 
@@ -105,6 +130,7 @@ def load_fleet_workers(
                 ansible_host=host_vars["ansible_host"],
                 ansible_user=host_vars["ansible_user"],
                 remote_work_dir=host_vars["remote_work_dir"],
+                fleet_user_home=host_vars["fleet_user_home"],
                 jump_host=jump_match.group(1) if jump_match else None,
             )
         )
@@ -119,14 +145,23 @@ def build_dispatch_argv(
     Pure: (FleetWorker, PinnedCommit, str) -> argv, no I/O. The remote shell
     clones once (`repo/.git` absent), then always fetches and detaches onto
     the pinned sha -- never a branch, so a worker never silently drifts onto
-    a commit no dispatch call named.
+    a commit no dispatch call named. PATH is prefixed with the remote tool
+    locations ansible/provision_workers.yml installs into
+    `worker.fleet_user_home`: `~/.local/bin` (bitwuzla, abc),
+    `~/.elan/bin` (Lean 4.35.0), and `~/fleet-tools/dd-venv/bin`
+    (`dd[cudd]` + numpy + zstandard + pyyaml) -- so `reproduce_all.sh`'s
+    native dd-venv python3 is first on PATH without reproduce_all.sh itself
+    having to know each worker's home directory layout.
     """
     ssh_argv = ["ssh"]
     if worker.jump_host:
         ssh_argv += ["-J", worker.jump_host]
     ssh_argv += [f"{worker.ansible_user}@{worker.ansible_host}"]
+    home = worker.fleet_user_home
+    remote_path = f"{home}/.local/bin:{home}/.elan/bin:{home}/fleet-tools/dd-venv/bin:$PATH"
     remote_script = (
         f"set -euo pipefail; "
+        f"export PATH={remote_path}; "
         f"mkdir -p {worker.remote_work_dir}; cd {worker.remote_work_dir}; "
         f"if [ ! -d repo/.git ]; then git clone {REPO_URL} repo; fi; "
         f"cd repo; git fetch origin {commit.sha}; "
@@ -164,15 +199,44 @@ def dispatch_one(
     )
 
 
+def remote_workers_for_report(
+    report_name: str, workers: Sequence[FleetWorker]
+) -> list[FleetWorker]:
+    """Every host `report_name`'s benchmark-report should ssh-dispatch to.
+
+    `REPORT_JOB_KIND` names a `ComputeJobKind` for every report this fleet
+    currently reproduces; `fleet_schedule.decide_placement` turns that into
+    the single `arcade`/`marks` host currently responsible for it (time-space
+    scheduling: the same job kind can route differently run to run only for
+    `ml_train`'s live-VRAM GPU fallback, which never lands on arcade/marks
+    anyway -- see the kelce guard below). An unmapped `report_name` dispatches
+    to the full closed fleet, unchanged from before `fleet_schedule` existed.
+    """
+    job_kind = REPORT_JOB_KIND.get(report_name)
+    if job_kind is None:
+        return list(workers)
+    decision = fleet_schedule.decide_placement(job_kind)
+    if decision.host is fleet_schedule.FleetHost.KELCE:
+        raise ValueError(
+            f"{report_name!r} ({job_kind.value}) placed on kelce by "
+            "fleet_schedule.decide_placement; kelce is the control node and "
+            "is never an ssh dispatch target (ansible/inventory.yml) -- run "
+            f"it directly via `scripts/fleet_schedule.py run --job {job_kind.value} -- ...`"
+        )
+    return [w for w in workers if w.name == decision.host.value]
+
+
 def dispatch_fleet(
     commit_sha: str,
     report_name: str,
     workers: Sequence[FleetWorker] | None = None,
     runner: Runner = subprocess.run,
 ) -> list[BenchmarkReport]:
-    """Dispatch `report_name` at pinned `commit_sha` to every fleet worker."""
+    """Dispatch `report_name` at pinned `commit_sha` to the fleet worker(s)
+    `remote_workers_for_report` places it on."""
     commit = PinnedCommit(commit_sha)
-    targets = list(workers) if workers is not None else load_fleet_workers()
+    all_workers = list(workers) if workers is not None else load_fleet_workers()
+    targets = remote_workers_for_report(report_name, all_workers)
     return [dispatch_one(w, commit, report_name, runner=runner) for w in targets]
 
 

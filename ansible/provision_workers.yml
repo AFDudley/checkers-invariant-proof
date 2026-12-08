@@ -3,16 +3,21 @@
 # ansible/inventory.yml: kelce (control), arcade, and marks. Installs the
 # four tools docs/process.md "Fleet Execution" / CHK-007 requires before a
 # fleet-worker can run a benchmark-report (chk-8f5 g0): the Bitwuzla SMT
-# solver, Berkeley abc, the `dd` CUDD BDD bindings, and Lean 4.35.0 (matching
-# the repo's own lean-toolchain pin).
+# solver, Berkeley abc, the `dd` CUDD BDD bindings (plus the numpy,
+# zstandard, and pyyaml the benchmark-report scripts import), and Lean
+# 4.35.0 (matching the repo's own lean-toolchain pin).
 #
 # Every build step below is guarded by `creates:`/a prior importability
 # check, so re-running this playbook against an already-provisioned host
-# changes nothing. No `become:` at the play level: package installation and
-# the two system-wide binary installs (bitwuzla, abc) elevate per-task;
-# everything else builds and installs under the connecting user's own home
-# so a fleet worker never ends up with root-owned build artifacts it then
-# cannot rebuild.
+# changes nothing. No `become:` at the play level: only the Debian package
+# install below elevates (`become: true`, gated to
+# `ansible_facts['os_family'] == "Debian"` -- a no-op on any Darwin host in
+# `ansible/inventory.yml`, e.g. marks). Every other task -- the bitwuzla and
+# abc builds included, despite both installing a binary other hosts would
+# consider "system-wide" -- builds and installs under the connecting user's
+# own `{{ fleet_user_home }}/.local/bin`, never root's, so a fleet worker
+# never ends up with a root-owned build artifact it then cannot rebuild
+# itself.
 
 - name: Provision bitwuzla, abc, CUDD, and Lean 4.35.0 on the closed fleet
   hosts: all
@@ -145,6 +150,20 @@
         DD_CUDD_ZDD: "1"
       changed_when: true
       when: dd_cudd_check.rc != 0
+
+    # --- numpy, zstandard, pyyaml (reports/*.json producers + fleet_dispatch.py's
+    #     inventory.yml parsing all import these in the dd-venv) ----------
+    - name: Check whether numpy, zstandard, and pyyaml are already importable in the venv
+      ansible.builtin.command:
+        cmd: "{{ fleet_tools_dir }}/dd-venv/bin/python3 -c 'import numpy, zstandard, yaml'"
+      register: fleet_deps_check
+      changed_when: false
+      failed_when: false
+
+    - name: Install numpy, zstandard, and pyyaml into the dd-venv
+      ansible.builtin.command:
+        cmd: "{{ fleet_tools_dir }}/dd-venv/bin/pip install numpy zstandard pyyaml"
+      when: fleet_deps_check.rc != 0
 
     # --- Lean 4.35.0 via elan (matches the repo's own lean-toolchain) -----
     - name: Download the elan installer script
