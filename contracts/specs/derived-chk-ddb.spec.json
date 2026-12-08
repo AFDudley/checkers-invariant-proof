@@ -1,0 +1,119 @@
+{
+  "id": "derived-chk-ddb",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a hybrid-proof certifies a lrat-certificate then the hybrid-proof reports a benchmark-report.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check p12 exits 1 with ir_sha256 mismatch against the current generated cpp/generated/checkers_ir.sha256. reports/cert_4pc.json still reports the retired vacuous witness (fortress_ast_size=2, tablebase_size=1, proof_size=4) and only checks clear_set_preserves_other_bits in Bitwuzla rather than a fortress safety or closure obligation, and compares against the retired stubbed baselines_4pc.json.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check p12; it exits 1 with ok=false today and exits 0 with ok=true once Bitwuzla UNSAT + Lean bv_decide LRAT verify the committed non-vacuous 4-piece fortress obligations and reports/cert_4pc.json is regenerated.\nWhat constraints apply? State them in plain prose. Emit QF_BV .smt2 safety and closure obligations for the committed non-vacuous 4-piece fortress in lean/CheckersProofs/Slice4pc.lean (or the best P11 Pareto fortress), verify bitwuzla returns unsat with timing, verify a real Lean 4 bv_decide LRAT certificate (lrat_bytes > 0) with zero sorry and clean #print axioms, and update scripts/write_cert_4pc.py and reports/cert_4pc.json recording fortress_nonvacuous=true, real fortress_ast_size > 2, policy_ast_size, tablebase_size, bitwuzla_unsat=true, bitwuzla_seconds, lrat_bytes, live comparison against real R1 reports/baselines_4pc.json and R4 reports/cegar_4pc.json, and current cpp/generated/checkers_ir.sha256.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) scripts/write_cert_4pc.py, reports/cert_4pc.json\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary already fixed in glossary.md and .exophial/lkb/.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Closed Lean core types already landed in lean/CheckersCore/.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Non-vacuous Slice4pc.lean fortress closure proofs already landed in lean/CheckersProofs/Slice4pc.lean.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Transition codegen already landed in lean/CheckersCore/Codegen.lean.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability theorems already proved in lean/CheckersCore/Theorems.lean.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Core differential checks owned by codegen and gate.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Run Bitwuzla UNSAT and Lean bv_decide LRAT verification on the non-vacuous 4-piece fortress obligations and emit reports/cert_4pc.json comparing against real R1 baselines and R4 CEGAR.",
+  "restatement": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report."
+    }
+  ],
+  "goal": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report.",
+  "acceptance_criteria": [
+    "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "fortress_nonvacuous",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "bitwuzla_unsat",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "lrat_bytes",
+          "observe": "stdout_json",
+          "op": "gt",
+          "value": 0
+        },
+        {
+          "field": "fortress_ast_size",
+          "observe": "stdout_json",
+          "op": "gt",
+          "value": 2
+        }
+      ],
+      "timeout_seconds": 120,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "p12"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary already fixed in glossary.md and .exophial/lkb/."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Closed Lean core types already landed in lean/CheckersCore/."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Non-vacuous Slice4pc.lean fortress closure proofs already landed in lean/CheckersProofs/Slice4pc.lean."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Transition codegen already landed in lean/CheckersCore/Codegen.lean."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability theorems already proved in lean/CheckersCore/Theorems.lean."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Core differential checks owned by codegen and gate."
+    },
+    {
+      "acceptance": "Run Bitwuzla UNSAT and Lean bv_decide LRAT verification on the non-vacuous 4-piece fortress obligations and emit reports/cert_4pc.json comparing against real R1 baselines and R4 CEGAR.",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}
