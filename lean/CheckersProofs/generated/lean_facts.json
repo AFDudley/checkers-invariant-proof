@@ -1,7 +1,7 @@
-{"tablebase_size": 1,
- "policy_ast_size": 1,
- "obligation_name": "clear_set_preserves_other_bits",
- "lrat_bytes": 8005,
- "fortress_ast_size": 2,
+{"tablebase_size": 0,
+ "policy_ast_size": 123,
+ "obligation_name": "closure_kings_eq_occ_of_valid_and_subsets",
+ "lrat_bytes": 6321,
+ "fortress_ast_size": 71,
  "bitwuzla_unsat": true,
- "bitwuzla_millis": 21}
+ "bitwuzla_millis": 15}

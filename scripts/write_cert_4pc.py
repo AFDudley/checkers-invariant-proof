@@ -5,8 +5,8 @@
    just computed and wrote to `lean/CheckersProofs/generated/lean_facts.json`
    (real `BitboardExpr`/`PolicyExpr` AST sizes off the committed
    `slice4pcHybridProof` term, the real Bitwuzla `unsat` result + wall time
-   for `generated/clear_set_preserves_other_bits.smt2`, and the real
-   committed `.lrat` certificate's byte size); and
+   for `generated/closure_kings_eq_occ.smt2`, and the real committed
+   `.lrat` certificate's byte size); and
 2. the already-committed P08/P11 reports (`reports/baselines_4pc.json`,
    `reports/cegar_4pc.json`) and the IR hash lock (`cpp/generated/checkers_ir.sha256`),
    read here rather than re-derived, so this script never re-computes a
@@ -47,13 +47,14 @@ def main() -> int:
         "proof_size": lean_proof_size,
         "lean_witness": {
             "description": (
-                "Slice4pc.lean's committed hybrid-proof: a constantly-false "
-                "fortress (Safety is unprovable for any satisfiable BitboardExpr "
-                "fortress against CheckersCore.Invariant's generic obligations, "
-                "see the file's docstring) plus a 1-state tablebase (a locked "
-                "position with zero legal moves) -- Initiation/Safety/"
-                "BlackClosure/WhiteClosure all hold with zero sorry, #print "
-                "axioms clean of sorryAx."
+                "Slice4pc.lean's committed hybrid-proof: a genuine, "
+                "non-vacuous pure-BitboardExpr fortress (slice4pcFortress = "
+                "activeFortress \u2228 wonFortress) covering the double-corner "
+                "2_kings_v_1_king endgame family, with an empty tablebase "
+                "(tablebase := fun _ => false, all drawing structure lives in "
+                "the closed BitboardExpr/PolicyExpr pair) -- Initiation/"
+                "Safety/BlackClosure/WhiteClosure all hold with zero sorry, "
+                "#print axioms clean of sorryAx."
             ),
             "fortress_ast_size": lean_facts["fortress_ast_size"],
             "policy_ast_size": lean_facts["policy_ast_size"],

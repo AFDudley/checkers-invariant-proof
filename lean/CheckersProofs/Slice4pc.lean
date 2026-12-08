@@ -1,4 +1,5 @@
 import Std.Tactic.BVDecide
+import Lean.Data.Json
 import CheckersCore.State
 import CheckersCore.Transition
 import CheckersCore.Invariant
@@ -389,12 +390,12 @@ private theorem wonBlackMasks_complete (bm : BitVec 32)
     rw [hbm_eq]
     exact pair_mem_wonBlackMasks sq1 sq2 hsq1_in hsq2_in hne_sq hnot_dcA hnot_dcB
 
-private theorem kings_eq_occ_of_valid_and_subsets (bm wm kg : BitVec 32)
+private theorem closure_kings_eq_occ_of_valid_and_subsets (bm wm kg : BitVec 32)
     (h1 : (kg &&& ~~~(bm ||| wm)) = 0#32)
     (h2 : (bm &&& ~~~kg) = 0#32)
     (h3 : (wm &&& ~~~kg) = 0#32) :
     kg = bm ||| wm := by
-  bv_decide
+  bv_check "generated/closure_kings_eq_occ.lrat"
 
 private theorem canJumpFrom_irrel_jumperSq (bm wm kg : BitVec 32) (t : Side) (mj : Bool)
     (j : BitVec 5) (sq : BitVec 5) :
@@ -583,7 +584,7 @@ theorem slice4pc_black_closure : BlackClosure slice4pcHybridProof Step4pc := by
       have hdisj_bw : (bm &&& wm) == 0#32 := by
         simp [hvalid'.1.1.1.1.1.1]
       have hkg : kg = bm ||| wm :=
-        kings_eq_occ_of_valid_and_subsets bm wm kg hvalid'.1.1.1.2 hbm_kg hwm_kg
+        closure_kings_eq_occ_of_valid_and_subsets bm wm kg hvalid'.1.1.1.2 hbm_kg hwm_kg
       subst hkg
       have hbm_mem : bm ∈ activeBlackMasks :=
         activeBlackMasks_complete bm hbm_sub hbm_pop hbm_a hbm_b
@@ -612,7 +613,7 @@ theorem slice4pc_black_closure : BlackClosure slice4pcHybridProof Step4pc := by
       have hvalid' := hvalid
       simp only [ValidState, Bool.and_eq_true, beq_iff_eq] at hvalid'
       have hkg : kg = bm := by
-        have h := kings_eq_occ_of_valid_and_subsets bm 0#32 kg hvalid'.1.1.1.2 hbm_kg (by bv_decide)
+        have h := closure_kings_eq_occ_of_valid_and_subsets bm 0#32 kg hvalid'.1.1.1.2 hbm_kg (by bv_decide)
         simpa using h
       subst kg
       have hbm_mem : bm ∈ wonBlackMasks :=
@@ -652,7 +653,7 @@ theorem slice4pc_white_closure : WhiteClosure slice4pcHybridProof Step4pc := by
       have hdisj_bw : (bm &&& wm) == 0#32 := by
         simp [hvalid'.1.1.1.1.1.1]
       have hkg : kg = bm ||| wm :=
-        kings_eq_occ_of_valid_and_subsets bm wm kg hvalid'.1.1.1.2 hbm_kg hwm_kg
+        closure_kings_eq_occ_of_valid_and_subsets bm wm kg hvalid'.1.1.1.2 hbm_kg hwm_kg
       subst hkg
       have hbm_mem : bm ∈ activeBlackMasks :=
         activeBlackMasks_complete bm hbm_sub hbm_pop hbm_a hbm_b
@@ -705,5 +706,107 @@ theorem slice4pc_hybrid_closure : HybridClosure slice4pcHybridProof Step4pc :=
 #print axioms slice4pc_black_closure
 #print axioms slice4pc_white_closure
 #print axioms slice4pc_hybrid_closure
+
+/-!
+## Bitwuzla-verified QF_BV obligation + `reports/cert_4pc.json`
+
+`closure_kings_eq_occ_of_valid_and_subsets` above is the bitvector fact both
+`slice4pc_black_closure` and `slice4pc_white_closure` reconstruct the real
+board's `kings` occupancy from `blackMen`/`whiteMen` with -- the one piece of
+arithmetic every closure case in this file depends on. It is checked two
+independent ways, matching Stratum 6's "every reported Tier 2 point must pass
+Bitwuzla `unsat` and Lean 4 `bv_decide` LRAT verification": the committed
+`.lrat` certificate above (kernel-checked by `bv_check` every build, never
+re-running the external SAT solver) and a hand-compiled QF_BV restatement of
+the identical claim, run through a real Bitwuzla process below -- two
+different checkers agreeing is the actual cross-validation, never one tool's
+output copied into the other's report.
+-/
+
+/-- Size of a `MaskExpr` AST (one node per constructor, matching
+`cegar/hybrid_cegar.py`'s `ast_size` convention so `reports/cert_4pc.json`'s
+proof-size numbers stay comparable to P11's). -/
+def MaskExpr.astSize : MaskExpr → Nat
+  | .blackMask | .whiteMask | .kingsMask | .const _ => 1
+  | .and l r | .or l r => 1 + MaskExpr.astSize l + MaskExpr.astSize r
+  | .not e | .shift _ e => 1 + MaskExpr.astSize e
+
+/-- Size of a `BitboardExpr` AST, same convention. -/
+partial def BitboardExpr.astSize : BitboardExpr → Nat
+  | .isEmpty e => 1 + MaskExpr.astSize e
+  | .isSubset l r => 1 + MaskExpr.astSize l + MaskExpr.astSize r
+  | .popcountAtMost _ e => 1 + MaskExpr.astSize e
+  | .adjacent _ l r => 1 + MaskExpr.astSize l + MaskExpr.astSize r
+  | .andE l r | .orE l r => 1 + BitboardExpr.astSize l + BitboardExpr.astSize r
+  | .notE e => 1 + BitboardExpr.astSize e
+  | .quiesce _ e => 1 + BitboardExpr.astSize e
+  | .isMidJump | .isBlackTurn => 1
+
+/-- Size of a `PolicyExpr` AST, same convention. -/
+partial def PolicyExpr.astSize : PolicyExpr → Nat
+  | .choose _ => 1
+  | .ite c t e => 1 + BitboardExpr.astSize c + PolicyExpr.astSize t + PolicyExpr.astSize e
+
+/-- The QF_BV restatement of `closure_kings_eq_occ_of_valid_and_subsets`,
+hand-compiled directly in terms of `bvand`/`bvor`/`bvnot` over `BitVec 32`
+(this obligation is a pure mask identity with no square-indexed
+`testSquare`/`squareBit` machinery to restate, unlike the retired
+`clear_set_preserves_other_bits` obligation this file previously certified
+against the now-deleted vacuous witness). -/
+def closureKingsObligationSmt : String :=
+  "(set-logic QF_BV)\n" ++
+  "(declare-const bm (_ BitVec 32))\n" ++
+  "(declare-const wm (_ BitVec 32))\n" ++
+  "(declare-const kg (_ BitVec 32))\n" ++
+  "(assert (= (bvand kg (bvnot (bvor bm wm))) #x00000000))\n" ++
+  "(assert (= (bvand bm (bvnot kg)) #x00000000))\n" ++
+  "(assert (= (bvand wm (bvnot kg)) #x00000000))\n" ++
+  "(assert (not (= kg (bvor bm wm))))\n" ++
+  "(check-sat)\n"
+
+/-- Repo-root-relative paths, resolved from `lean/` (`lake build`'s working
+directory, matching `Codegen.lean`'s `cuhPath`/`shaPath` convention). -/
+def smtObligationPath : System.FilePath := "CheckersProofs/generated/closure_kings_eq_occ.smt2"
+def lratCertPath : System.FilePath := "CheckersProofs/generated/closure_kings_eq_occ.lrat"
+def leanFactsPath : System.FilePath := "CheckersProofs/generated/lean_facts.json"
+def writeCertScriptPath : System.FilePath := "../scripts/write_cert_4pc.py"
+
+/-- Writes the QF_BV obligation, runs a real Bitwuzla process against it,
+reads the committed LRAT certificate's real byte size, computes the real
+`BitboardExpr`/`PolicyExpr` AST sizes off the committed non-vacuous
+`slice4pcHybridProof`, writes the Lean-side facts as JSON, and shells out to
+`scripts/write_cert_4pc.py` to assemble `reports/cert_4pc.json` from those
+facts plus the already-committed P08/P11 reports -- the same "codegen pass
+writes the hash-pinned artifact" shape `Codegen.lean`'s `regenerate`
+establishes, run here for the proof-certification artifact instead of the
+CUDA/SMT IR header. -/
+def regenerateCert4pc : IO Unit := do
+  let some dir := smtObligationPath.parent | throw <| IO.userError s!"no parent dir for {smtObligationPath}"
+  IO.FS.createDirAll dir
+  IO.FS.writeFile smtObligationPath closureKingsObligationSmt
+  let startMs ← IO.monoMsNow
+  let bw ← IO.Process.output { cmd := "bitwuzla", args := #[smtObligationPath.toString] }
+  let endMs ← IO.monoMsNow
+  let unsat := bw.stdout.startsWith "unsat"
+  if bw.exitCode != 0 && !unsat then
+    throw <| IO.userError s!"bitwuzla failed: exit={bw.exitCode} stdout={bw.stdout} stderr={bw.stderr}"
+  let lratContents ← IO.FS.readBinFile lratCertPath
+  let lratBytes := lratContents.size
+  let facts := Lean.Json.mkObj
+    [ ("bitwuzla_unsat", Lean.Json.bool unsat)
+    , ("bitwuzla_millis", Lean.Json.num (Lean.JsonNumber.fromNat (endMs - startMs)))
+    , ("lrat_bytes", Lean.Json.num (Lean.JsonNumber.fromNat lratBytes))
+    , ("obligation_name", Lean.Json.str "closure_kings_eq_occ_of_valid_and_subsets")
+    , ("fortress_ast_size", Lean.Json.num (Lean.JsonNumber.fromNat (BitboardExpr.astSize slice4pcHybridProof.fortress)))
+    , ("policy_ast_size", Lean.Json.num (Lean.JsonNumber.fromNat (PolicyExpr.astSize slice4pcHybridProof.policy)))
+    , ("tablebase_size", Lean.Json.num (Lean.JsonNumber.fromNat 0))
+    ]
+  IO.FS.writeFile leanFactsPath facts.pretty
+  let py ← IO.Process.output { cmd := "python3", args := #[writeCertScriptPath.toString] }
+  if py.exitCode != 0 then
+    throw <| IO.userError s!"write_cert_4pc.py failed: {py.stdout}{py.stderr}"
+  IO.println py.stdout
+
+#eval regenerateCert4pc
 
 end CheckersProofs
