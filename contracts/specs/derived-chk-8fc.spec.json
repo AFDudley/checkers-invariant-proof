@@ -1,0 +1,101 @@
+{
+  "id": "derived-chk-8fc",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a sae-latent distills a bitboard-expr then the sae-latent reports a benchmark-report.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check p10 exits 1 with ir_sha256 mismatch against the current generated cpp/generated/checkers_ir.sha256. In ml/distill_ir.py, main (line 584) calls ml.train_az_sae.train_topk_sae directly rather than loading the trained P09 checkpoint, real_successors and enumerate_atomic_moves call baselines/run_baselines.py's hand-written Python move generator, and SHARD_HOSTS labels local ProcessPoolExecutor workers as kelce, arcade, and marks.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check p10; it exits 1 with ok=false today and exits 0 with ok=true once satisfied.\nWhat constraints apply? State them in plain prose. Load the real trained P09 SAE checkpoint referenced by reports/train_4pc.json and record its matching checkpoint_sha256 in reports/distill_4pc.json. Replace calls to baselines/run_baselines.py's retired Python move generator with the compiled checkers_ir.cuh Python binding. Remove misleading local-process SHARD_HOSTS labels (report actual execution backend honestly). Rank compiled BitboardExpr and PolicyExpr candidates by real 1-ply inductive leakage, validate all emitted ASTs with lake env lean (lean_validated=true), and write reports/distill_4pc.json pinned to current cpp/generated/checkers_ir.sha256.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) ml/distill_ir.py, reports/distill_4pc.json\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary already fixed in glossary.md and .exophial/lkb/.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Closed BitboardExpr and PolicyExpr types already landed in lean/CheckersCore/Invariant.lean.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariant soundness already landed in lean/CheckersCore/Invariant.lean.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Transition codegen already landed in lean/CheckersCore/Codegen.lean.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability theorems already proved in lean/CheckersCore/Theorems.lean.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Compiled transition binding is owned by R1.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Distill real P09 trained SAE latents into Lean-validated BitboardExpr and PolicyExpr candidates ranked by inductive leakage and write reports/distill_4pc.json.",
+  "restatement": "If a sae-latent X1 distills a bitboard-expr then the sae-latent X1 reports a benchmark-report.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a sae-latent X1 distills a bitboard-expr then the sae-latent X1 reports a benchmark-report."
+    }
+  ],
+  "goal": "If a sae-latent X1 distills a bitboard-expr then the sae-latent X1 reports a benchmark-report.",
+  "acceptance_criteria": [
+    "If a sae-latent X1 distills a bitboard-expr then the sae-latent X1 reports a benchmark-report. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a sae-latent X1 distills a bitboard-expr then the sae-latent X1 reports a benchmark-report. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a sae-latent X1 distills a bitboard-expr then the sae-latent X1 reports a benchmark-report. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a sae-latent X1 distills a bitboard-expr then the sae-latent X1 reports a benchmark-report. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "lean_validated",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 120,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "p10"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary already fixed in glossary.md and .exophial/lkb/."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Closed BitboardExpr and PolicyExpr types already landed in lean/CheckersCore/Invariant.lean."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariant soundness already landed in lean/CheckersCore/Invariant.lean."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Transition codegen already landed in lean/CheckersCore/Codegen.lean."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability theorems already proved in lean/CheckersCore/Theorems.lean."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Compiled transition binding is owned by R1."
+    },
+    {
+      "acceptance": "Distill real P09 trained SAE latents into Lean-validated BitboardExpr and PolicyExpr candidates ranked by inductive leakage and write reports/distill_4pc.json.",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}
