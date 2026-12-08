@@ -1,0 +1,95 @@
+{
+  "id": "derived-chk-a95",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a registry validates a benchmark-report then the registry reports a result.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check arch-selfcheck exits 1 with unknown --check target: arch-selfcheck. In scripts/gate.sh, axiom checks on p04, p04c, and p12 only check sorryAx and miss _native.native_decide; p16, p19, and p19b run lake build without checking sorryAx or _native.native_decide; p13 through p22 only run require_json_keys; and targets arch-core, arch-codegen, arch-retro, arch-fleet, arch-baselines, arch-ml, arch-distill, arch-cegar, and arch-cert do not exist.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check arch-selfcheck; it exits 1 with ok=false today and exits 0 with ok=true once scripts/gate.sh implements arch-core, arch-codegen, arch-retro, arch-fleet, arch-baselines, arch-ml, arch-distill, arch-cegar, arch-cert, parameterized p13-p22 checks, and arch-selfcheck fixtures.\nWhat constraints apply? State them in plain prose. Modify only scripts/gate.sh without breaking default bash scripts/gate.sh on integrated today. Add nine red-on-base targets: (1) arch-core: check State.lean canonicalizes jumperSq when !midJump, Invariant.lean defines MaskExpr.jumperMask, uses BitVec 6 (not Nat) in popcountAtMost, deletes BitboardExpr.quiesce no-op, adds symbolic PolicyExpr combinators, replaces opaque HybridProof.tablebase with finite List BoardState + tablebasePolicy, guards Safety/BlackClosure/WhiteClosure against phantom midJump and blocked loss, Theorems.lean builds with zero sorryAx and zero _native.native_decide, and every public Lean type in CheckersCore appears in glossary.md; (2) arch-codegen: check Codegen.lean has non-side-effecting --check CLI mode (no #eval regenerate on build), emits QF_BV SMT-LIB2 for ValidState/Step/BitboardExpr/PolicyExpr/HybridProof/Initiation/Safety/BlackClosure/WhiteClosure, deletes dead kCheckersIrSmtObligation, checkers_ir.cuh bounds-checks sq < 32 and dir < 4 without shift UB, and runs Stratum 5 enum-mutation and differential check; (3) arch-retro: check board_rank.hpp/solve_tb.cu implement material-sliced (bm,bk,wm,wk) rankSlice + unrankSlice with uint64_t indexing, exclude 0-piece/1-sided slices, double-buffered CUDA sweep with constant/device DP and 0xFF draw dist, bounds-checked deduplicated SuccBuf, and ckr_bridge.{cpp,py} exposes atomic (midJump, jumperSq) API without global g_boards leak; (4) arch-fleet: check scripts/fleet_schedule.py outputs valid JSON placement plans for kelce GPU1/GPU0 (with flock + VRAM probe), arcade, and marks, scripts/reproduce_all.sh exists and is executable, ansible/provision_workers.yml provisions numpy/zstandard/pyyaml cleanly, nix/pins.nix has no stale armada-client or unused node18, and docs/process.md documents the Two-Zone Compute/Verify boundary and GPU/arcade/marks schedule; (5) arch-baselines: check baselines/run_baselines.py evaluates each baseline independently on the 10 single-root openings (no copied oracle self-check), removes hardcoded safety_closure: true and deleted .aig path, fails non-zero on cec failure, and refreshes reports/baselines_4pc.json; (6) arch-ml: check ml/train_az_sae.py uses nn.Conv2d 2D board ResNet with both value and policy heads, real PyTorch Top-k SAE with biases/unit-norm decoder evaluated on held-out validation activations, deletes dead train_topk_sae, and refreshes reports/train_4pc.json with val_wld_accuracy >= 0.95; (7) arch-distill: check ml/distill_ir.py uses spatial CheckersCore IR (const/shift/adjacent/jumperMask) + symbolic PolicyExpr, filters Black-to-move strictly in policy synthesis, scores Safety + recall + leakage against real solve_tb WLD labels, deduplicates candidates, deletes duplicated NumPy ResNet inference, and refreshes reports/distill_4pc.json; (8) arch-cegar: check cpp/cegar/cegar_close.cpp and cegar/hybrid_cegar.py operate on atomic (board, turn, midJump, jumperSq) states, delete upfront oracle pre-filter/excluded[] blacklist/effFrom lookup override table, close all outgoing transitions from T to a true fixpoint, serialize closed witness to reports/witness_4pc.json, and refresh reports/cegar_4pc.json with excluded_boards == 0, cegar_passes >= 1, and proof_size < explicit tablebase; (9) arch-cert: check Slice4pc.lean certifies the serialized witness from reports/witness_4pc.json using Codegen-emitted QF_BV Initiation/Safety/BlackClosure/WhiteClosure SMT-LIB2 obligations verified unsat by real bitwuzla + Lean bv_check/bv_decide LRAT with zero sorryAx and zero _native.native_decide, removes #eval regenerateCert4pc side effects, and refreshes reports/cert_4pc.json with apples-to-apples slice comparison. Also replace shallow p13-p22 require_json_keys-only branches with piece-count-parameterized validators (adding sorryAx + _native.native_decide checks on p16/p19/p19b) and implement --check arch-selfcheck that verifies every arch-* validator rejects isolated synthetic cheesed fixtures (including native_decide leak, unclosed T, hash-blacklisted excluded_boards > 0, trivial non-transition SMT obligation, fabricated copied single_root accuracy, and 1D MLP / training-set SAE eval) while keeping existing --check gate-selfcheck green. Keep default bash scripts/gate.sh passing on integrated.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) scripts/gate.sh\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary updates are owned by A1.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Lean core type updates are owned by A1.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariant updates are owned by A1.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Codegen updates are owned by A3.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability theorems are already proved.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential and mutation harnesses are owned by A3.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Add arch-core..arch-cert targets, arch-selfcheck negative fixtures, and parameterized Stage 2/3 validators to scripts/gate.sh.",
+  "restatement": "If a registry X1 validates a benchmark-report then the registry X1 reports a result.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a registry X1 validates a benchmark-report then the registry X1 reports a result."
+    }
+  ],
+  "goal": "If a registry X1 validates a benchmark-report then the registry X1 reports a result.",
+  "acceptance_criteria": [
+    "If a registry X1 validates a benchmark-report then the registry X1 reports a result. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a registry X1 validates a benchmark-report then the registry X1 reports a result. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a registry X1 validates a benchmark-report then the registry X1 reports a result. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a registry X1 validates a benchmark-report then the registry X1 reports a result. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 120,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "arch-selfcheck"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary updates are owned by A1."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Lean core type updates are owned by A1."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariant updates are owned by A1."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Codegen updates are owned by A3."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability theorems are already proved."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential and mutation harnesses are owned by A3."
+    },
+    {
+      "acceptance": "Add arch-core..arch-cert targets, arch-selfcheck negative fixtures, and parameterized Stage 2/3 validators to scripts/gate.sh.",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}
