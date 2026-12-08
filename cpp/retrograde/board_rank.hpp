@@ -202,3 +202,91 @@ CKR_HOST_DEVICE inline void generateFullTurnSuccessors(u32 blackMen, u32 whiteMe
     }
   }
 }
+
+// ---------------------------------------------------------------------
+// Origin-tagged full-turn move generation: identical traversal to
+// `generateFullTurnSuccessors` above (same `checkers_apply`/
+// `checkers_jump_target`/`checkers_step_target` primitives, zero new
+// legality decisions), but each completed-turn successor also carries the
+// `(fromSq, dir, isJump)` of the turn's FIRST atomic move -- the same
+// `AtomicMove` a `PolicyExpr.choose` leaf names (`ml/distill_ir.py`,
+// `CheckersCore.Invariant`). A forced multi-jump continuation keeps the
+// origin of its first jump, never the continuation's own square, so a
+// policy's chosen first move identifies the same successor set this file's
+// untagged generator produces. Consumed by `cpp/cegar/cegar_close.cpp`
+// (P11) to repair/close policy exits without any Python-side move
+// generation.
+// ---------------------------------------------------------------------
+
+struct TaggedSuccBuf {
+  uint8_t from[160];
+  uint8_t dir[160];
+  uint8_t isJump[160];
+  i64 child[160];
+  int count = 0;
+  CKR_HOST_DEVICE __forceinline__ void push(int f, int d, int j, i64 c) {
+    from[count] = static_cast<uint8_t>(f);
+    dir[count] = static_cast<uint8_t>(d);
+    isJump[count] = static_cast<uint8_t>(j);
+    child[count] = c;
+    count++;
+  }
+};
+
+CKR_HOST_DEVICE inline void continueJumpsTagged(const CheckersBoardState &s, int sq,
+                                                 int originFrom, int originDir, TaggedSuccBuf &out) {
+  u32 occ = s.blackMen | s.whiteMen;
+  u32 opp = s.whiteTurn ? s.blackMen : s.whiteMen;
+  int dirs[4];
+  int nd = checkers_dirs_for(s.whiteTurn, checkers_test_square(s.kings, sq), dirs);
+  for (int d = 0; d < nd; ++d) {
+    int mid = -1, land = -1;
+    if (!checkers_jump_target(dirs[d], sq, mid, land)) continue;
+    if (!checkers_test_square(opp, mid) || checkers_test_square(occ, land)) continue;
+    CheckersAtomicMove m{static_cast<uint8_t>(sq), static_cast<uint8_t>(dirs[d]), true};
+    CheckersBoardState r = checkers_apply(s, m);
+    if (r.midJump) continueJumpsTagged(r, static_cast<int>(r.jumperSq), originFrom, originDir, out);
+    else out.push(originFrom, originDir, 1, encodeFull(r.blackMen, r.whiteMen, r.kings, r.whiteTurn));
+  }
+}
+
+CKR_HOST_DEVICE inline void jumpsFromTagged(const CheckersBoardState &s, int sq, TaggedSuccBuf &out) {
+  u32 occ = s.blackMen | s.whiteMen;
+  u32 opp = s.whiteTurn ? s.blackMen : s.whiteMen;
+  int dirs[4];
+  int nd = checkers_dirs_for(s.whiteTurn, checkers_test_square(s.kings, sq), dirs);
+  for (int d = 0; d < nd; ++d) {
+    int mid = -1, land = -1;
+    if (!checkers_jump_target(dirs[d], sq, mid, land)) continue;
+    if (!checkers_test_square(opp, mid) || checkers_test_square(occ, land)) continue;
+    CheckersAtomicMove m{static_cast<uint8_t>(sq), static_cast<uint8_t>(dirs[d]), true};
+    CheckersBoardState r = checkers_apply(s, m);
+    if (r.midJump) continueJumpsTagged(r, static_cast<int>(r.jumperSq), sq, dirs[d], out);
+    else out.push(sq, dirs[d], 1, encodeFull(r.blackMen, r.whiteMen, r.kings, r.whiteTurn));
+  }
+}
+
+CKR_HOST_DEVICE inline void generateFullTurnSuccessorsTagged(u32 blackMen, u32 whiteMen, u32 kings,
+                                                              bool whiteTurn, TaggedSuccBuf &out) {
+  CheckersBoardState s{blackMen, whiteMen, kings, whiteTurn, false, 0u};
+  u32 side = whiteTurn ? whiteMen : blackMen;
+  bool anyJump = checkers_has_any_jump_full(blackMen, whiteMen, kings, whiteTurn);
+  for (int sq = 0; sq < 32; ++sq) {
+    if (!checkers_test_square(side, sq)) continue;
+    if (anyJump) {
+      if (checkers_can_jump_from(blackMen, whiteMen, kings, whiteTurn, sq))
+        jumpsFromTagged(s, sq, out);
+    } else {
+      int dirs[4];
+      int nd = checkers_dirs_for(whiteTurn, checkers_test_square(kings, sq), dirs);
+      for (int d = 0; d < nd; ++d) {
+        int t = checkers_step_target(dirs[d], sq);
+        if (t >= 0 && !checkers_test_square(blackMen | whiteMen, t)) {
+          CheckersAtomicMove m{static_cast<uint8_t>(sq), static_cast<uint8_t>(dirs[d]), false};
+          CheckersBoardState r = checkers_apply(s, m);
+          out.push(sq, dirs[d], 0, encodeFull(r.blackMen, r.whiteMen, r.kings, r.whiteTurn));
+        }
+      }
+    }
+  }
+}

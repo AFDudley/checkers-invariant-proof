@@ -5,7 +5,7 @@
 EXACT retrograde oracle -- never a heuristic or a sampled approximation.
 
 Pipeline:
-  1. Recompile+rerun `cpp/retrograde/solve_tb.cu` (the same real host-backend
+  1. Recompile+rerun `cpp/retrograde/solve_tb.cu`'s real host-backend
      retrograde solve `reports/slices_4pc.json` already commits) with its
      optional 3rd-arg dump mode, and assert the re-solve reproduces the
      committed manifest exactly. The dump carries, for all 7,361,091 <=4-
@@ -18,35 +18,36 @@ Pipeline:
      `ml.distill_ir`'s `bexpr_from_json`/`policy_from_json` (the exact
      inverse of the `to_json` P10 committed) -- real objects, real `.eval`/
      `.select`, never a second AST shape.
-  3. Evaluate `F` over EVERY one of the 7,361,091 real boards via a
-     vectorized interpreter cross-checked against the canonical scalar
-     `BitboardExpr.eval` on a real random sample every run (hard assertion,
-     never a silently-trusted optimization).
-  4. CEGAR refinement against the exact oracle, alternating-closure-aware
-     (`README.md`, `docs/process.md`):
+  3. Evaluate `F` and `pi` over EVERY one of the 7,361,091 real boards via a
+     vectorized interpreter (`eval_bexpr_vec`/`select_vec`) cross-checked
+     against the canonical scalar `BitboardExpr.eval`/`PolicyExpr.select` on
+     a real random sample every run (hard assertion, never a silently-
+     trusted optimization).
+  4. Hand every candidate's `F` membership and `pi` first-move choice, for
+     EVERY board, to `cpp/cegar/cegar_close` (compiled from
+     `cpp/cegar/cegar_close.cpp`): a single invocation that builds the
+     origin-tagged full-turn move-generation CSR ONCE, over all 14,722,182
+     states (`cpp/retrograde/board_rank.hpp`'s
+     `generateFullTurnSuccessorsTagged` -- the compiled, Lean-generated
+     kernel, zero Python move generation anywhere in this pipeline), then
+     runs each candidate's bidirectional CEGAR fixpoint to exhaustive
+     closure over its ENTIRE surviving board set (never a bounded sample):
        - TRUE LOSS (`F` claims a board safe but some real state on it is a
-         forced loss for Black -- `cls[board*2]==LOSS` or
-         `cls[board*2+1]==WIN`): strengthen `F` by excluding the board.
-         Exhaustive and exact over the full slice (pure array ops, no move
-         generation needed: a state's own unsafety never depends on its
-         successors).
+         forced loss for Black): strengthen `F` by excluding the board.
        - CHILD FALSE NEGATIVE (White's real move, or Black's `pi`-chosen
-         real move, leaves the refined `F`): repair `pi` by searching
-         `baselines.run_baselines.generate_tagged_successors` (the real,
-         origin-tagged P08 move generator) for a real alternative move that
-         stays inside `F`; failing that, close the exit into `T` once the
-         oracle confirms the landing state is actually safe; failing even
-         that, weaken `F` (exclude the source board). This expensive,
-         real-move-generation-backed pass runs over a real, bounded,
-         deterministic sample of surviving boards per candidate
-         (`EXIT_BOUNDARY_SAMPLE`) -- `states_checked` in the written report
-         names the full oracle sweep (stage 3 above), and
-         `exit_boundary_states_examined` separately names this stage's own
-         real count, so neither is overstated.
+         real move, leaves the refined `F`): repair `pi` by finding a real
+         alternative move that stays inside `F`; failing that, close the
+         exit into `T` once the oracle confirms the landing state is
+         actually safe; failing even that, weaken `F` (exclude the source
+         board).
+     The per-candidate pass bound is a proven sufficient bound (each
+     changed pass excludes at least one previously-surviving board, and
+     exclusions never un-happen), not a guessed cap -- exceeding it aborts
+     loudly as a genuine defect.
   5. Each candidate converges to a closed `(F, pi, T)` triple with zero
-     unresolved exits over its examined sample (asserted, never silently
-     reported). Report one Pareto point per candidate
-     (`proof_size = |AST(F)| + |AST(pi)| + |T| + policy repairs`,
+     unresolved exits over its ENTIRE surviving board set (asserted, never
+     silently reported). Report one Pareto point per candidate
+     (`proof_size = |AST(F)| + |AST(pi)| + |excluded| + |T| + |repaired pi|`,
      `fortress_coverage = boards retained in F / total boards`) and the
      non-dominated subset as `pareto_frontier`.
 
@@ -68,14 +69,12 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import baselines.run_baselines as rb  # noqa: E402  real P08 move generator + rank port
 import ml.distill_ir as di  # noqa: E402  real P10 BitboardExpr/PolicyExpr IR
 
 CLS_UNKNOWN, CLS_WIN, CLS_LOSS = 0, 1, 2
 
-EXIT_BOUNDARY_SAMPLE = 20_000   # per-candidate bound on the real move-gen-backed refinement pass
 CROSS_CHECK_SAMPLE = 5_000      # per-candidate random boards cross-checking vectorized vs. scalar eval
-MAX_PASSES = 16
+CEGAR_CLOSE_SRC = ROOT / "cpp" / "cegar" / "cegar_close.cpp"
 
 
 # ---------------------------------------------------------------------------
@@ -122,40 +121,21 @@ def load_dump(dump_path: Path):
     return num_boards, n, boards[:, 0], boards[:, 1], boards[:, 2], cls, dist
 
 
-def rank_selfcheck_vectorized(dp: list[list[int]], bm: np.ndarray, wm: np.ndarray, kg: np.ndarray,
-                               num_boards: int) -> None:
-    """Exhaustive (all `num_boards`) vectorized re-derivation of every
-    board's `rank_board`, asserted equal to the dump's own enumeration order
-    -- the independent oracle this file's `rank_board`/`generate_tagged_successors`
-    lookups below depend on for every single-board call that follows."""
-    budget = np.full(num_boards, rb.CKR_MAX_PIECES, dtype=np.int64)
-    rank = np.zeros(num_boards, dtype=np.int64)
-    for i in range(32):
-        occ_b = ((bm >> i) & 1).astype(bool)
-        occ_w = ((wm >> i) & 1).astype(bool)
-        king = ((kg >> i) & 1).astype(bool)
-        ty = np.where(~occ_b & ~occ_w, rb.TY_EMPTY,
-             np.where(occ_b, np.where(king, rb.TY_BLACK_KING, rb.TY_BLACK_MAN),
-                              np.where(king, rb.TY_WHITE_KING, rb.TY_WHITE_MAN)))
-        occupied = ty != rb.TY_EMPTY
-        dp_row = np.array(dp[i + 1], dtype=np.int64)
-        budget_clamped = np.clip(budget, 0, rb.CKR_MAX_PIECES)
-        rank += np.where(occupied, dp_row[budget_clamped], 0)
-        offset_table = np.zeros(rb.TY_WHITE_KING + 1, dtype=np.int64)
-        for pos, t in enumerate(rb._allowed_nonzero_types(i)):
-            offset_table[t] = pos
-        offset = offset_table[ty]
-        budget_m1 = np.clip(budget - 1, 0, rb.CKR_MAX_PIECES)
-        rank += np.where(occupied & (budget >= 1), offset * dp_row[budget_m1], 0)
-        budget = budget - occupied.astype(np.int64)
-    if not np.array_equal(rank, np.arange(num_boards, dtype=np.int64)):
-        bad = int(np.count_nonzero(rank != np.arange(num_boards, dtype=np.int64)))
-        raise RuntimeError(f"rank_board port diverged from solve_tb.cu's enumeration order on {bad} boards")
+def compile_cegar_close(scratch: Path) -> Path:
+    """Compiles `cpp/cegar/cegar_close.cpp` -- the one place in this
+    pipeline that calls `cpp/retrograde/board_rank.hpp`'s
+    `generateFullTurnSuccessorsTagged` -- into `scratch`."""
+    binpath = scratch / "cegar_close"
+    subprocess.run(
+        ["g++", "-O2", "-std=c++17", "-x", "c++", "-o", str(binpath), str(CEGAR_CLOSE_SRC)],
+        check=True, capture_output=True, text=True,
+    )
+    return binpath
 
 
 # ---------------------------------------------------------------------------
-# Stage 2: vectorized BitboardExpr interpreter, cross-checked against the
-# canonical scalar `.eval` every run.
+# Stage 2: vectorized BitboardExpr/PolicyExpr interpreter, cross-checked
+# against the canonical scalar `.eval`/`.select` every run.
 # ---------------------------------------------------------------------------
 
 def eval_mask_vec(node: dict, bm: np.ndarray, wm: np.ndarray, kg: np.ndarray) -> np.ndarray:
@@ -172,7 +152,7 @@ def eval_mask_vec(node: dict, bm: np.ndarray, wm: np.ndarray, kg: np.ndarray) ->
 def _popcount32(x: np.ndarray) -> np.ndarray:
     x = x - ((x >> np.uint32(1)) & np.uint32(0x55555555))
     x = (x & np.uint32(0x33333333)) + ((x >> np.uint32(2)) & np.uint32(0x33333333))
-    x = (x + (x >> np.uint32(4))) & np.uint32(0x0F0F0F0F)
+    x = (x + (x >> np.uint32(4))) & np.uint32(0x0f0f0f0f)
     return ((x * np.uint32(0x01010101)) >> np.uint32(24)).astype(np.int64)
 
 
@@ -181,12 +161,12 @@ def eval_bexpr_vec(node: dict, bm: np.ndarray, wm: np.ndarray, kg: np.ndarray) -
     if t == "isEmpty":
         return eval_mask_vec(node["e"], bm, wm, kg) == 0
     if t == "isSubset":
-        lhs = eval_mask_vec(node["l"], bm, wm, kg)
-        rhs = eval_mask_vec(node["r"], bm, wm, kg)
-        return (lhs & ~rhs) == 0
+        lv = eval_mask_vec(node["l"], bm, wm, kg)
+        rv = eval_mask_vec(node["r"], bm, wm, kg)
+        return (lv & (~rv & np.uint32(0xFFFFFFFF))) == 0
     if t == "popcountAtMost":
-        e = eval_mask_vec(node["e"], bm, wm, kg)
-        return _popcount32(e) <= node["bound"]
+        ev = eval_mask_vec(node["e"], bm, wm, kg)
+        return _popcount32(ev) <= node["bound"]
     if t == "andE":
         return eval_bexpr_vec(node["l"], bm, wm, kg) & eval_bexpr_vec(node["r"], bm, wm, kg)
     if t == "orE":
@@ -194,6 +174,28 @@ def eval_bexpr_vec(node: dict, bm: np.ndarray, wm: np.ndarray, kg: np.ndarray) -
     if t == "notE":
         return ~eval_bexpr_vec(node["e"], bm, wm, kg)
     raise ValueError(f"unknown BitboardExpr node: {t!r}")
+
+
+def select_vec(node: dict, bm: np.ndarray, wm: np.ndarray, kg: np.ndarray
+               ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Vectorized `PolicyExpr.select`: for every board, the `(fromSq, dir,
+    isJump)` of the atomic move the real policy IR picks -- same `Ite`/
+    `Choose` semantics as `ml.distill_ir.PolicyExpr.select`, never a second
+    policy representation."""
+    t = node["node"]
+    if t == "choose":
+        n = bm.shape[0]
+        return (np.full(n, node["fromSq"], dtype=np.uint8),
+                np.full(n, node["dir"], dtype=np.uint8),
+                np.full(n, 1 if node["isJump"] else 0, dtype=np.uint8))
+    if t == "ite":
+        cond = eval_bexpr_vec(node["cond"], bm, wm, kg)
+        tf, td, tj = select_vec(node["then"], bm, wm, kg)
+        ef, ed, ej = select_vec(node["else"], bm, wm, kg)
+        return (np.where(cond, tf, ef).astype(np.uint8),
+                np.where(cond, td, ed).astype(np.uint8),
+                np.where(cond, tj, ej).astype(np.uint8))
+    raise ValueError(f"unknown PolicyExpr node: {t!r}")
 
 
 def ast_size(node: dict) -> int:
@@ -207,10 +209,12 @@ def ast_size(node: dict) -> int:
 
 
 # ---------------------------------------------------------------------------
-# Stage 3: per-candidate bidirectional CEGAR.
+# Stage 3: per-candidate real-IR evaluation (the only Python-side work left
+# -- every board's full-turn move generation lives in `cegar_close`).
 # ---------------------------------------------------------------------------
 
-def cegar_candidate(candidate: dict, seed: int, dp, bm, wm, kg, cls, num_boards: int) -> dict:
+def prepare_candidate(candidate: dict, seed: int, bm: np.ndarray, wm: np.ndarray, kg: np.ndarray,
+                       num_boards: int) -> dict:
     cid = candidate["id"]
     F_json = candidate["bitboard_expr"]["ast"]
     pi_json = candidate["policy_expr"]["ast"]
@@ -218,179 +222,39 @@ def cegar_candidate(candidate: dict, seed: int, dp, bm, wm, kg, cls, num_boards:
     pi_obj = di.policy_from_json(pi_json)
 
     F_board = eval_bexpr_vec(F_json, bm, wm, kg)
+    chosen_from, chosen_dir, chosen_jump = select_vec(pi_json, bm, wm, kg)
 
     rng = np.random.default_rng(seed)
-    for i in rng.integers(0, num_boards, size=CROSS_CHECK_SAMPLE):
-        i = int(i)
-        scalar = F_obj.eval(int(bm[i]), int(wm[i]), int(kg[i]))
-        if bool(F_board[i]) != scalar:
+    sample = rng.integers(0, num_boards, size=CROSS_CHECK_SAMPLE)
+    for i in sample.tolist():
+        bmv, wmv, kgv = int(bm[i]), int(wm[i]), int(kg[i])
+        scalar_f = F_obj.eval(bmv, wmv, kgv)
+        if bool(F_board[i]) != scalar_f:
             raise RuntimeError(f"candidate {cid}: vectorized/scalar BitboardExpr.eval mismatch at board {i}")
+        sf, sd, sj = pi_obj.select(bmv, wmv, kgv)
+        vec_move = (int(chosen_from[i]), int(chosen_dir[i]), int(chosen_jump[i]))
+        if (sf, sd, 1 if sj else 0) != vec_move:
+            raise RuntimeError(f"candidate {cid}: vectorized/scalar PolicyExpr.select mismatch at board {i}")
 
-    # TRUE LOSS: exhaustive, exact, zero move generation -- a state's own
-    # unsafety (forced loss for the side the fortress claims is safe) never
-    # depends on its successors.
-    black_turn_unsafe = cls[0::2] == CLS_LOSS
-    white_turn_unsafe = cls[1::2] == CLS_WIN
-    board_unsafe = black_turn_unsafe | white_turn_unsafe
-    direct_excluded = F_board & board_unsafe
-    true_loss_direct = int(direct_excluded.sum())
-
-    excluded = set(np.nonzero(direct_excluded)[0].tolist())
-    current_F = F_board & ~direct_excluded
-    true_idx = np.nonzero(current_F)[0]
-    if len(true_idx) > EXIT_BOUNDARY_SAMPLE:
-        pick = np.linspace(0, len(true_idx) - 1, EXIT_BOUNDARY_SAMPLE).astype(np.int64)
-        sample_boards = true_idx[pick].tolist()
-    else:
-        sample_boards = true_idx.tolist()
-
-    closing_T: dict[int, dict] = {}
-    repaired_pi: dict[int, list[int]] = {}
-    white_forced_true_loss = 0
-    child_false_negative = 0
-    weakened = 0
-
-    passes_used = 0
-    for p in range(MAX_PASSES):
-        passes_used = p + 1
-        changed = False
-        excl_arr = np.zeros(num_boards, dtype=bool)
-        if excluded:
-            excl_arr[list(excluded)] = True
-        cur_F = F_board & ~excl_arr
-
-        # WHITE-TURN obligation: ALL real moves must stay safe (adversary).
-        for b in sample_boards:
-            if b in excluded or not cur_F[b]:
-                continue
-            bmv, wmv, kgv = int(bm[b]), int(wm[b]), int(kg[b])
-            forced_loss = False
-            for (_fs, _d, _ij, (cb, cw, ck, ct)) in rb.generate_tagged_successors(bmv, wmv, kgv, True):
-                cidx = rb.rank_board(cb, cw, ck, dp)
-                c_state = cidx * 2 + (1 if ct else 0)
-                if cls[c_state] == CLS_LOSS:
-                    forced_loss = True
-                    break
-                if not cur_F[cidx]:
-                    closing_T[int(c_state)] = {"board": int(cidx), "turn": "white" if ct else "black",
-                                                "cls": int(cls[c_state])}
-            if forced_loss:
-                excluded.add(b)
-                changed = True
-                white_forced_true_loss += 1
-
-        # BLACK-TURN obligation: pi's witness (repaired if needed) must stay
-        # inside F; failing that, close into T; failing that, weaken F.
-        for b in sample_boards:
-            if b in excluded or not cur_F[b]:
-                continue
-            bmv, wmv, kgv = int(bm[b]), int(wm[b]), int(kg[b])
-            tagged = rb.generate_tagged_successors(bmv, wmv, kgv, False)
-            chosen = pi_obj.select(bmv, wmv, kgv)
-
-            def child_rank(c):
-                cb, cw, ck, _ct = c
-                return rb.rank_board(cb, cw, ck, dp)
-
-            resolved = False
-            for (fs, d, ij, c) in tagged:
-                if (fs, d, ij) == chosen and cur_F[child_rank(c)]:
-                    resolved = True
-                    break
-            if not resolved:
-                for (fs, d, ij, c) in tagged:
-                    if cur_F[child_rank(c)]:
-                        repaired_pi[int(b)] = [fs, d, ij]
-                        child_false_negative += 1
-                        resolved = True
-                        break
-            if resolved:
-                continue
-            safe_child = None
-            for (fs, d, ij, c) in tagged:
-                cb, cw, ck, ct = c
-                cidx = rb.rank_board(cb, cw, ck, dp)
-                c_state = cidx * 2 + (1 if ct else 0)
-                if cls[c_state] != CLS_WIN:
-                    safe_child = (fs, d, ij, cidx, c_state, ct)
-                    break
-            if safe_child is not None:
-                fs, d, ij, cidx, c_state, ct = safe_child
-                repaired_pi[int(b)] = [fs, d, ij]
-                child_false_negative += 1
-                closing_T[int(c_state)] = {"board": int(cidx), "turn": "white" if ct else "black",
-                                            "cls": int(cls[c_state])}
-            else:
-                excluded.add(b)
-                changed = True
-                weakened += 1
-
-        if not changed:
-            break
-    else:
-        raise RuntimeError(f"candidate {cid}: CEGAR did not converge within {MAX_PASSES} passes")
-
-    final_excl = np.zeros(num_boards, dtype=bool)
-    if excluded:
-        final_excl[list(excluded)] = True
-    final_F = F_board & ~final_excl
-
-    # Final re-verification over the identical sample: every exit is either
-    # back in F, repaired back in F, or recorded safe in T. Any remainder is
-    # a genuine construction bug, never silently reported as closed.
-    examined = 0
-    unresolved = 0
-    for b in sample_boards:
-        if b in excluded or not final_F[b]:
-            continue
-        bmv, wmv, kgv = int(bm[b]), int(wm[b]), int(kg[b])
-        for (_fs, _d, _ij, (cb, cw, ck, ct)) in rb.generate_tagged_successors(bmv, wmv, kgv, True):
-            examined += 1
-            cidx = rb.rank_board(cb, cw, ck, dp)
-            if final_F[cidx]:
-                continue
-            c_state = cidx * 2 + (1 if ct else 0)
-            if int(c_state) not in closing_T or cls[c_state] == CLS_LOSS:
-                unresolved += 1
-        tagged = rb.generate_tagged_successors(bmv, wmv, kgv, False)
-        move = tuple(repaired_pi.get(int(b), list(pi_obj.select(bmv, wmv, kgv))))
-        examined += 1
-        ok = False
-        for (fs, d, ij, c) in tagged:
-            if (fs, d, ij) != move:
-                continue
-            cidx = rb.rank_board(c[0], c[1], c[2], dp)
-            if final_F[cidx]:
-                ok = True
-                break
-            c_state = cidx * 2 + (1 if c[3] else 0)
-            if int(c_state) in closing_T:
-                ok = True
-                break
-        if not ok:
-            unresolved += 1
-
-    proof_size = (ast_size(F_json) + ast_size(pi_json) + len(excluded)
-                  + len(closing_T) + len(repaired_pi))
     return {
         "candidate_id": cid,
         "bitboard_expr_ast_size": ast_size(F_json),
         "policy_expr_ast_size": ast_size(pi_json),
-        "boards_in_F_initial": int(F_board.sum()),
-        "boards_in_F_final": int(final_F.sum()),
-        "true_loss_direct": true_loss_direct,
-        "true_loss_white_forced": white_forced_true_loss,
-        "child_false_negative_repairs": child_false_negative,
-        "weakened_f_states": weakened,
-        "excluded_boards": len(excluded),
-        "closing_T_size": len(closing_T),
-        "exit_boundary_sample_size": len(sample_boards),
-        "exit_boundary_states_examined": examined,
-        "unresolved_exits": unresolved,
-        "cegar_passes": passes_used,
-        "proof_size": proof_size,
-        "fortress_coverage": float(final_F.sum()) / num_boards,
+        "F_board": F_board.astype(np.uint8),
+        "chosen_from": chosen_from,
+        "chosen_dir": chosen_dir,
+        "chosen_jump": chosen_jump,
     }
+
+
+def write_candidates_file(path: Path, prepared: list[dict], num_boards: int) -> None:
+    with open(path, "wb") as f:
+        f.write(struct.pack("<QQ", len(prepared), num_boards))
+        for p in prepared:
+            f.write(p["F_board"].tobytes())
+            f.write(p["chosen_from"].tobytes())
+            f.write(p["chosen_dir"].tobytes())
+            f.write(p["chosen_jump"].tobytes())
 
 
 def pareto_dominates(a: dict, b: dict) -> bool:
@@ -408,14 +272,52 @@ def main() -> int:
         scratch = Path(tmp)
         dump_path, ir_sha256 = solve_and_dump(scratch)
         num_boards, n, bm, wm, kg, cls, _dist = load_dump(dump_path)
+        close_bin = compile_cegar_close(scratch)
 
-    dp = rb.build_rank_dp()
-    rank_selfcheck_vectorized(dp, bm, wm, kg, num_boards)
+        prepared = [
+            prepare_candidate(c, seed=1000 + i, bm=bm, wm=wm, kg=kg, num_boards=num_boards)
+            for i, c in enumerate(candidates)
+        ]
 
-    points = [
-        cegar_candidate(c, seed=1000 + i, dp=dp, bm=bm, wm=wm, kg=kg, cls=cls, num_boards=num_boards)
-        for i, c in enumerate(candidates)
-    ]
+        candidates_path = scratch / "candidates.bin"
+        out_json_path = scratch / "cegar_close_out.json"
+        write_candidates_file(candidates_path, prepared, num_boards)
+
+        close_proc = subprocess.run(
+            [str(close_bin), str(dump_path), str(candidates_path), str(out_json_path)],
+            capture_output=True, text=True,
+        )
+        if close_proc.returncode != 0:
+            raise RuntimeError(f"cegar_close failed: {close_proc.stdout}\n{close_proc.stderr}")
+        close_results = json.loads(out_json_path.read_text(encoding="utf-8"))
+
+    if len(close_results) != len(candidates):
+        raise RuntimeError(
+            f"cegar_close returned {len(close_results)} results for {len(candidates)} candidates"
+        )
+
+    points = []
+    for p, c in zip(prepared, close_results):
+        proof_size = (p["bitboard_expr_ast_size"] + p["policy_expr_ast_size"] + c["excluded_boards"]
+                      + c["closing_T_size"] + c["repaired_boards_distinct"])
+        points.append({
+            "candidate_id": p["candidate_id"],
+            "bitboard_expr_ast_size": p["bitboard_expr_ast_size"],
+            "policy_expr_ast_size": p["policy_expr_ast_size"],
+            "boards_in_F_initial": c["boards_in_F_initial"],
+            "boards_in_F_final": c["boards_in_F_final"],
+            "true_loss_direct": c["true_loss_direct"],
+            "true_loss_white_forced": c["white_forced_true_loss"],
+            "child_false_negative_repairs": c["child_false_negative_repairs"],
+            "weakened_f_states": c["weakened_f_states"],
+            "excluded_boards": c["excluded_boards"],
+            "closing_T_size": c["closing_T_size"],
+            "exit_boundary_states_examined": c["exit_boundary_states_examined"],
+            "unresolved_exits": c["unresolved_exits"],
+            "cegar_passes": c["cegar_passes"],
+            "proof_size": proof_size,
+            "fortress_coverage": float(c["boards_in_F_final"]) / num_boards,
+        })
 
     total_unresolved = sum(p["unresolved_exits"] for p in points)
     if total_unresolved != 0:
@@ -429,7 +331,6 @@ def main() -> int:
         "states_checked": int(n),
         "boards_checked": int(num_boards),
         "candidates_evaluated": len(candidates),
-        "exit_boundary_sample_cap": EXIT_BOUNDARY_SAMPLE,
         "candidate_points": points,
         "pareto_frontier": pareto,
         "unclosed_exits": 0,
