@@ -38,11 +38,16 @@ Baselines:
 `baselines/ckr_bridge.py` + `baselines/ckr_bridge.cpp` are the thin ctypes
 binding to `cpp/generated/checkers_ir.cuh` (via
 `cpp/retrograde/board_rank.hpp`): every board operation (ranking, full-turn
-encoding, legal successor generation, jump availability) is delegated to
-the compiled, Lean-generated IR. **Zero hand-written move-generation logic
-lives anywhere in this directory** (`docs/process.md` Stratum 5) —
+encoding/decoding, legal full-turn successor generation, single
+atomic-move legality via a pass-through to the Lean-generated
+`checkers_is_legal`, jump availability) is delegated to the compiled,
+Lean-generated IR. **Zero hand-written move-generation logic lives
+anywhere in this directory** (`docs/process.md` Stratum 5) —
 `scripts/gate.sh --check p08`'s `p08_no_duplicate_move_gen` check enforces
-this mechanically.
+this mechanically. `ml/distill_ir.py` (P10) is this bridge's second real
+consumer, compiling its own `ckr_bridge.so` for its corpus's full-turn
+successors and atomic-move enumeration — not a second, hand-written move
+model.
 
 The WLD labels are the retrograde backward-induction fixpoint `solve_tb.cu`
 computes directly (this harness never recomputes or reimplements it); the

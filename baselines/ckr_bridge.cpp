@@ -52,6 +52,17 @@ int ckr_generate_successors(uint32_t blackMen, uint32_t whiteMen, uint32_t kings
   return buf.count;
 }
 
+// Pass-through to the Lean-generated `checkers_is_legal` -- the sole atomic
+// `(fromSq, dir, isJump)` legality oracle (`cpp/generated/checkers_ir.cuh`);
+// zero move-legality decisions on the Python side, only enumeration of the
+// finite `(fromSq, dir, isJump)` alphabet by callers.
+int ckr_move_legal(uint32_t blackMen, uint32_t whiteMen, uint32_t kings, int whiteTurn,
+                    int fromSq, int dir, int isJump) {
+  CheckersBoardState s{blackMen, whiteMen, kings, whiteTurn != 0, false, 0u};
+  CheckersAtomicMove m{static_cast<uint8_t>(fromSq), static_cast<uint8_t>(dir), isJump != 0};
+  return checkers_is_legal(s, m) ? 1 : 0;
+}
+
 // Enumerates every valid <=CKR_MAX_PIECES-piece board once (ranked order)
 // into `out_bm`/`out_wm`/`out_kg`, each of length >= `ckr_num_boards()`.
 // `ckr_build_dp()` must already have been called.

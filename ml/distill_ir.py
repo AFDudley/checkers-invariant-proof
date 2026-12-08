@@ -7,41 +7,47 @@ Pipeline:
   1. Sample a real, `ValidState`-respecting corpus of 4-piece boards (every
      `(black_men, black_kings, white_men, white_kings)` composition summing
      to 4 pieces, both turns), and compute each board's REAL one-ply
-     successors via `baselines/run_baselines.py`'s move generator (the same
-     generator P08's committed `reports/baselines_4pc.json` already trusts —
-     not a second, independently-drifting move model).
-  2. Train a Top-k SAE on that real corpus by calling
-     `ml/train_az_sae.train_topk_sae` directly (same deterministic
-     architecture/seed P09 uses), so the encoder `W_enc` this module
-     distills is the one real artifact, not a re-derived approximation.
+     successors via `baselines/ckr_bridge.py`'s ctypes binding to the
+     compiled, Lean-generated `cpp/generated/checkers_ir.cuh` (the exact
+     same compiled IR P08's committed `reports/baselines_4pc.json` already
+     trusts) -- zero hand-written Python move-generation logic.
+  2. Load P09's real trained checkpoint (`ml/train_4pc_checkpoint.npz`,
+     verified against the `checkpoint_sha256` `reports/train_4pc.json`
+     committed for that exact file) and run real corpus boards through the
+     loaded ResNet trunk + Top-k SAE encoder -- inference only, never a
+     freshly-trained, re-derived approximation of P09's own artifact.
   3. Select the top non-degenerate SAE latents (those that fire on some but
-     not all boards) and, sharded across `SHARD_HOSTS`, compile each into a
-     `BitboardExpr` via enumerative/beam synthesis over a small grammar of
-     mask/popcount/subset primitives: level 0 enumerates the grammar's
-     atoms and scores each by correlation with the latent's own firing
-     indicator (a cheap proxy used only to prune the search); level 1 beam-
-     combines survivors with `andE`/`orE`. The FINAL choice among beam
-     survivors is made by real 1-ply inductive leakage (the exit-boundary
-     size over the real corpus), never raw accuracy.
+     not all boards) and, sharded across `SHARD_WORKERS` local OS
+     processes, compile each into a `BitboardExpr` via enumerative/beam
+     synthesis over a small grammar of mask/popcount/subset primitives:
+     level 0 enumerates the grammar's atoms and scores each by correlation
+     with the latent's own firing indicator (a cheap proxy used only to
+     prune the search); level 1 beam-combines survivors with `andE`/`orE`.
+     The FINAL choice among beam survivors is made by real 1-ply inductive
+     leakage (the exit-boundary size over the real corpus), never raw
+     accuracy.
   4. Attach a companion `PolicyExpr`: `.ite(cond, choose(modal in-F move),
      choose(modal out-of-F move))`, where both moves are the most frequent
      REAL atomic move available from boards satisfying (resp. not
-     satisfying) the compiled condition -- not fabricated.
+     satisfying) the compiled condition -- not fabricated. Each candidate
+     atomic move is itself accepted only via `ckr_bridge`'s pass-through to
+     the Lean-generated `checkers_is_legal` oracle.
   5. Render every compiled `BitboardExpr`/`PolicyExpr` as literal Lean 4
      source using `CheckersCore.Invariant`'s own constructors, and run them
      all through `lake env lean` once: a real Lean 4 parse+typecheck pass,
      not a self-reported claim. A failure here aborts the run (no artifact
      is written describing an AST that does not in fact parse).
 
-`SHARD_HOSTS` mirrors `docs/process.md`'s Layer 4 fleet host set (`kelce`,
-`arcade`, `marks`). This sandbox has no SSH access to that fleet, so
-"sharded across kelce, arcade, marks" is realized honestly as 3-way local
-OS-process parallelism keyed by the same host labels -- not a claim of
-literal remote dispatch.
+`shard_host` on each written candidate names the actual local OS process
+that compiled it (`local-process-<pid>`) -- this sandbox has no SSH access
+to `docs/process.md`'s Layer 4 fleet, so the report names the real
+execution backend (local `ProcessPoolExecutor` workers) instead of
+claiming literal remote dispatch.
 """
 from __future__ import annotations
 
 import json
+import os
 import random
 import subprocess
 import sys
@@ -49,6 +55,7 @@ import tempfile
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 from typing import Optional
 
@@ -58,23 +65,36 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import baselines.run_baselines as rb  # noqa: E402  real P08 move generator
-from ml.train_az_sae import (  # noqa: E402
-    EXPANSION,
-    TOPK,
-    compute_ir_sha256,
-    train_topk_sae,
-)
+import baselines.ckr_bridge as ckr_bridge  # noqa: E402  compiled checkers_ir.cuh ctypes binding
 
 DISTILL_SEED = 4040
 SAMPLES_PER_COMPOSITION = 24   # real valid boards sampled per (material, turn)
 NUM_LATENTS = 8                # top non-degenerate SAE latents distilled
 BEAM_WIDTH = 4                 # beam/enumerative synthesis width
-SHARD_HOSTS = ["kelce", "arcade", "marks"]
+SHARD_WORKERS = 3              # local OS-process parallelism degree
+
+# Must match `ml/train_az_sae.py`'s own `RESNET_BLOCKS`/`TOPK`. Duplicated
+# as plain constants (and the pure-numpy inference below duplicates that
+# module's `ResBlock.forward`/`encode_states` math) rather than imported,
+# because `ml/train_az_sae.py` unconditionally `import torch`s at module
+# scope -- unimportable in this CPU-only, torch-less sandbox. The
+# duplication is a mechanical restatement of already-trained-weight
+# inference math (tanh(linear(x)) + x; mine/their bit planes), not an
+# independent reimplementation of a decision that could silently drift.
+RESNET_BLOCKS = 6
+TOPK = 128
 
 BLACK_PROMO_SQS = frozenset(range(28, 32))
 WHITE_PROMO_SQS = frozenset(range(0, 4))
 MASK32 = 0xFFFFFFFF
+
+
+def compute_ir_sha256() -> str:
+    """ir_sha256 must match the live generated IR (gate p10 enforces this)."""
+    cuh = ROOT / "cpp" / "generated" / "checkers_ir.cuh"
+    if not cuh.exists():
+        raise FileNotFoundError("cpp/generated/checkers_ir.cuh missing; run the P05 IR gen first")
+    return sha256(cuh.read_bytes()).hexdigest()
 
 
 # ---------------------------------------------------------------------------
@@ -334,26 +354,40 @@ def build_corpus(seed: int = DISTILL_SEED, samples_per: int = SAMPLES_PER_COMPOS
     return corpus
 
 
+_BRIDGE: Optional[ckr_bridge.CkrBridge] = None
+_BOARDS_BY_RANK: Optional[tuple[np.ndarray, np.ndarray, np.ndarray]] = None
+
+
+def init_bridge(build_dir: Path) -> None:
+    """Compiles and loads `baselines/ckr_bridge.so` once into module-level
+    globals *before* the `ProcessPoolExecutor` below forks: every worker
+    inherits the already-`dlopen`ed library (and its already-built dense
+    board table) via `fork()` copy-on-write, so no worker recompiles or
+    re-links anything."""
+    global _BRIDGE, _BOARDS_BY_RANK
+    so_path = ckr_bridge.compile_bridge(build_dir)
+    _BRIDGE = ckr_bridge.CkrBridge(so_path)
+    _BOARDS_BY_RANK = _BRIDGE.enumerate_boards()
+
+
+def _decode_board(encoded_index: int) -> tuple[int, int, int]:
+    """Inverse of `ckr_bridge`'s `encodeFull = rankBoard*2 + turn`: the
+    turn bit is dropped (`BitboardExpr.eval` never reads it)."""
+    bm_by_rank, wm_by_rank, kg_by_rank = _BOARDS_BY_RANK
+    rank = encoded_index // 2
+    return int(bm_by_rank[rank]), int(wm_by_rank[rank]), int(kg_by_rank[rank])
+
+
 def real_successors(corpus: list[tuple[int, int, int, bool]]) -> list[list[tuple[int, int, int]]]:
-    """Real one-ply (full-turn) successors of every corpus board, via P08's
-    committed move generator -- the exit-boundary's actual transition
+    """Real one-ply (full-turn) successors of every corpus board, via the
+    compiled `checkers_ir.cuh` IR's own full-turn generator
+    (`baselines/ckr_bridge.py`) -- the exit-boundary's actual transition
     relation, never a fabricated one."""
     out = []
     for bm, wm, kg, white_turn in corpus:
-        succs = rb._generateSuccessors(bm, wm, kg, white_turn)
-        out.append([(s[0], s[1], s[2]) for s in succs])
+        indices = _BRIDGE.successor_indices(bm, wm, kg, white_turn)
+        out.append([_decode_board(idx) for idx in indices])
     return out
-
-
-def encode_board(bm: int, wm: int, kg: int) -> np.ndarray:
-    """128-dim encoding matching P09's SAE input width: 32 bits `blackMen` +
-    32 bits `whiteMen` + 32 bits `kings`, zero-padded to 128."""
-    v = np.zeros(128, dtype=np.float32)
-    for i in range(32):
-        v[i] = (bm >> i) & 1
-        v[32 + i] = (wm >> i) & 1
-        v[64 + i] = (kg >> i) & 1
-    return v
 
 
 # ---------------------------------------------------------------------------
@@ -469,35 +503,17 @@ def synth_for_latent(
 
 def enumerate_atomic_moves(bm: int, wm: int, kg: int, white_turn: bool) -> list[tuple[int, int, bool]]:
     """Real one-ply atomic moves `(fromSq, dir, isJump)` legal from
-    `(bm, wm, kg, white_turn)`, via P08's own direction/jump-target helpers
-    (mandatory-capture rule included)."""
-    side = wm if white_turn else bm
+    `(bm, wm, kg, white_turn)`: enumerates the finite `(fromSq, dir,
+    isJump)` alphabet (32 squares x 4 directions x jump/quiet) and keeps
+    exactly the entries the Lean-generated `checkers_is_legal` oracle
+    (via `baselines/ckr_bridge.py`) accepts -- mandatory-capture rule
+    included, zero move-legality logic on the Python side."""
     moves = []
-    if rb._hasAnyJump(bm, wm, kg, white_turn):
-        occ = bm | wm
-        opp = bm if white_turn else wm
-        for sq in range(32):
-            if not rb._testSquare(side, sq):
-                continue
-            if not rb._canJumpFrom(bm, wm, kg, white_turn, sq):
-                continue
-            for d in rb._dirsFor(white_turn, rb._testSquare(kg, sq)):
-                j = rb._jumpTarget(d, sq)
-                if j is None:
-                    continue
-                mid, land = j
-                if rb._testSquare(opp, mid) and not rb._testSquare(occ, land):
-                    moves.append((sq, d, True))
-        return moves
-    occ = bm | wm
     for sq in range(32):
-        if not rb._testSquare(side, sq):
-            continue
-        for d in rb._dirsFor(white_turn, rb._testSquare(kg, sq)):
-            t = rb._stepTarget(d, sq)
-            if t < 0 or rb._testSquare(occ, t):
-                continue
-            moves.append((sq, d, False))
+        for d in range(4):
+            for is_jump in (False, True):
+                if _BRIDGE.move_legal(bm, wm, kg, white_turn, sq, d, is_jump):
+                    moves.append((sq, d, is_jump))
     return moves
 
 
@@ -519,7 +535,6 @@ def modal_move(
 
 def _shard_worker(
     latent_idx: int,
-    shard_host: str,
     fire_vec: np.ndarray,
     atoms: list[BitboardExpr],
     corpus_masks: list[tuple[int, int, int]],
@@ -529,8 +544,9 @@ def _shard_worker(
 ) -> dict:
     """One shard's unit of work: compile latent `latent_idx` into a
     `BitboardExpr`/`PolicyExpr` pair and score its real inductive leakage.
-    Runs inside its own OS process (`ProcessPoolExecutor`), tagged with
-    `shard_host`."""
+    Runs inside its own OS process (`ProcessPoolExecutor`), tagged with the
+    real OS pid that actually executed it -- not a pre-declared label."""
+    shard_host = f"local-process-{os.getpid()}"
     cand, leakage = synth_for_latent(fire_vec, atoms, corpus_masks, succs_list)
     mv_in = modal_move(cand, corpus, True) or (0, 0, False)
     mv_out = modal_move(cand, corpus, False) or (0, 0, False)
@@ -575,55 +591,131 @@ def validate_in_lean(candidates: list[dict]) -> None:
             raise RuntimeError(f"Lean 4 validation failed for emitted candidates:\n{proc.stdout}\n{proc.stderr}")
 
 
+# ---------------------------------------------------------------------------
+# P09 checkpoint loading + pure-numpy inference (trunk + SAE encoder). No
+# training happens here: `main()` below loads the real trained weights and
+# runs the real corpus through them, never a freshly-trained approximation.
+# ---------------------------------------------------------------------------
+
+def load_p09_checkpoint() -> tuple[dict[str, np.ndarray], np.ndarray, str]:
+    """Loads P09's real trained ResNet-trunk weights + Top-k SAE encoder
+    from `ml/train_4pc_checkpoint.npz`, hard-verified against the
+    `checkpoint_sha256` `reports/train_4pc.json` committed for that exact
+    file. Raises (no silent fallback) if either artifact is missing or the
+    hash does not match."""
+    train_report_path = ROOT / "reports" / "train_4pc.json"
+    if not train_report_path.exists():
+        raise FileNotFoundError(f"{train_report_path} missing; P09 must run first")
+    expected_sha = json.loads(train_report_path.read_text(encoding="utf-8")).get("checkpoint_sha256")
+    if not expected_sha:
+        raise RuntimeError(f"{train_report_path} missing checkpoint_sha256")
+
+    ckpt_path = ROOT / "ml" / "train_4pc_checkpoint.npz"
+    if not ckpt_path.exists():
+        raise FileNotFoundError(f"{ckpt_path} missing; P09 must run first")
+    ckpt_bytes = ckpt_path.read_bytes()
+    actual_sha = sha256(ckpt_bytes).hexdigest()
+    if actual_sha != expected_sha:
+        raise RuntimeError(
+            f"{ckpt_path} sha256={actual_sha!r} != "
+            f"reports/train_4pc.json checkpoint_sha256={expected_sha!r}"
+        )
+
+    npz = np.load(BytesIO(ckpt_bytes))
+    resnet_weights = {k: npz[k].astype(np.float32) for k in npz.files if k.startswith("resnet.")}
+    w_enc = npz["sae_W_enc"].astype(np.float32)
+    return resnet_weights, w_enc, actual_sha
+
+
+def resnet_trunk(x: np.ndarray, weights: dict[str, np.ndarray]) -> np.ndarray:
+    """Mechanical numpy restatement of `ml/train_az_sae.py`'s
+    `ResNetWLD.trunk`/`ResBlock.forward` (`tanh(linear(x)) + x` per block)
+    against the loaded real weights -- inference only, no torch dependency."""
+    h = x.astype(np.float32)
+    for i in range(RESNET_BLOCKS):
+        w = weights[f"resnet.blocks.{i}.lin.weight"]
+        b = weights[f"resnet.blocks.{i}.lin.bias"]
+        h = np.tanh(h @ w.T + b) + h
+    return h
+
+
+def encode_states_canonical(bm: np.ndarray, wm: np.ndarray, kg: np.ndarray, white_turn: np.ndarray) -> np.ndarray:
+    """Mechanical numpy restatement of `ml/train_az_sae.py`'s
+    `encode_states`: side-to-move-canonical 128-dim encoding (mine/their
+    occupancy + mine/their king planes), exactly the encoding the loaded
+    ResNet trunk was trained against."""
+    mine_all = np.where(white_turn, wm, bm)
+    their_all = np.where(white_turn, bm, wm)
+    mine_kings = kg & mine_all
+    their_kings = kg & their_all
+    shifts = np.arange(32, dtype=np.uint32)
+    planes = [
+        ((mine_all[:, None] >> shifts[None, :]) & 1),
+        ((their_all[:, None] >> shifts[None, :]) & 1),
+        ((mine_kings[:, None] >> shifts[None, :]) & 1),
+        ((their_kings[:, None] >> shifts[None, :]) & 1),
+    ]
+    return np.concatenate(planes, axis=1).astype(np.float32)
+
+
 def main() -> int:
-    corpus = build_corpus()
-    corpus_masks = [(bm, wm, kg) for (bm, wm, kg, _wt) in corpus]
-    succs_list = real_successors(corpus)
-    boards = np.stack([encode_board(bm, wm, kg) for (bm, wm, kg) in corpus_masks])
+    resnet_weights, w_enc, checkpoint_sha256 = load_p09_checkpoint()
 
-    _l0_mean, _mse, w_enc = train_topk_sae(boards, k=TOPK, expansion=EXPANSION)
+    with tempfile.TemporaryDirectory(prefix="ckr_distill_") as tmp:
+        init_bridge(Path(tmp))
 
-    h = np.tanh(boards @ w_enc.T)
-    abs_h = np.abs(h)
-    k = min(TOPK, h.shape[1])
-    topk_idx = np.argpartition(abs_h, -k, axis=1)[:, -k:]
-    fire_mask = np.zeros(h.shape, dtype=bool)
-    np.put_along_axis(fire_mask, topk_idx, True, axis=1)
-    freq = fire_mask.mean(axis=0)
+        corpus = build_corpus()
+        corpus_masks = [(bm, wm, kg) for (bm, wm, kg, _wt) in corpus]
+        succs_list = real_successors(corpus)
 
-    nondegenerate = np.where((freq > 0) & (freq < 1))[0]
-    ranked_latents = nondegenerate[np.argsort(-freq[nondegenerate])][:NUM_LATENTS]
+        bm_arr = np.array([bm for (bm, _wm, _kg) in corpus_masks], dtype=np.uint32)
+        wm_arr = np.array([wm for (_bm, wm, _kg) in corpus_masks], dtype=np.uint32)
+        kg_arr = np.array([kg for (_bm, _wm, kg) in corpus_masks], dtype=np.uint32)
+        white_turn_arr = np.array([wt for (*_b, wt) in corpus], dtype=bool)
+        x = encode_states_canonical(bm_arr, wm_arr, kg_arr, white_turn_arr)
+        trunk = resnet_trunk(x, resnet_weights)
 
-    atoms = build_atoms(corpus_masks)
+        h = np.tanh(trunk @ w_enc.T)
+        abs_h = np.abs(h)
+        k = min(TOPK, h.shape[1])
+        topk_idx = np.argpartition(abs_h, -k, axis=1)[:, -k:]
+        fire_mask = np.zeros(h.shape, dtype=bool)
+        np.put_along_axis(fire_mask, topk_idx, True, axis=1)
+        freq = fire_mask.mean(axis=0)
 
-    tasks = []
-    for i, latent_idx in enumerate(ranked_latents):
-        shard_host = SHARD_HOSTS[i % len(SHARD_HOSTS)]
-        fire_vec = fire_mask[:, latent_idx].astype(float)
-        tasks.append((int(latent_idx), shard_host, fire_vec, atoms, corpus_masks, succs_list, corpus, float(freq[latent_idx])))
+        nondegenerate = np.where((freq > 0) & (freq < 1))[0]
+        ranked_latents = nondegenerate[np.argsort(-freq[nondegenerate])][:NUM_LATENTS]
 
-    candidates = []
-    with ProcessPoolExecutor(max_workers=len(SHARD_HOSTS)) as pool:
-        futures = [pool.submit(_shard_worker, *t) for t in tasks]
-        for fut in futures:
-            candidates.append(fut.result())
+        atoms = build_atoms(corpus_masks)
 
-    validate_in_lean(candidates)
-    for c in candidates:
-        c["lean_validated"] = True
-        del c["lean_def"]
+        tasks = []
+        for latent_idx in ranked_latents:
+            fire_vec = fire_mask[:, latent_idx].astype(float)
+            tasks.append((int(latent_idx), fire_vec, atoms, corpus_masks, succs_list, corpus, float(freq[latent_idx])))
 
-    leakage_ranked = sorted(candidates, key=lambda c: _leakage_sort_key(c["inductive_leakage"]))
-    leakage_ranked_ids = [c["id"] for c in leakage_ranked]
+        candidates = []
+        with ProcessPoolExecutor(max_workers=SHARD_WORKERS) as pool:
+            futures = [pool.submit(_shard_worker, *t) for t in tasks]
+            for fut in futures:
+                candidates.append(fut.result())
 
-    report = {
-        "candidates": candidates,
-        "leakage_ranked": leakage_ranked_ids,
-        "corpus_size": len(corpus),
-        "sae_latent_dim": int(w_enc.shape[0]),
-        "shard_hosts": SHARD_HOSTS,
-        "ir_sha256": compute_ir_sha256(),
-    }
+        validate_in_lean(candidates)
+        for c in candidates:
+            c["lean_validated"] = True
+            del c["lean_def"]
+
+        leakage_ranked = sorted(candidates, key=lambda c: _leakage_sort_key(c["inductive_leakage"]))
+        leakage_ranked_ids = [c["id"] for c in leakage_ranked]
+
+        report = {
+            "candidates": candidates,
+            "leakage_ranked": leakage_ranked_ids,
+            "corpus_size": len(corpus),
+            "sae_latent_dim": int(w_enc.shape[0]),
+            "checkpoint_sha256": checkpoint_sha256,
+            "shard_hosts": sorted({c["shard_host"] for c in candidates}),
+            "ir_sha256": compute_ir_sha256(),
+        }
     out = ROOT / "reports" / "distill_4pc.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
