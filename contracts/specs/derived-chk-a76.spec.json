@@ -1,0 +1,113 @@
+{
+  "id": "derived-chk-a76",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a cegar-loop closes an exit-boundary then the cegar-loop reports a pareto-frontier.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check p11 exits 1 with ir_sha256 mismatch against the current generated cpp/generated/checkers_ir.sha256. In cegar/hybrid_cegar.py, EXIT_BOUNDARY_SAMPLE = 20_000 (lines 76 and 241-245) caps exit-boundary move-generation checking to at most 20,000 boards out of up to 4,157,257 surviving boards while reporting unclosed_exits = 0 and states_checked = 14722182, and transitions leaving closing_T are never checked for closure.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check p11; it exits 1 with ok=false today and exits 0 with ok=true once cegar/hybrid_cegar.py runs exhaustive exit closure over all surviving states and closing_T and writes reports/cegar_4pc.json.\nWhat constraints apply? State them in plain prose. Delete EXIT_BOUNDARY_SAMPLE truncation in cegar/hybrid_cegar.py. Drive exhaustive exit-boundary closure over ALL surviving boards in F using the compiled C++/CUDA checkers_ir.cuh kernel (zero Python move-gen bottleneck) and iteratively close outgoing exits from closing_T until a true fixpoint is reached (closing_T_closed=true, exhaustive=true, exit_boundary_states_examined >= boards_in_F_final for every Pareto point, unclosed_exits=0). Classify every exit counterexample strictly against the exact solve_tb retrograde oracle dump. Write reports/cegar_4pc.json pinned to current cpp/generated/checkers_ir.sha256.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) cegar/hybrid_cegar.py, reports/cegar_4pc.json\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary already fixed in glossary.md and .exophial/lkb/.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Closed Lean core types already landed in lean/CheckersCore/.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariant soundness already landed in lean/CheckersCore/Invariant.lean.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Transition codegen already landed in lean/CheckersCore/Codegen.lean.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability theorems already proved in lean/CheckersCore/Theorems.lean.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Compiled transition kernel is already generated in cpp/generated/checkers_ir.cuh.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Run exhaustive bidirectional hybrid CEGAR closing all surviving F and closing_T exits on the 4-piece slice and write reports/cegar_4pc.json.",
+  "restatement": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier."
+    }
+  ],
+  "goal": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier.",
+  "acceptance_criteria": [
+    "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "closing_T_closed",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "exhaustive",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "unclosed_exits",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": 0
+        }
+      ],
+      "timeout_seconds": 120,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "p11"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary already fixed in glossary.md and .exophial/lkb/."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Closed Lean core types already landed in lean/CheckersCore/."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariant soundness already landed in lean/CheckersCore/Invariant.lean."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Transition codegen already landed in lean/CheckersCore/Codegen.lean."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability theorems already proved in lean/CheckersCore/Theorems.lean."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Compiled transition kernel is already generated in cpp/generated/checkers_ir.cuh."
+    },
+    {
+      "acceptance": "Run exhaustive bidirectional hybrid CEGAR closing all surviving F and closing_T exits on the 4-piece slice and write reports/cegar_4pc.json.",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-005"
+  ]
+}
