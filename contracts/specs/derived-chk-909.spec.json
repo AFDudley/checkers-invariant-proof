@@ -1,0 +1,95 @@
+{
+  "id": "derived-chk-909",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a retrograde-oracle generates a slice-manifest then the retrograde-oracle verifies a benchmark-report.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check arch-retro exits 1. reports/slices_4pc.json includes 1904510 degenerate 0-piece and 1-sided states and reports compute_backend cpu_host_fallback; cpp/retrograde/board_rank.hpp lacks unrankSlice and uses uint32_t indexing; and baselines/ckr_bridge.cpp lacks midJump and jumperSq parameters.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check arch-retro; it exits 1 with ok=false today and exits 0 with ok=true once satisfied.\nWhat constraints apply? State them in plain prose. Modify cpp/retrograde/board_rank.hpp, cpp/retrograde/solve_tb.cu, baselines/ckr_bridge.cpp, baselines/ckr_bridge.py, and reports/slices_4pc.json. Strictly include cpp/generated/checkers_ir.cuh with zero duplicate move generators. Specifically: (1) Replace monolithic g_boards and uint32_t CSR with exact (bm, bk, wm, wk) material-sliced combinatorial rankSlice AND on-the-fly unrankSlice using uint64_t indices, 2-bit packed WLD + uint8_t distance (0xFF = draw/unset), excluding degenerate 0-piece/1-sided slices (require black_total >= 1 && white_total >= 1; for <=4pc that yields exactly 6,408,836 boards = 12,817,672 states), bounds-checked SuccBuf with deduplicated multi-jump endpoints, and parameterized --max-pieces (4, 6, 8) with dynamic piece_count in JSON output; (2) Fix #ifdef __CUDACC__ kernel so it compiles cleanly under nvcc: __constant__/__device__ combinatorial tables, CKR_HOST_DEVICE on rankSlice/unrankSlice/encode, double-buffered level-synchronous sweeps (dClsIn/dClsOut, dDistIn/dDistOut) eliminating read/write races, 0xFF draw-distance init, atomicExch changedFlag, iterative non-recursive jump stack, and checked CUDA error macro; (3) Fix baselines/ckr_bridge.cpp and ckr_bridge.py to expose full atomic (midJump, jumperSq) queries (ckr_valid_state, ckr_move_legal, ckr_apply, ckr_atomic_successors) alongside slice-based ranking/unranking, with zero global g_boards leak and bounds validation; (4) Re-run solve_tb on <=4pc and refresh reports/slices_4pc.json pinned to current cpp/generated/checkers_ir.sha256. Keep default bash scripts/gate.sh green.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) cpp/retrograde/board_rank.hpp, cpp/retrograde/solve_tb.cu, baselines/ckr_bridge.cpp, baselines/ckr_bridge.py, reports/slices_4pc.json\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary owned by A1.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Lean core types owned by A1.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariants owned by A1.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Codegen owned by A3.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability already proved.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential checks owned by A3.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Implement material-sliced 64-bit race-free CUDA/CPU retrograde solver, atomic midJump FFI, and clean 4pc slice manifest.",
+  "restatement": "If a retrograde-oracle X1 generates a slice-manifest then the retrograde-oracle X1 verifies a benchmark-report.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a retrograde-oracle X1 generates a slice-manifest then the retrograde-oracle X1 verifies a benchmark-report."
+    }
+  ],
+  "goal": "If a retrograde-oracle X1 generates a slice-manifest then the retrograde-oracle X1 verifies a benchmark-report.",
+  "acceptance_criteria": [
+    "If a retrograde-oracle X1 generates a slice-manifest then the retrograde-oracle X1 verifies a benchmark-report. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a retrograde-oracle X1 generates a slice-manifest then the retrograde-oracle X1 verifies a benchmark-report. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a retrograde-oracle X1 generates a slice-manifest then the retrograde-oracle X1 verifies a benchmark-report. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a retrograde-oracle X1 generates a slice-manifest then the retrograde-oracle X1 verifies a benchmark-report. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 120,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "arch-retro"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary owned by A1."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Lean core types owned by A1."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariants owned by A1."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Codegen owned by A3."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability already proved."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential checks owned by A3."
+    },
+    {
+      "acceptance": "Implement material-sliced 64-bit race-free CUDA/CPU retrograde solver, atomic midJump FFI, and clean 4pc slice manifest.",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}
