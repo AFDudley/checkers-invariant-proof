@@ -1,1 +1,2 @@
 .pebbles/events.jsonl merge=pebbles-union
+*.aig binary
