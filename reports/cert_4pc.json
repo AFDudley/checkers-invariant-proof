@@ -1,7 +1,7 @@
 {
   "bitwuzla_unsat": true,
   "bitwuzla_obligation": "closure_kings_eq_occ_of_valid_and_subsets",
-  "bitwuzla_seconds": 0.019,
+  "bitwuzla_seconds": 0.02,
   "lrat_bytes": 6321,
   "proof_size": 194,
   "lean_witness": {
