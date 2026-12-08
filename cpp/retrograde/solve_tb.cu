@@ -1,5 +1,6 @@
-// CUDA retrograde WLD solver for the complete <=4-piece English draughts
-// slice (`docs/process.md` Layer 2, pebble P07).
+// CUDA retrograde WLD solver for the complete <=CKR_MAX_PIECES-piece
+// English draughts slice (`docs/process.md` Layer 2, pebble P07), over the
+// MATERIAL-SLICED, race-free engine `board_rank.hpp` now exposes.
 //
 // Consumes strictly `cpp/generated/checkers_ir.cuh`'s hash-locked board
 // masks and Lean-generated atomic transition kernel (`checkers_step_target`,
@@ -11,15 +12,16 @@
 // the two differential regression examples committed in `Transition.lean`
 // (`jumpSetupBoard`, `promotionStopBoard`).
 //
-// Dense state indexing: a <=4-piece board (any mix of black/white men and
-// kings on the 32 playable squares, subject to `ValidState`'s promotion-rank
-// restriction on unpromoted men) is ranked into a perfect dense array index
-// via a budget-constrained combinatorial-number-system encoding (`rankBoard`,
-// `buildDp`) -- no hash table, no collisions, and the same O(32) ranking
-// runs identically on host or device. `enumerateAllBoards` double-checks
-// every generated board's rank against its own generation-order counter at
-// startup (self-consistency, not a golden value): a divergence aborts
-// immediately rather than silently mis-indexing the table.
+// Dense state indexing: a <=`--max-pieces`-piece board (any mix of
+// black/white men and kings on the 32 playable squares, subject to
+// `ValidState`'s promotion-rank restriction on unpromoted men, and
+// EXCLUDING every degenerate 0-piece/1-sided material class -- no
+// `ValidState` position ever has one side with zero pieces) is ranked into
+// a perfect dense `uint64_t` array index via `board_rank.hpp`'s
+// material-sliced (bm, bk, wm, wk) combinatorial-number-system
+// `rankSlice`/`unrankSlice`, offset by its slice's cumulative board count
+// (`buildSliceTable`). No board table is ever materialized: every state's
+// board is decoded on the fly from its index (`unrankFull`).
 //
 // Retrograde solve: `(board, turn)` with `midJump=false` is one "position"
 // (`glossary.md` `board-state` restricted to start-of-ply states); a single
@@ -33,7 +35,10 @@
 // opponent-LOSS child is WIN; a position all of whose moves lead to
 // opponent-WIN children is LOSS; anything left unclassified at the fixpoint
 // is DRAW. `distance_plies` for WIN/LOSS states is the standard "fastest win
-// / slowest forced loss" ply count.
+// / slowest forced loss" ply count, stored as a `uint8_t` with `0xFF`
+// reserved to mean "unset/draw" (no board_rank.hpp slice this repository
+// solves ever needs 255 plies to resolve; `writeJsonReport` fails loudly,
+// rather than silently truncating, if one ever does).
 //
 // Two interchangeable backends share every move-generation and ranking
 // function above (`CKR_HOST_DEVICE`): a CUDA device path (`#ifdef
@@ -45,7 +50,12 @@
 // the host path is a predecessor-CSR worklist BFS, the better algorithm for
 // a single CPU thread). Both backends solve the identical graph with the
 // identical per-state transition function; only the parallel-dispatch
-// strategy differs.
+// strategy differs. The device sweep is DOUBLE-BUFFERED (`dClsIn`/`dClsOut`,
+// `dDistIn`/`dDistOut`): every thread in a sweep reads only the previous
+// sweep's fully-settled arrays and writes only the next sweep's arrays, so
+// no thread ever observes a sibling thread's in-progress write from the
+// SAME launch (the single-buffered in-place kernel this file used to carry
+// was a genuine read/write race across concurrently-scheduled blocks).
 #ifndef __CUDACC__
 #define __device__
 #define __host__
@@ -66,6 +76,7 @@
 #include <vector>
 
 using u32 = uint32_t;
+using u64 = uint64_t;
 using i64 = int64_t;
 
 #ifndef CKR_MAX_PIECES
@@ -73,13 +84,20 @@ using i64 = int64_t;
 #endif
 
 // ---------------------------------------------------------------------
-// Board geometry, atomic move semantics, dense ranking, and full-turn move
-// generation live in `board_rank.hpp` (factored out so the ctypes bridge
-// `baselines/ckr_bridge.cpp` the P08 classical-baseline harness binds
-// against shares the identical code -- not a second hand-written copy).
-// Zero hand-written move-generation logic lives in this file.
+// Board geometry, atomic move semantics, material-sliced dense ranking,
+// and full-turn move generation live in `board_rank.hpp` (factored out so
+// the ctypes bridge `baselines/ckr_bridge.cpp` the P08 classical-baseline
+// harness binds against shares the identical code -- not a second
+// hand-written copy). Zero hand-written move-generation logic lives in
+// this file.
 // ---------------------------------------------------------------------
 #include "board_rank.hpp"
+
+// 0xFF is the reserved "unset/draw" distance sentinel (`board_rank.hpp`'s
+// material-sliced engine packs classification into 2 of a `uint8_t`'s 8
+// bits -- only {UNKNOWN, WIN, LOSS} are representable -- alongside a
+// separate `uint8_t` distance; neither is ever a bare `int`).
+static constexpr uint8_t CKR_DIST_UNSET = 0xFF;
 
 // ---------------------------------------------------------------------
 // Differential regression pin against `Transition.lean`'s own committed
@@ -120,9 +138,9 @@ static void moveGenRegressionSelfCheck() {
 enum { CLS_UNKNOWN = 0, CLS_WIN = 1, CLS_LOSS = 2 };
 
 struct SolveResult {
-  i64 totalStates = 0;
+  u64 totalStates = 0;
   std::vector<uint8_t> cls;
-  std::vector<int32_t> dist;
+  std::vector<uint8_t> dist;
   double solveSeconds = 0.0;
   const char *backend = "";
 };
@@ -133,25 +151,40 @@ struct SolveResult {
 // actually been exercised from in this repository's development so far
 // lacks an installed CUDA toolkit/GPU, so this is the path that produces
 // `reports/slices_4pc.json`'s real, actually-computed numbers.
+//
+// CSR edge/queue indices stay `uint32_t` (bounds-checked below, never
+// silently wrapped): every `--max-pieces` value this repository actually
+// solves on CPU keeps the state count far under 2^32, and failing loudly
+// the day that stops being true is cheaper than doubling every edge
+// array's memory for slices nobody has run yet.
 // ---------------------------------------------------------------------
 
-static SolveResult solveHost(i64 numBoards) {
-  i64 N = numBoards * 2;
+static SolveResult solveHost(u64 numBoards) {
+  u64 N = numBoards * 2;
+  if (N > 0xFFFFFFFFULL) {
+    fprintf(stderr,
+            "solve_tb: %llu states exceeds solveHost's uint32_t CSR edge-index capacity; "
+            "this --max-pieces needs a wider edge index before it can run on CPU\n",
+            (unsigned long long)N);
+    exit(1);
+  }
   SolveResult res;
   res.totalStates = N;
   res.backend = "cpu_host_fallback";
   auto t0 = std::chrono::steady_clock::now();
 
+  const SliceCtx ctx = g_sliceTable.view();
   std::vector<u32> fwdOff(N + 1);
   std::vector<u32> fwdEdges;
   fwdEdges.reserve((size_t)(N * 4));
   SuccBuf buf;
-  for (i64 i = 0; i < N; ++i) {
+  for (u64 i = 0; i < N; ++i) {
     fwdOff[i] = (u32)fwdEdges.size();
-    Board3 b = g_boards[i / 2];
-    bool whiteTurn = (i & 1) != 0;
+    u32 bm, wm, kg;
+    bool whiteTurn;
+    unrankFull(ctx, i, bm, wm, kg, whiteTurn);
     buf.count = 0;
-    generateFullTurnSuccessors(b.blackMen, b.whiteMen, b.kings, whiteTurn, buf);
+    generateFullTurnSuccessors(ctx, bm, wm, kg, whiteTurn, buf);
     for (int k = 0; k < buf.count; ++k) fwdEdges.push_back((u32)buf.items[k]);
   }
   fwdOff[N] = (u32)fwdEdges.size();
@@ -160,20 +193,20 @@ static SolveResult solveHost(i64 numBoards) {
   for (u32 e : fwdEdges) inDeg[e]++;
   std::vector<u32> predOff(N + 1);
   predOff[0] = 0;
-  for (i64 i = 0; i < N; ++i) predOff[i + 1] = predOff[i] + inDeg[i];
+  for (u64 i = 0; i < N; ++i) predOff[i + 1] = predOff[i] + inDeg[i];
   std::vector<u32> predEdges(fwdEdges.size());
   std::vector<u32> cursor(predOff.begin(), predOff.end());
-  for (i64 i = 0; i < N; ++i)
+  for (u64 i = 0; i < N; ++i)
     for (u32 k = fwdOff[i]; k < fwdOff[i + 1]; ++k) predEdges[cursor[fwdEdges[k]]++] = (u32)i;
 
   res.cls.assign(N, CLS_UNKNOWN);
-  res.dist.assign(N, -1);
+  res.dist.assign(N, CKR_DIST_UNSET);
   std::vector<int32_t> remaining(N);
   std::vector<int32_t> maxChildDist(N, -1);
-  for (i64 i = 0; i < N; ++i) remaining[i] = (int32_t)(fwdOff[i + 1] - fwdOff[i]);
+  for (u64 i = 0; i < N; ++i) remaining[i] = (int32_t)(fwdOff[i + 1] - fwdOff[i]);
 
   std::deque<u32> queue;
-  for (i64 i = 0; i < N; ++i)
+  for (u64 i = 0; i < N; ++i)
     if (remaining[i] == 0) {
       res.cls[i] = CLS_LOSS;
       res.dist[i] = 0;
@@ -184,19 +217,29 @@ static SolveResult solveHost(i64 numBoards) {
     u32 q = queue.front();
     queue.pop_front();
     uint8_t qc = res.cls[q];
-    int32_t qd = res.dist[q];
+    int32_t qd = (int32_t)res.dist[q];
     for (u32 k = predOff[q]; k < predOff[q + 1]; ++k) {
       u32 p = predEdges[k];
       if (res.cls[p] != CLS_UNKNOWN) continue;
       if (qc == CLS_LOSS) {
+        int32_t cand = qd + 1;
+        if (cand >= CKR_DIST_UNSET) {
+          fprintf(stderr, "solve_tb: distance_plies %d at state %u overflows uint8_t\n", cand, p);
+          exit(1);
+        }
         res.cls[p] = CLS_WIN;
-        res.dist[p] = qd + 1;
+        res.dist[p] = (uint8_t)cand;
         queue.push_back(p);
       } else {
         if (qd > maxChildDist[p]) maxChildDist[p] = qd;
         if (--remaining[p] == 0) {
+          int32_t cand = maxChildDist[p] + 1;
+          if (cand >= CKR_DIST_UNSET) {
+            fprintf(stderr, "solve_tb: distance_plies %d at state %u overflows uint8_t\n", cand, p);
+            exit(1);
+          }
           res.cls[p] = CLS_LOSS;
-          res.dist[p] = maxChildDist[p] + 1;
+          res.dist[p] = (uint8_t)cand;
           queue.push_back(p);
         }
       }
@@ -210,102 +253,152 @@ static SolveResult solveHost(i64 numBoards) {
 
 #ifdef __CUDACC__
 #include <cuda_runtime.h>
+
+#define CKR_CUDA_CHECK(expr)                                                                    \
+  do {                                                                                            \
+    cudaError_t _ckrErr = (expr);                                                                 \
+    if (_ckrErr != cudaSuccess) {                                                                  \
+      fprintf(stderr, "solve_tb: CUDA error at %s:%d: %s\n", __FILE__, __LINE__,                   \
+              cudaGetErrorString(_ckrErr));                                                        \
+      exit(1);                                                                                     \
+    }                                                                                              \
+  } while (0)
+
 // ---------------------------------------------------------------------
-// Device (GPU) backend: level-synchronous fixed-point sweep. Needs no
-// predecessor graph -- every state's own forward successors (recomputed
-// per sweep straight from its board, never materialized) are enough:
-// unclassified state p becomes WIN as soon as any successor is LOSS, and
-// LOSS as soon as every successor is WIN. Repeating the full-array sweep
-// until no thread changes anything converges in `max distance_plies`
-// passes (observed <=4-piece bound: a few hundred), each pass embarrassingly
-// parallel across the whole <=4-piece slice -- the shape kelce's RTX 5090
-// is for. Requires the CUDA toolkit (`nvcc`); not exercised by this
-// repository's own CPU-only development/CI environment, which instead runs
-// `solveHost` above over the identical `generateFullTurnSuccessors`.
+// Device (GPU) backend: level-synchronous fixed-point sweep, DOUBLE
+// BUFFERED. Needs no predecessor graph -- every state's own forward
+// successors (recomputed per sweep straight from its board via
+// `unrankFull`, never materialized) are enough: unclassified state p
+// becomes WIN as soon as any successor is LOSS (in the previous,
+// fully-settled sweep), and LOSS as soon as every successor is WIN.
+// Reading exclusively from `*In` and writing exclusively to `*Out` (then
+// swapping the pointers between sweeps, host-side) is what makes this
+// race-free: two blocks of the SAME launch can run in either order, or
+// concurrently, and neither ever observes the other's in-progress write.
+// Repeating the full-array sweep until no thread changes anything
+// converges in `max distance_plies` passes (observed <=4-piece bound: a
+// few hundred), each pass embarrassingly parallel across the whole slice
+// -- the shape kelce's RTX 5090 is for. Requires the CUDA toolkit
+// (`nvcc`); not exercised by this repository's own CPU-only
+// development/CI environment, which instead runs `solveHost` above over
+// the identical `generateFullTurnSuccessors`.
 // ---------------------------------------------------------------------
 
-__global__ void ckrSweepKernel(const Board3 *boards, i64 numBoards, uint8_t *cls, int32_t *dist,
-                                int *changedFlag) {
-  i64 i = (i64)blockIdx.x * blockDim.x + threadIdx.x;
-  i64 N = numBoards * 2;
+__global__ void ckrSweepKernel(SliceCtx ctx, u64 N, const uint8_t *clsIn, const uint8_t *distIn,
+                                uint8_t *clsOut, uint8_t *distOut, int *changedFlag) {
+  u64 i = (u64)blockIdx.x * blockDim.x + threadIdx.x;
   if (i >= N) return;
-  if (cls[i] != CLS_UNKNOWN) return;
-  Board3 b = boards[i / 2];
-  bool whiteTurn = (i & 1) != 0;
-  SuccBuf out;
-  generateFullTurnSuccessors(b.blackMen, b.whiteMen, b.kings, whiteTurn, out);
-  if (out.count == 0) {
-    cls[i] = CLS_LOSS;
-    dist[i] = 0;
-    *changedFlag = 1;
+  uint8_t myCls = clsIn[i];
+  if (myCls != CLS_UNKNOWN) {
+    clsOut[i] = myCls;
+    distOut[i] = distIn[i];
     return;
   }
-  int32_t bestWinDist = -1;
-  int32_t worstLossDist = -1;
+  u32 blackMen, whiteMen, kings;
+  bool whiteTurn;
+  unrankFull(ctx, i, blackMen, whiteMen, kings, whiteTurn);
+  SuccBuf out;
+  generateFullTurnSuccessors(ctx, blackMen, whiteMen, kings, whiteTurn, out);
+  if (out.count == 0) {
+    clsOut[i] = CLS_LOSS;
+    distOut[i] = 0;
+    atomicExch(changedFlag, 1);
+    return;
+  }
+  uint8_t bestWinDist = 0xFF;
+  uint8_t worstLossDist = 0;
+  bool anyLoss = false;
   bool allWin = true;
   for (int k = 0; k < out.count; ++k) {
-    i64 c = out.items[k];
-    uint8_t cc = cls[c];
+    u64 c = out.items[k];
+    uint8_t cc = clsIn[c];
     if (cc == CLS_LOSS) {
-      int32_t cand = dist[c] + 1;
-      if (bestWinDist < 0 || cand < bestWinDist) bestWinDist = cand;
+      uint8_t cand = (uint8_t)(distIn[c] + 1);
+      anyLoss = true;
+      if (cand < bestWinDist) bestWinDist = cand;
     } else {
       allWin = false;
     }
     if (cc == CLS_WIN) {
-      int32_t cand = dist[c];
+      uint8_t cand = distIn[c];
       if (cand > worstLossDist) worstLossDist = cand;
-    } else if (cc == CLS_UNKNOWN) {
-      allWin = false;
     }
   }
-  if (bestWinDist >= 0) {
-    cls[i] = CLS_WIN;
-    dist[i] = bestWinDist;
-    *changedFlag = 1;
+  if (anyLoss) {
+    clsOut[i] = CLS_WIN;
+    distOut[i] = bestWinDist;
+    atomicExch(changedFlag, 1);
   } else if (allWin) {
-    cls[i] = CLS_LOSS;
-    dist[i] = worstLossDist + 1;
-    *changedFlag = 1;
+    clsOut[i] = CLS_LOSS;
+    distOut[i] = (uint8_t)(worstLossDist + 1);
+    atomicExch(changedFlag, 1);
+  } else {
+    clsOut[i] = CLS_UNKNOWN;
+    distOut[i] = 0xFF;
   }
 }
 
-static SolveResult solveDevice(i64 numBoards) {
-  i64 N = numBoards * 2;
+static SolveResult solveDevice(u64 numBoards) {
+  u64 N = numBoards * 2;
   SolveResult res;
   res.totalStates = N;
   res.backend = "cuda_device";
   auto t0 = std::chrono::steady_clock::now();
 
-  Board3 *dBoards;
-  uint8_t *dCls;
-  int32_t *dDist;
+  const SliceTable &st = g_sliceTable;
+
+  u64 *dDp;
+  MaterialSlice *dSlices;
+  u64 *dSliceOffset;
+  CKR_CUDA_CHECK(cudaMalloc(&dDp, st.dp.size() * sizeof(u64)));
+  CKR_CUDA_CHECK(cudaMalloc(&dSlices, st.slices.size() * sizeof(MaterialSlice)));
+  CKR_CUDA_CHECK(cudaMalloc(&dSliceOffset, st.sliceOffset.size() * sizeof(u64)));
+  CKR_CUDA_CHECK(cudaMemcpy(dDp, st.dp.data(), st.dp.size() * sizeof(u64), cudaMemcpyHostToDevice));
+  CKR_CUDA_CHECK(cudaMemcpy(dSlices, st.slices.data(), st.slices.size() * sizeof(MaterialSlice),
+                            cudaMemcpyHostToDevice));
+  CKR_CUDA_CHECK(cudaMemcpy(dSliceOffset, st.sliceOffset.data(), st.sliceOffset.size() * sizeof(u64),
+                            cudaMemcpyHostToDevice));
+  SliceCtx ctx{dDp, st.dim, dSlices, dSliceOffset, (int)st.slices.size()};
+
+  uint8_t *dClsA, *dClsB, *dDistA, *dDistB;
   int *dChanged;
-  cudaMalloc(&dBoards, numBoards * sizeof(Board3));
-  cudaMalloc(&dCls, N * sizeof(uint8_t));
-  cudaMalloc(&dDist, N * sizeof(int32_t));
-  cudaMalloc(&dChanged, sizeof(int));
-  cudaMemcpy(dBoards, g_boards.data(), numBoards * sizeof(Board3), cudaMemcpyHostToDevice);
-  cudaMemset(dCls, 0, N * sizeof(uint8_t));
-  cudaMemset(dDist, 0, N * sizeof(int32_t));
+  CKR_CUDA_CHECK(cudaMalloc(&dClsA, N * sizeof(uint8_t)));
+  CKR_CUDA_CHECK(cudaMalloc(&dClsB, N * sizeof(uint8_t)));
+  CKR_CUDA_CHECK(cudaMalloc(&dDistA, N * sizeof(uint8_t)));
+  CKR_CUDA_CHECK(cudaMalloc(&dDistB, N * sizeof(uint8_t)));
+  CKR_CUDA_CHECK(cudaMalloc(&dChanged, sizeof(int)));
+  CKR_CUDA_CHECK(cudaMemset(dClsA, CLS_UNKNOWN, N * sizeof(uint8_t)));
+  CKR_CUDA_CHECK(cudaMemset(dDistA, 0xFF, N * sizeof(uint8_t)));
+
+  uint8_t *dClsIn = dClsA, *dClsOut = dClsB;
+  uint8_t *dDistIn = dDistA, *dDistOut = dDistB;
 
   int threads = 256;
   int blocks = (int)((N + threads - 1) / threads);
   for (;;) {
     int changed = 0;
-    cudaMemcpy(dChanged, &changed, sizeof(int), cudaMemcpyHostToDevice);
-    ckrSweepKernel<<<blocks, threads>>>(dBoards, numBoards, dCls, dDist, dChanged);
-    cudaMemcpy(&changed, dChanged, sizeof(int), cudaMemcpyDeviceToHost);
+    CKR_CUDA_CHECK(cudaMemcpy(dChanged, &changed, sizeof(int), cudaMemcpyHostToDevice));
+    ckrSweepKernel<<<blocks, threads>>>(ctx, N, dClsIn, dDistIn, dClsOut, dDistOut, dChanged);
+    CKR_CUDA_CHECK(cudaGetLastError());
+    CKR_CUDA_CHECK(cudaDeviceSynchronize());
+    CKR_CUDA_CHECK(cudaMemcpy(&changed, dChanged, sizeof(int), cudaMemcpyDeviceToHost));
+    std::swap(dClsIn, dClsOut);
+    std::swap(dDistIn, dDistOut);
     if (!changed) break;
   }
 
   res.cls.assign(N, CLS_UNKNOWN);
-  res.dist.assign(N, -1);
-  cudaMemcpy(res.cls.data(), dCls, N * sizeof(uint8_t), cudaMemcpyDeviceToHost);
-  cudaMemcpy(res.dist.data(), dDist, N * sizeof(int32_t), cudaMemcpyDeviceToHost);
-  cudaFree(dBoards);
-  cudaFree(dCls);
-  cudaFree(dDist);
+  res.dist.assign(N, CKR_DIST_UNSET);
+  CKR_CUDA_CHECK(cudaMemcpy(res.cls.data(), dClsIn, N * sizeof(uint8_t), cudaMemcpyDeviceToHost));
+  CKR_CUDA_CHECK(cudaMemcpy(res.dist.data(), dDistIn, N * sizeof(uint8_t), cudaMemcpyDeviceToHost));
+
+  cudaFree(dDp);
+  cudaFree(dSlices);
+  cudaFree(dSliceOffset);
+  cudaFree(dClsA);
+  cudaFree(dClsB);
+  cudaFree(dDistA);
+  cudaFree(dDistB);
   cudaFree(dChanged);
 
   auto t1 = std::chrono::steady_clock::now();
@@ -344,29 +437,26 @@ static std::string sha256OfFile(const std::string &path) {
 // generation -- it is strictly a reader of this file's own single
 // authoritative solve. Format: two `uint64_t` headers (`numBoards`, `N =
 // numBoards*2`), then `numBoards` `Board3` records (blackMen/whiteMen/kings,
-// each `uint32_t`, matching `g_boards`'s enumeration order so a state's
-// board is `g_boards[stateIdx/2]` on both ends), then `N` `uint8_t` `cls`
-// bytes, then `N` `int32_t` `dist` values -- the identical arrays
-// `writeJsonReport` summarizes, never a second computation of them. Emitted
-// only when a 3rd CLI arg is given; the default 2-arg invocation this file
-// has always supported is untouched.
-static void writeStateDump(const std::string &path, i64 numBoards, const SolveResult &res) {
+// each `uint32_t`, matching the material-sliced on-the-fly unrank order so
+// a state's board is `unrankBoardOnly(stateIdx/2)` on both ends), then `N`
+// `uint8_t` `cls` bytes, then `N` `uint8_t` `dist` bytes (`0xFF` = unset).
+static void writeStateDump(const std::string &path, u64 numBoardsPrimary, const SolveResult &res) {
   FILE *f = fopen(path.c_str(), "wb");
   if (!f) {
     fprintf(stderr, "solve_tb: cannot open %s for writing\n", path.c_str());
     exit(1);
   }
-  uint64_t nb = (uint64_t)numBoards, n = (uint64_t)res.totalStates;
+  uint64_t nb = (uint64_t)numBoardsPrimary, n = nb * 2;
   fwrite(&nb, sizeof(nb), 1, f);
   fwrite(&n, sizeof(n), 1, f);
-  for (i64 i = 0; i < numBoards; ++i) {
-    uint32_t bm = g_boards[i].blackMen, wm = g_boards[i].whiteMen, kg = g_boards[i].kings;
-    fwrite(&bm, sizeof(bm), 1, f);
-    fwrite(&wm, sizeof(wm), 1, f);
-    fwrite(&kg, sizeof(kg), 1, f);
+  for (u64 i = 0; i < numBoardsPrimary; ++i) {
+    Board3 b = unrankBoardOnly(i);
+    fwrite(&b.blackMen, sizeof(b.blackMen), 1, f);
+    fwrite(&b.whiteMen, sizeof(b.whiteMen), 1, f);
+    fwrite(&b.kings, sizeof(b.kings), 1, f);
   }
-  fwrite(res.cls.data(), sizeof(uint8_t), res.cls.size(), f);
-  fwrite(res.dist.data(), sizeof(int32_t), res.dist.size(), f);
+  fwrite(res.cls.data(), sizeof(uint8_t), n, f);
+  fwrite(res.dist.data(), sizeof(uint8_t), n, f);
   fclose(f);
 }
 
@@ -378,10 +468,15 @@ struct RootOpening {
 // Ten canonical <=4-piece material classes, each placed deterministically
 // on squares 8..11 in [black men, black kings, white men, white kings]
 // order (all normal, unrestricted squares, so placement never collides with
-// the promotion-rank restriction) with Black to move.
+// the promotion-rank restriction) with Black to move. Every entry is a
+// genuine two-sided (non-degenerate) material class: no real checkers game
+// ever reaches a position with zero pieces on one side (that side already
+// lost), so `4_men_v_0` -- the old dense scheme's token "both sides could
+// be anything" sample -- is replaced by `3_men_v_1_king` (the new engine's
+// `rankSlice`/`unrankSlice` have no index for a degenerate slice at all).
 static const RootOpening kRootOpenings[10] = {
     {"1_man_v_1_man", 1, 0, 1, 0},     {"2_men_v_2_men", 2, 0, 2, 0},
-    {"3_men_v_1_man", 3, 0, 1, 0},     {"4_men_v_0", 4, 0, 0, 0},
+    {"3_men_v_1_man", 3, 0, 1, 0},     {"3_men_v_1_king", 3, 0, 0, 1},
     {"1_king_v_1_king", 0, 1, 0, 1},   {"2_kings_v_1_king", 0, 2, 0, 1},
     {"1_king_v_2_kings", 0, 1, 0, 2},  {"2_kings_v_2_kings", 0, 2, 0, 2},
     {"1_man+1_king_v_1_man+1_king", 1, 1, 1, 1}, {"1_king_v_1_man", 0, 1, 1, 0},
@@ -405,19 +500,19 @@ static Board3 placeCanonical(int bm, int bk, int wm, int wk) {
   return b;
 }
 
-static void writeJsonReport(const std::string &outPath, const std::string &irPath,
-                             const SolveResult &res) {
-  i64 drawCount = 0;
-  for (i64 i = 0; i < res.totalStates; ++i)
+static void writeJsonReport(const std::string &outPath, const std::string &irPath, int maxPieces,
+                            u64 numStatesPrimary, const SolveResult &res) {
+  u64 drawCount = 0;
+  for (u64 i = 0; i < numStatesPrimary; ++i)
     if (res.cls[i] == CLS_UNKNOWN) drawCount++;
-  i64 winCount = 0, lossCount = 0;
-  for (i64 i = 0; i < res.totalStates; ++i) {
+  u64 winCount = 0, lossCount = 0;
+  for (u64 i = 0; i < numStatesPrimary; ++i) {
     if (res.cls[i] == CLS_WIN) winCount++;
     else if (res.cls[i] == CLS_LOSS) lossCount++;
   }
-  int32_t maxDist = 0;
-  for (i64 i = 0; i < res.totalStates; ++i)
-    if (res.dist[i] > maxDist) maxDist = res.dist[i];
+  int maxDist = 0;
+  for (u64 i = 0; i < numStatesPrimary; ++i)
+    if (res.cls[i] != CLS_UNKNOWN && res.dist[i] > maxDist) maxDist = res.dist[i];
 
   std::string irSha = sha256OfFile(irPath);
 
@@ -427,8 +522,8 @@ static void writeJsonReport(const std::string &outPath, const std::string &irPat
     exit(1);
   }
   fprintf(f, "{\n");
-  fprintf(f, "  \"piece_count\": 4,\n");
-  fprintf(f, "  \"total_states\": %lld,\n", (long long)res.totalStates);
+  fprintf(f, "  \"piece_count\": %d,\n", maxPieces);
+  fprintf(f, "  \"total_states\": %lld,\n", (long long)numStatesPrimary);
   fprintf(f, "  \"win_count\": %lld,\n", (long long)winCount);
   fprintf(f, "  \"loss_count\": %lld,\n", (long long)lossCount);
   fprintf(f, "  \"all_draws_count\": %lld,\n", (long long)drawCount);
@@ -439,15 +534,15 @@ static void writeJsonReport(const std::string &outPath, const std::string &irPat
   for (int r = 0; r < 10; ++r) {
     const RootOpening &ro = kRootOpenings[r];
     Board3 b = placeCanonical(ro.bm, ro.bk, ro.wm, ro.wk);
-    i64 idx = encodeFull(b.blackMen, b.whiteMen, b.kings, /*whiteTurn=*/false);
+    u64 idx = encodeFull(b.blackMen, b.whiteMen, b.kings, /*whiteTurn=*/false);
     uint8_t c = res.cls[idx];
     const char *wld = c == CLS_WIN ? "win" : c == CLS_LOSS ? "loss" : "draw";
-    int32_t d = res.dist[idx];
+    uint8_t d = res.dist[idx];
     fprintf(f, "    {\"material\": \"%s\", \"black_men\": %d, \"black_kings\": %d, ", ro.material,
             ro.bm, ro.bk);
     fprintf(f, "\"white_men\": %d, \"white_kings\": %d, \"turn\": \"black\", ", ro.wm, ro.wk);
     fprintf(f, "\"state_index\": %lld, \"wld\": \"%s\", ", (long long)idx, wld);
-    if (d >= 0) fprintf(f, "\"distance_plies\": %d}", d);
+    if (d != CKR_DIST_UNSET) fprintf(f, "\"distance_plies\": %d}", (int)d);
     else fprintf(f, "\"distance_plies\": null}");
     fprintf(f, "%s\n", r + 1 < 10 ? "," : "");
   }
@@ -458,29 +553,46 @@ static void writeJsonReport(const std::string &outPath, const std::string &irPat
 }
 
 int main(int argc, char **argv) {
-  std::string irPath = argc > 1 ? argv[1] : "cpp/generated/checkers_ir.cuh";
-  std::string outPath = argc > 2 ? argv[2] : "reports/slices_4pc.json";
-  std::string dumpPath = argc > 3 ? argv[3] : "";
+  int maxPieces = CKR_MAX_PIECES;
+  std::vector<std::string> positional;
+  for (int i = 1; i < argc; ++i) {
+    std::string a = argv[i];
+    if (a == "--max-pieces") {
+      if (i + 1 >= argc) {
+        fprintf(stderr, "solve_tb: --max-pieces requires a value\n");
+        return 1;
+      }
+      maxPieces = std::atoi(argv[++i]);
+      if (maxPieces != 4 && maxPieces != 6 && maxPieces != 8) {
+        fprintf(stderr, "solve_tb: --max-pieces must be 4, 6, or 8 (got %d)\n", maxPieces);
+        return 1;
+      }
+    } else {
+      positional.push_back(a);
+    }
+  }
+  std::string irPath = positional.size() > 0 ? positional[0] : "cpp/generated/checkers_ir.cuh";
+  std::string outPath = positional.size() > 1 ? positional[1] : "reports/slices_4pc.json";
+  std::string dumpPath = positional.size() > 2 ? positional[2] : "";
 
   moveGenRegressionSelfCheck();
 
-  buildDp();
-  i64 numBoards = dp[0][CKR_MAX_PIECES];
-  g_boards.resize(numBoards);
-  g_nextEnumIdx = 0;
-  enumerateAllBoards(0, CKR_MAX_PIECES, 0, 0, 0);
-  assert(g_nextEnumIdx == numBoards);
+  buildDp(maxPieces);
+  u64 numBoardsPrimary = g_sliceTable.totalBoards;      // reported (non-degenerate) manifest size
+  u64 numBoardsFull = g_sliceTable.totalBoardsFull;      // + degenerate terminal leaves the BFS needs
+  u64 numStatesPrimary = numBoardsPrimary * 2;
 
 #ifdef __CUDACC__
-  SolveResult res = solveDevice(numBoards);
+  SolveResult res = solveDevice(numBoardsFull);
 #else
-  SolveResult res = solveHost(numBoards);
+  SolveResult res = solveHost(numBoardsFull);
 #endif
 
-  writeJsonReport(outPath, irPath, res);
-  if (!dumpPath.empty()) writeStateDump(dumpPath, numBoards, res);
-  printf("solve_tb: %lld <=%d-piece states, backend=%s, %.2fs, wrote %s%s%s\n",
-         (long long)res.totalStates, CKR_MAX_PIECES, res.backend, res.solveSeconds,
-         outPath.c_str(), dumpPath.empty() ? "" : " + ", dumpPath.c_str());
+  writeJsonReport(outPath, irPath, maxPieces, numStatesPrimary, res);
+  if (!dumpPath.empty()) writeStateDump(dumpPath, numBoardsPrimary, res);
+  printf("solve_tb: %lld <=%d-piece states (%lld incl. degenerate terminals), backend=%s, %.2fs, "
+         "wrote %s%s%s\n",
+         (long long)numStatesPrimary, maxPieces, (long long)res.totalStates, res.backend,
+         res.solveSeconds, outPath.c_str(), dumpPath.empty() ? "" : " + ", dumpPath.c_str());
   return 0;
 }

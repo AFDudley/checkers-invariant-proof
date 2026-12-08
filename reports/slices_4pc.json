@@ -1,23 +1,23 @@
 {
   "piece_count": 4,
-  "total_states": 14722182,
-  "win_count": 6302794,
-  "loss_count": 4961850,
+  "total_states": 12817672,
+  "win_count": 5350540,
+  "loss_count": 4009594,
   "all_draws_count": 3457538,
   "max_distance_plies": 109,
   "compute_backend": "cpu_host_fallback",
-  "solve_seconds": 4.660,
+  "solve_seconds": 5.818,
   "single_root_openings": [
-    {"material": "1_man_v_1_man", "black_men": 1, "black_kings": 0, "white_men": 1, "white_kings": 0, "turn": "black", "state_index": 4182562, "wld": "draw", "distance_plies": null},
-    {"material": "2_men_v_2_men", "black_men": 2, "black_kings": 0, "white_men": 2, "white_kings": 0, "turn": "black", "state_index": 4175494, "wld": "draw", "distance_plies": null},
-    {"material": "3_men_v_1_man", "black_men": 3, "black_kings": 0, "white_men": 1, "white_kings": 0, "turn": "black", "state_index": 4175170, "wld": "win", "distance_plies": 39},
-    {"material": "4_men_v_0", "black_men": 4, "black_kings": 0, "white_men": 0, "white_kings": 0, "turn": "black", "state_index": 4175166, "wld": "win", "distance_plies": 1},
-    {"material": "1_king_v_1_king", "black_men": 0, "black_kings": 1, "white_men": 0, "white_kings": 1, "turn": "black", "state_index": 4395166, "wld": "draw", "distance_plies": null},
-    {"material": "2_kings_v_1_king", "black_men": 0, "black_kings": 2, "white_men": 0, "white_kings": 1, "turn": "black", "state_index": 4388102, "wld": "win", "distance_plies": 7},
-    {"material": "1_king_v_2_kings", "black_men": 0, "black_kings": 1, "white_men": 0, "white_kings": 2, "turn": "black", "state_index": 4401906, "wld": "loss", "distance_plies": 22},
-    {"material": "2_kings_v_2_kings", "black_men": 0, "black_kings": 2, "white_men": 0, "white_kings": 2, "turn": "black", "state_index": 4388262, "wld": "draw", "distance_plies": null},
-    {"material": "1_man+1_king_v_1_man+1_king", "black_men": 1, "black_kings": 1, "white_men": 1, "white_kings": 1, "turn": "black", "state_index": 4182398, "wld": "draw", "distance_plies": null},
-    {"material": "1_king_v_1_man", "black_men": 0, "black_kings": 1, "white_men": 1, "white_kings": 0, "turn": "black", "state_index": 4388264, "wld": "draw", "distance_plies": null}
+    {"material": "1_man_v_1_man", "black_men": 1, "black_kings": 0, "white_men": 1, "white_kings": 0, "turn": "black", "state_index": 4389924, "wld": "draw", "distance_plies": null},
+    {"material": "2_men_v_2_men", "black_men": 2, "black_kings": 0, "white_men": 2, "white_kings": 0, "turn": "black", "state_index": 11055560, "wld": "draw", "distance_plies": null},
+    {"material": "3_men_v_1_man", "black_men": 3, "black_kings": 0, "white_men": 1, "white_kings": 0, "turn": "black", "state_index": 12696664, "wld": "win", "distance_plies": 39},
+    {"material": "3_men_v_1_king", "black_men": 3, "black_kings": 0, "white_men": 0, "white_kings": 1, "turn": "black", "state_index": 12506656, "wld": "win", "distance_plies": 39},
+    {"material": "1_king_v_1_king", "black_men": 0, "black_kings": 1, "white_men": 0, "white_kings": 1, "turn": "black", "state_index": 1056, "wld": "draw", "distance_plies": null},
+    {"material": "2_kings_v_1_king", "black_men": 0, "black_kings": 2, "white_men": 0, "white_kings": 1, "turn": "black", "state_index": 2010400, "wld": "win", "distance_plies": 7},
+    {"material": "1_king_v_2_kings", "black_men": 0, "black_kings": 1, "white_men": 0, "white_kings": 2, "turn": "black", "state_index": 13114, "wld": "loss", "distance_plies": 22},
+    {"material": "2_kings_v_2_kings", "black_men": 0, "black_kings": 2, "white_men": 0, "white_kings": 2, "turn": "black", "state_index": 2144528, "wld": "draw", "distance_plies": null},
+    {"material": "1_man+1_king_v_1_man+1_king", "black_men": 1, "black_kings": 1, "white_men": 1, "white_kings": 1, "turn": "black", "state_index": 7083452, "wld": "draw", "distance_plies": null},
+    {"material": "1_king_v_1_man", "black_men": 0, "black_kings": 1, "white_men": 1, "white_kings": 0, "turn": "black", "state_index": 320480, "wld": "draw", "distance_plies": null}
   ],
   "ir_sha256": "ab7aa2899441c12549f1512f28f6b81524396b3afcaaa997e87554cfc5247b91"
 }

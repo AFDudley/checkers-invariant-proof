@@ -111,12 +111,24 @@ static TbDump readTbDump(const std::string &path) {
 
 // ---------------------------------------------------------------------
 // Flat tagged CSR edge list over every `(board, turn)` state, built once.
+//
+// `CKR_CEGAR_TERMINAL_WIN` (chk-909): `board_rank.hpp`'s material-sliced
+// engine excludes degenerate (one side at zero pieces) boards from the
+// rank space `d.numBoards`/`F[]`/`d.cls[]` cover -- except a move that
+// captures the opponent's LAST piece legitimately lands on exactly one of
+// those excluded boards (the opponent, now on move, has zero legal moves:
+// an immediate loss for them, by construction, no lookup needed). Such an
+// edge's `child` is encoded as this sentinel instead of a real board rank
+// so every consumer below treats it as "this move wins outright" rather
+// than indexing `F`/`d.cls` out of bounds.
 // ---------------------------------------------------------------------
+
+static constexpr uint32_t CKR_CEGAR_TERMINAL_WIN = 0xFFFFFFFFu;
 
 struct TaggedCsr {
   std::vector<uint64_t> offset;  // size numStates + 1
   std::vector<uint8_t> from, dir, isJump;
-  std::vector<uint32_t> child;  // child board rank (child turn = !state's turn, always)
+  std::vector<uint32_t> child;  // child board rank, or CKR_CEGAR_TERMINAL_WIN (child turn = !state's turn, always)
 };
 
 static TaggedCsr buildTaggedEdges(const TbDump &d) {
@@ -134,10 +146,12 @@ static TaggedCsr buildTaggedEdges(const TbDump &d) {
     buf.count = 0;
     generateFullTurnSuccessorsTagged(d.bm[board], d.wm[board], d.kg[board], whiteTurn, buf);
     for (int k = 0; k < buf.count; ++k) {
+      uint64_t childBoard = buf.child[k] >> 1;
       csr.from.push_back(buf.from[k]);
       csr.dir.push_back(buf.dir[k]);
       csr.isJump.push_back(buf.isJump[k]);
-      csr.child.push_back((uint32_t)(buf.child[k] >> 1));
+      csr.child.push_back(childBoard < (uint64_t)d.numBoards ? (uint32_t)childBoard
+                                                              : CKR_CEGAR_TERMINAL_WIN);
     }
   }
   csr.offset[d.numStates] = csr.from.size();
@@ -194,6 +208,12 @@ static CandidateResult closeCandidate(const TbDump &d, const TaggedCsr &csr,
       bool forcedLoss = false;
       for (uint64_t e = csr.offset[state]; e < csr.offset[state + 1]; ++e) {
         uint32_t childBoard = csr.child[e];
+        if (childBoard == CKR_CEGAR_TERMINAL_WIN) {
+          // White's move captures Black's last piece: an unconditional
+          // loss for Black, no `d.cls` lookup needed or possible.
+          forcedLoss = true;
+          break;
+        }
         i64 cState = (i64)childBoard * 2 + 0;
         if (d.cls[cState] == CLS_LOSS) {
           forcedLoss = true;
@@ -219,6 +239,10 @@ static CandidateResult closeCandidate(const TbDump &d, const TaggedCsr &csr,
       for (uint64_t e = csr.offset[state]; e < csr.offset[state + 1]; ++e) {
         if (csr.from[e] != cf || csr.dir[e] != cd || csr.isJump[e] != cj) continue;
         uint32_t childBoard = csr.child[e];
+        if (childBoard == CKR_CEGAR_TERMINAL_WIN) {
+          resolved = true;  // chosen move captures Black's last piece: wins outright
+          break;
+        }
         if (F[childBoard] && !curExcluded[childBoard]) {
           resolved = true;
           break;
@@ -227,7 +251,8 @@ static CandidateResult closeCandidate(const TbDump &d, const TaggedCsr &csr,
       if (!resolved) {
         for (uint64_t e = csr.offset[state]; e < csr.offset[state + 1]; ++e) {
           uint32_t childBoard = csr.child[e];
-          if (F[childBoard] && !curExcluded[childBoard]) {
+          if (childBoard == CKR_CEGAR_TERMINAL_WIN ||
+              (F[childBoard] && !curExcluded[childBoard])) {
             effFrom[b] = csr.from[e];
             effDir[b] = csr.dir[e];
             effIsJump[b] = csr.isJump[e];
@@ -242,6 +267,17 @@ static CandidateResult closeCandidate(const TbDump &d, const TaggedCsr &csr,
       bool found = false;
       for (uint64_t e = csr.offset[state]; e < csr.offset[state + 1]; ++e) {
         uint32_t childBoard = csr.child[e];
+        if (childBoard == CKR_CEGAR_TERMINAL_WIN) {
+          // An outright win needs no "is the opponent not WIN" check --
+          // it is already the best possible outcome for this move.
+          effFrom[b] = csr.from[e];
+          effDir[b] = csr.dir[e];
+          effIsJump[b] = csr.isJump[e];
+          r.childFalseNegativeRepairs++;
+          repaired[b] = 1;
+          found = true;
+          break;
+        }
         i64 cState = (i64)childBoard * 2 + 1;
         if (d.cls[cState] != CLS_WIN) {
           effFrom[b] = csr.from[e];
@@ -294,6 +330,7 @@ static CandidateResult closeCandidate(const TbDump &d, const TaggedCsr &csr,
     for (uint64_t e = csr.offset[stateW]; e < csr.offset[stateW + 1]; ++e) {
       r.exitBoundaryStatesExamined++;
       uint32_t childBoard = csr.child[e];
+      if (childBoard == CKR_CEGAR_TERMINAL_WIN) continue;  // White wins outright: never an unresolved exit
       if (finalF[childBoard]) continue;
       i64 cState = (i64)childBoard * 2 + 0;
       if (!inClosingT[cState] || d.cls[cState] == CLS_LOSS) r.unresolvedExits++;
@@ -305,6 +342,10 @@ static CandidateResult closeCandidate(const TbDump &d, const TaggedCsr &csr,
     for (uint64_t e = csr.offset[stateB]; e < csr.offset[stateB + 1]; ++e) {
       if (csr.from[e] != mf || csr.dir[e] != md || csr.isJump[e] != mj) continue;
       uint32_t childBoard = csr.child[e];
+      if (childBoard == CKR_CEGAR_TERMINAL_WIN) {
+        ok = true;  // chosen move wins outright
+        break;
+      }
       if (finalF[childBoard]) {
         ok = true;
         break;
