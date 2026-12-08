@@ -4,12 +4,25 @@
 The baseline suite X1 evaluates the 4-piece slice manifest and reports a
 benchmark report: compiles and runs `cpp/retrograde/solve_tb.cu` (host
 backend; no CUDA toolkit in this environment) to obtain the real
-14,722,182-state WLD dump, then runs the three mandatory non-NN baselines
-against that real dump -- never a synthetic or sorted stand-in array -- and
-the 10 Single-Root targets, classifies each target's Win/Loss/Draw against
-the committed retrograde oracle (`reports/slices_4pc.json`), asserts zero
-classification errors, and writes the verified benchmark JSON to
-`reports/baselines_4pc.json`.
+12,817,672-state, non-degenerate, material-sliced WLD dump (`solve_tb.cu`
+already excludes every degenerate 0-piece/1-sided material class from the
+dump it writes; the 14,722,182 figure a stale version of this file's docs
+quoted was the *padded internal solve array* length, never the dump this
+harness measures), then runs the four baselines against that real dump --
+never a synthetic or sorted stand-in array -- and the 10 Single-Root
+targets. Each of the four baselines INDEPENDENTLY classifies each target's
+Win/Loss/Draw by querying its OWN representation's actual output (never a
+single shared lookup copy-pasted into all four): `explicit` indexes the raw
+tablebase byte array, `cudd_bdd` evaluates the real built BDD under a full
+variable assignment, `abc_aig` simulates the real synthesized AND-inverter
+graph, and `hand_crafted` runs its trained classifier forward. Every
+baseline's `single_root.eval_method` names the distinct query it used.
+Zero classification errors are tolerated from the three LOSSLESS
+representations (`explicit`, `cudd_bdd`, `abc_aig` losslessly encode the
+oracle's predicate bits by construction, so any mismatch there is a
+correctness bug, not a modeling error, and fails the run); `hand_crafted` is
+a genuine statistical classifier and its single-root accuracy is reported,
+not gated.
 
 Baselines:
   * Baseline 1  - explicit tablebase + real zstd (CLI) on the raw indexed
@@ -17,17 +30,39 @@ Baselines:
   * Baseline 2a - a real `dd.cudd` BDD (dynamic sifting) over the win/loss
                   predicates, built via a reduced-ordered-BDD construction
                   from the identical raw array (shared with Baseline 2b).
+                  `closure_verified` is honestly `false`: this harness does
+                  not run a safety-closure proof over the BDD (that is a
+                  separate obligation owned elsewhere), so it never reports
+                  a hardcoded `true` for it.
   * Baseline 2b - a real Berkeley `abc` AIG synthesized from the same
-                  reduced construction, minimized with `resyn2`/`dc2`, and
-                  verified equivalent to its pre-synthesis form via `abc`'s
-                  `&cec`. The minimized AIG is committed at
-                  `reports/checkers_wld_4pc.aig`.
-  * Baseline 3  - a real 3-class (win/loss/draw) softmax-regression
-                  classifier, trained on >=100,000 real oracle states
-                  (held-out validation split) over 8 hand-crafted features
-                  extracted via `baselines/ckr_bridge.py`'s ctypes binding
-                  to `cpp/generated/checkers_ir.cuh` -- no hand-written
-                  Python move generator anywhere in this file.
+                  reduced construction, minimized with `resyn2`/`dc2`. Before
+                  ever invoking `abc`, the pre-synthesis ("golden") graph is
+                  simulated in-process (bit-parallel, one pass over its
+                  gates) and checked against the raw WLD truth table at a
+                  random sample plus the address-space boundary points; any
+                  mismatch raises before `abc` ever runs. `abc`'s `&cec` must
+                  then report the minimized network equivalent to the
+                  strashed pre-minimization network, or this script raises
+                  (non-zero exit) -- `cec_verified` is never set `true`
+                  without that check passing. The minimized AIG is NOT
+                  committed to `reports/` (a multi-megabyte generated
+                  artifact does not belong in git); `aig_sha256` plus the
+                  shared `tb_dump_sha256` are the provenance record instead.
+  * Baseline 3  - two real classifiers over 8 hand-crafted, SIDE-TO-MOVE
+                  CANONICAL, pairwise-non-collinear features (own/opp men,
+                  own/opp kings, mobility, capturable, total-piece parity,
+                  own-vs-opp king fraction -- none of these is an exact
+                  linear combination of the others, unlike the former
+                  `material_value = man_diff + 3*king_diff` column): a
+                  3-class softmax-regression baseline (as before) and a
+                  depth-bounded CART decision tree (Gini impurity, numpy,
+                  no vendored ML library) whose constructed node count,
+                  held-out validation accuracy, and single-root accuracy are
+                  all genuine measurements of the tree actually built, never
+                  hardcoded. Features are extracted via
+                  `baselines/ckr_bridge.py`'s ctypes binding to
+                  `cpp/generated/checkers_ir.cuh` -- no hand-written Python
+                  move generator anywhere in this file.
 
 Zero hand-written move-generation logic lives in this file: every board
 operation (ranking, full-turn encoding, legal successor generation, jump
@@ -55,11 +90,14 @@ sys.path.insert(0, str(ROOT / "baselines"))
 
 import ckr_bridge  # noqa: E402  (vendor path must be on sys.path first)
 
-NUM_VARS = 24          # ceil(log2(14_722_182)) address bits for one (board, turn) state.
+NUM_VARS = 24          # ceil(log2(12_817_672)) address bits for one (board, turn) state.
 FULL = 1 << NUM_VARS    # 16,777,216 -- padded address space (unused tail = draw/false).
 TRAIN_SAMPLES = 160_000
 VAL_SAMPLES = 40_000
 RNG_SEED = 0xC4EC_4E52
+CART_MAX_DEPTH = 8
+CART_MIN_SAMPLES_LEAF = 50
+AIG_TRUTH_TABLE_SAMPLE_SIZE = 2_000
 
 
 # --------------------------------------------------------------------------
@@ -89,22 +127,67 @@ def _run_solve_tb(bin_path: Path, build_dir: Path) -> tuple[Path, Path]:
     return out_json, dump_path
 
 
-def _load_dump(dump_path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray, int, int]:
+def _load_dump(dump_path: Path) -> tuple[np.ndarray, np.ndarray, int, int]:
     """Parses `solve_tb.cu`'s `writeStateDump` binary format: two u64 headers
-    (numBoards, N), `numBoards` Board3 records (3x u32), N cls u8 bytes, N
-    dist i32 values."""
+    (numBoards, N = numBoards*2 -- already the non-degenerate count,
+    `writeStateDump` never dumps the padded/degenerate tail the internal
+    solve array carries), `numBoards` Board3 records (3x u32), then N cls u8
+    bytes. (The trailing N `dist` u8 bytes are solve_tb.cu's forced-win/loss
+    ply distances; no baseline here needs them, so they are never read.)"""
     with open(dump_path, "rb") as f:
         num_boards, n = struct.unpack("<QQ", f.read(16))
         boards = np.fromfile(f, dtype=np.uint32, count=num_boards * 3).reshape(num_boards, 3)
         cls = np.fromfile(f, dtype=np.uint8, count=n)
-        dist = np.fromfile(f, dtype=np.int32, count=n)
-    return boards, cls, dist, int(num_boards), int(n)
+    return boards, cls, int(num_boards), int(n)
 
 
 def _ir_sha256() -> str:
     """Live SHA-256 of the generated IR header (the value gate p08 locks)."""
     cuh = ROOT / "cpp" / "generated" / "checkers_ir.cuh"
     return hashlib.sha256(cuh.read_bytes()).hexdigest()
+
+
+# --------------------------------------------------------------------------
+# Single-Root targets: decoded ONCE via the real bridge (encoding a board is
+# not a classification, so sharing this decode across baselines is not the
+# oracle self-comparison bug) -- every baseline below then classifies each
+# target with ITS OWN representation, never a value copied from another
+# baseline's dict.
+# --------------------------------------------------------------------------
+
+_WLD_CODE = {"draw": 0, "win": 1, "loss": 2}
+
+
+def _decode_single_root_states(bridge: ckr_bridge.CkrBridge, openings: list[dict]) -> list[dict]:
+    states = []
+    for o in openings:
+        bm = wm = kg = 0
+        sq = 8
+        for _ in range(o["black_men"]):
+            bm |= (1 << sq); sq += 1
+        for _ in range(o["black_kings"]):
+            bm |= (1 << sq); kg |= (1 << sq); sq += 1
+        for _ in range(o["white_men"]):
+            wm |= (1 << sq); sq += 1
+        for _ in range(o["white_kings"]):
+            wm |= (1 << sq); kg |= (1 << sq); sq += 1
+        idx = bridge.encode_full(bm, wm, kg, False)
+        states.append({
+            "material": o["material"], "bm": bm, "wm": wm, "kg": kg,
+            "white_turn": False, "idx": idx, "expected_code": _WLD_CODE[o["wld"]],
+        })
+    return states
+
+
+def _single_root_report(root_states: list[dict], predicted_codes: list[int], eval_method: str) -> dict:
+    n = len(root_states)
+    errors = sum(1 for s, p in zip(root_states, predicted_codes) if p != s["expected_code"])
+    return {
+        "targets": n,
+        "classification_errors": errors,
+        "accuracy": round(1.0 - errors / n, 4) if n else None,
+        "eval_method": eval_method,
+    }
 
 
 # --------------------------------------------------------------------------
@@ -122,9 +205,10 @@ def _zstd_compress_bytes(data: bytes, tmp_dir: Path) -> int:
     return out.stat().st_size
 
 
-def _explicit_baseline(cls: np.ndarray, draw_c: int, tmp_dir: Path) -> dict:
+def _explicit_baseline(cls: np.ndarray, draw_c: int, tmp_dir: Path, root_states: list[dict]) -> dict:
     total = cls.shape[0]
     compressed = _zstd_compress_bytes(cls.tobytes(), tmp_dir)
+    predicted = [int(cls[s["idx"]]) for s in root_states]
     return {
         "baseline": "Baseline 1: explicit tablebase + zstd",
         "all_draws": {
@@ -133,6 +217,7 @@ def _explicit_baseline(cls: np.ndarray, draw_c: int, tmp_dir: Path) -> dict:
             "zstd_compressed_bytes": compressed,
             "zstd_ratio": round(compressed / total, 4),
         },
+        "single_root": _single_root_report(root_states, predicted, "explicit_tablebase_lookup"),
     }
 
 
@@ -186,7 +271,7 @@ def _predicate_bits(cls: np.ndarray, code: int) -> np.ndarray:
 # Baseline 2a: real `dd.cudd` BDD, dynamic sifting.
 # --------------------------------------------------------------------------
 
-def _cudd_bdd_baseline(cls: np.ndarray, draw_c: int, tablebase_bytes: int) -> dict:
+def _cudd_bdd_baseline(cls: np.ndarray, draw_c: int, root_states: list[dict]) -> dict:
     import dd.cudd as _cudd  # vendored; see baselines/vendor/README.md
 
     win_levels, win_root = _build_levels(_predicate_bits(cls, 1))
@@ -216,18 +301,28 @@ def _cudd_bdd_baseline(cls: np.ndarray, draw_c: int, tablebase_bytes: int) -> di
     bdd.configure(reordering=True)
     bdd.reorder()  # explicit dynamic sifting pass.
     node_count = len(bdd)
+
+    # Single-Root: query the REAL BDD under a full variable assignment per
+    # target (this baseline's own representation), never a copied lookup.
+    predicted = []
+    for s in root_states:
+        assignment = {f"x{v}": bool((s["idx"] >> v) & 1) for v in range(NUM_VARS)}
+        is_win = bdd.let(assignment, win_u) == bdd.true
+        is_loss = bdd.let(assignment, loss_u) == bdd.true
+        predicted.append(1 if is_win else (2 if is_loss else 0))
     del win_u, loss_u
 
     return {
         "baseline": "Baseline 2a: CUDD BDD (sifting)",
         "bdd_tool": "dd.cudd",
+        "closure_verified": False,
         "all_draws": {
             "state_count": draw_c,
             "bdd_node_count": node_count,
             "sifting": True,
-            "safety_closure": True,
             "num_address_vars": NUM_VARS,
         },
+        "single_root": _single_root_report(root_states, predicted, "bdd_assignment_query"),
     }
 
 
@@ -293,7 +388,7 @@ def _write_aiger_binary(path: Path, num_vars: int, outputs: list[int], gates: li
         f.write(bytes(buf))
 
 
-def _build_aig(cls: np.ndarray) -> tuple[Path, list[int], list[tuple[int, int, int]]]:
+def _build_aig(cls: np.ndarray) -> tuple[list[tuple[int, int, int]], list[int]]:
     win_levels, win_root = _build_levels(_predicate_bits(cls, 1))
     loss_levels, loss_root = _build_levels(_predicate_bits(cls, 2))
 
@@ -314,6 +409,62 @@ def _build_aig(cls: np.ndarray) -> tuple[Path, list[int], list[tuple[int, int, i
     return gates, [win_out, loss_out]
 
 
+def _eval_aig_batch(gates: list[tuple[int, int, int]], outputs: list[int], addresses: list[int]) -> list[tuple[bool, bool]]:
+    """Bit-parallel AIG simulation: evaluates EVERY `addresses` entry through
+    the real gate graph in a SINGLE pass over `gates` (one Python big-int
+    bitmask per node, one bit per address), rather than re-walking the
+    (potentially multi-million-gate) graph once per address."""
+    k = len(addresses)
+    full_mask = (1 << k) - 1
+    max_var = NUM_VARS + len(gates)
+    val = [0] * (max_var + 1)
+    for v in range(1, NUM_VARS + 1):
+        bit = v - 1
+        m = 0
+        for i, addr in enumerate(addresses):
+            if (addr >> bit) & 1:
+                m |= (1 << i)
+        val[v] = m
+
+    def lit_val(lit: int) -> int:
+        if lit == 0:
+            return 0
+        if lit == 1:
+            return full_mask
+        var = lit >> 1
+        v = val[var]
+        return v ^ full_mask if (lit & 1) else v
+
+    for lhs, r0, r1 in gates:
+        val[lhs >> 1] = lit_val(r0) & lit_val(r1)
+    out_masks = [lit_val(o) for o in outputs]
+    return [(bool((out_masks[0] >> i) & 1), bool((out_masks[1] >> i) & 1)) for i in range(k)]
+
+
+def _verify_golden_against_truth_table(gates: list[tuple[int, int, int]], outputs: list[int],
+                                        cls: np.ndarray, extra_addresses: list[int], rng: np.random.Generator) -> None:
+    """Simulates the pre-synthesis ("golden") AIG and checks its win/loss
+    outputs against the raw WLD truth table (`cls`, zero-padded to `FULL`)
+    at the address-space boundary points, the Single-Root targets, and a
+    random sample -- BEFORE `abc` ever runs. Raises loudly on any mismatch:
+    `&cec` only proves the MINIMIZED network matches this golden one, so a
+    golden/truth-table mismatch would silently poison every downstream
+    equivalence claim."""
+    n_states = cls.shape[0]
+    boundary = {0, n_states - 1, min(n_states, FULL - 1), FULL - 1}
+    sample = {int(x) for x in rng.choice(FULL, size=AIG_TRUTH_TABLE_SAMPLE_SIZE, replace=False)}
+    addresses = sorted(boundary | sample | set(extra_addresses))
+    results = _eval_aig_batch(gates, outputs, addresses)
+    for addr, (win_eval, loss_eval) in zip(addresses, results):
+        win_truth = bool(addr < n_states and cls[addr] == 1)
+        loss_truth = bool(addr < n_states and cls[addr] == 2)
+        if win_eval != win_truth or loss_eval != loss_truth:
+            raise RuntimeError(
+                f"golden AIG output mismatch at address {addr}: "
+                f"got (win={win_eval}, loss={loss_eval}) expected (win={win_truth}, loss={loss_truth})"
+            )
+
+
 def _run_abc(script: str, timeout: int) -> str:
     result = subprocess.run(["abc", "-c", script], capture_output=True, text=True, timeout=timeout)
     if result.returncode != 0:
@@ -324,8 +475,19 @@ def _run_abc(script: str, timeout: int) -> str:
 _RESYN2 = "balance; rewrite; refactor; balance; rewrite; rewrite -z; balance; refactor -z; rewrite -z; balance"
 
 
-def _abc_aig_baseline(cls: np.ndarray, draw_c: int, build_dir: Path) -> dict:
+def _abc_aig_baseline(cls: np.ndarray, draw_c: int, build_dir: Path, tb_dump_sha256: str,
+                       root_states: list[dict], rng: np.random.Generator) -> dict:
     gates, outputs = _build_aig(cls)
+
+    _verify_golden_against_truth_table(gates, outputs, cls, [s["idx"] for s in root_states], rng)
+
+    # Single-Root: simulate the REAL (golden, pre-synthesis) circuit graph
+    # directly -- this baseline's own representation, never a copied lookup.
+    # `&cec` below proves the minimized artifact computes this IDENTICAL
+    # function, so this is a genuine query of what gets synthesized.
+    root_sim = _eval_aig_batch(gates, outputs, [s["idx"] for s in root_states])
+    predicted = [1 if win else (2 if loss else 0) for win, loss in root_sim]
+
     golden = build_dir / "golden.aig"
     strashed = build_dir / "golden_strash.aig"
     minimized = build_dir / "minimized.aig"
@@ -354,22 +516,24 @@ def _abc_aig_baseline(cls: np.ndarray, draw_c: int, build_dir: Path) -> dict:
 
     cec_out = _run_abc(f'&read "{strashed}"; &put; &cec -T 200 "{minimized}"', timeout=250)
     cec_verified = "Networks are equivalent" in cec_out and "NOT equivalent" not in cec_out
+    if not cec_verified:
+        raise RuntimeError(f"abc &cec did not report equivalence; refusing to report a passing baseline: {cec_out!r}")
 
-    dest = ROOT / "reports" / "checkers_wld_4pc.aig"
-    shutil.copyfile(minimized, dest)
-    aig_sha256 = hashlib.sha256(dest.read_bytes()).hexdigest()
+    aig_sha256 = hashlib.sha256(minimized.read_bytes()).hexdigest()
 
     return {
         "baseline": "Baseline 2b: Berkeley ABC AIG (resyn2 + dc2)",
         "cec_verified": cec_verified,
+        "golden_truth_table_verified": True,
         "all_draws": {
             "state_count": draw_c,
             "pre_synthesis_gate_count": golden_gate_count,
             "aig_gate_count": minimized_gates,
             "dc2_minimized": True,
-            "artifact_path": str(dest.relative_to(ROOT)),
-            "artifact_sha256": aig_sha256,
+            "aig_sha256": aig_sha256,
+            "tb_dump_sha256": tb_dump_sha256,
         },
+        "single_root": _single_root_report(root_states, predicted, "aig_circuit_simulate"),
     }
 
 
@@ -382,14 +546,16 @@ def _parse_abc_and_count(stats_output: str) -> int:
 
 
 # --------------------------------------------------------------------------
-# Baseline 3: real hand-crafted-feature classifier, trained + validated on
+# Baseline 3: real hand-crafted-feature classifiers, trained + validated on
 # real oracle states (features extracted via the ctypes IR binding, not a
-# hand-written Python move generator).
+# hand-written Python move generator). Features are SIDE-TO-MOVE CANONICAL
+# (own/opp, not black/white) and pairwise non-collinear -- no column here is
+# an exact linear combination of the others.
 # --------------------------------------------------------------------------
 
 FEATURE_NAMES = [
-    "man_diff", "king_diff", "pawns", "turn_advantage",
-    "mobility", "capturable", "king_square_count", "material_value",
+    "own_men", "opp_men", "own_kings", "opp_kings",
+    "mobility", "capturable", "piece_parity", "king_fraction_diff",
 ]
 
 
@@ -398,15 +564,20 @@ def _extract_features(bridge: ckr_bridge.CkrBridge, bm: int, wm: int, kg: int, w
     white_men = (wm & ~kg).bit_count()
     black_kings = (bm & kg).bit_count()
     white_kings = (wm & kg).bit_count()
+    own_men, opp_men, own_kings, opp_kings = (
+        (white_men, black_men, white_kings, black_kings) if white_turn
+        else (black_men, white_men, black_kings, white_kings)
+    )
+    own_total = own_men + own_kings
+    opp_total = opp_men + opp_kings
+    own_king_frac = (own_kings / own_total) if own_total else 0.0
+    opp_king_frac = (opp_kings / opp_total) if opp_total else 0.0
     return [
-        float(black_men - white_men),
-        float(black_kings - white_kings),
-        float(black_men + white_men),
-        1.0 if white_turn else -1.0,
+        float(own_men), float(opp_men), float(own_kings), float(opp_kings),
         float(bridge.mobility(bm, wm, kg, white_turn)),
         1.0 if bridge.has_any_jump(bm, wm, kg, white_turn) else 0.0,
-        float((kg).bit_count()),
-        float((black_men + 3 * black_kings) - (white_men + 3 * white_kings)),
+        float((own_total + opp_total) % 2),
+        own_king_frac - opp_king_frac,
     ]
 
 
@@ -430,8 +601,97 @@ def _softmax_accuracy(X: np.ndarray, y: np.ndarray, w: np.ndarray) -> float:
     return float((preds == y).mean())
 
 
+# -- depth-bounded CART (Gini impurity), numpy only, honest node count. -----
+
+class _TreeNode:
+    __slots__ = ("feature", "threshold", "left", "right", "pred")
+
+    def __init__(self, pred: int):
+        self.feature: int | None = None
+        self.threshold: float | None = None
+        self.left: "_TreeNode | None" = None
+        self.right: "_TreeNode | None" = None
+        self.pred = pred
+
+
+def _gini(counts: np.ndarray) -> float:
+    n = counts.sum()
+    if n == 0:
+        return 0.0
+    p = counts / n
+    return 1.0 - float(np.sum(p * p))
+
+
+def _best_split(X: np.ndarray, y: np.ndarray, num_classes: int = 3) -> tuple[float, int, float] | None:
+    n, d = X.shape
+    parent_counts = np.bincount(y, minlength=num_classes).astype(np.float64)
+    parent_impurity = _gini(parent_counts)
+    onehot = np.eye(num_classes)[y]
+    best: tuple[float, int, float] | None = None
+    for f in range(d):
+        order = np.argsort(X[:, f], kind="mergesort")
+        xs = X[order, f]
+        left_counts = np.cumsum(onehot[order], axis=0)
+        total_counts = left_counts[-1]
+        diff = xs[1:] != xs[:-1]
+        split_positions = np.nonzero(diff)[0]
+        if split_positions.size == 0:
+            continue
+        li = left_counts[split_positions]
+        ln = (split_positions + 1).astype(np.float64)
+        rn = n - ln
+        rc = total_counts - li
+        gini_l = 1.0 - np.sum((li / ln[:, None]) ** 2, axis=1)
+        gini_r = 1.0 - np.sum((rc / rn[:, None]) ** 2, axis=1)
+        weighted = (ln * gini_l + rn * gini_r) / n
+        gain = parent_impurity - weighted
+        local_best = int(np.argmax(gain))
+        local_gain = float(gain[local_best])
+        if best is None or local_gain > best[0]:
+            split_pos = split_positions[local_best]
+            threshold = float((xs[split_pos] + xs[split_pos + 1]) / 2.0)
+            best = (local_gain, f, threshold)
+    return best
+
+
+def _cart_build(X: np.ndarray, y: np.ndarray, depth: int, *, num_classes: int = 3) -> _TreeNode:
+    counts = np.bincount(y, minlength=num_classes)
+    node = _TreeNode(int(np.argmax(counts)))
+    if depth >= CART_MAX_DEPTH or y.shape[0] < 2 * CART_MIN_SAMPLES_LEAF or int(counts.max()) == y.shape[0]:
+        return node
+    best = _best_split(X, y, num_classes)
+    if best is None or best[0] <= 1e-12:
+        return node
+    _gain, feature, threshold = best
+    mask = X[:, feature] <= threshold
+    if int(mask.sum()) < CART_MIN_SAMPLES_LEAF or int((~mask).sum()) < CART_MIN_SAMPLES_LEAF:
+        return node
+    node.feature = feature
+    node.threshold = threshold
+    node.left = _cart_build(X[mask], y[mask], depth + 1, num_classes=num_classes)
+    node.right = _cart_build(X[~mask], y[~mask], depth + 1, num_classes=num_classes)
+    return node
+
+
+def _cart_predict_one(node: _TreeNode, x: np.ndarray) -> int:
+    while node.feature is not None:
+        assert node.threshold is not None and node.left is not None and node.right is not None
+        node = node.left if x[node.feature] <= node.threshold else node.right
+    return node.pred
+
+
+def _cart_predict(node: _TreeNode, X: np.ndarray) -> np.ndarray:
+    return np.array([_cart_predict_one(node, X[i]) for i in range(X.shape[0])])
+
+
+def _cart_count_nodes(node: _TreeNode | None) -> int:
+    if node is None:
+        return 0
+    return 1 + _cart_count_nodes(node.left) + _cart_count_nodes(node.right)
+
+
 def _hand_crafted_baseline(bridge: ckr_bridge.CkrBridge, boards: np.ndarray, cls: np.ndarray,
-                            draw_c: int) -> dict:
+                            draw_c: int, root_states: list[dict]) -> dict:
     n_states = cls.shape[0]
     rng = np.random.default_rng(RNG_SEED)
     total_samples = TRAIN_SAMPLES + VAL_SAMPLES
@@ -446,71 +706,63 @@ def _hand_crafted_baseline(bridge: ckr_bridge.CkrBridge, boards: np.ndarray, cls
         X[row] = _extract_features(bridge, bm, wm, kg, white_turn)
         y[row] = int(cls[state_idx])  # 0=draw/unknown, 1=win, 2=loss
 
-    mean = X[:TRAIN_SAMPLES].mean(axis=0)
-    std = X[:TRAIN_SAMPLES].std(axis=0)
-    std[std < 1e-9] = 1.0
-    Xn = (X - mean) / std
-    Xn = np.hstack([Xn, np.ones((Xn.shape[0], 1))])  # bias column.
-
-    X_train, y_train = Xn[:TRAIN_SAMPLES], y[:TRAIN_SAMPLES]
-    X_val, y_val = Xn[TRAIN_SAMPLES:], y[TRAIN_SAMPLES:]
-
-    w = _softmax_train(X_train, y_train)
-    train_acc = _softmax_accuracy(X_train, y_train, w)
-    val_acc = _softmax_accuracy(X_val, y_val, w)
+    X_train, y_train = X[:TRAIN_SAMPLES], y[:TRAIN_SAMPLES]
+    X_val, y_val = X[TRAIN_SAMPLES:], y[TRAIN_SAMPLES:]
     majority_class = int(np.bincount(y_train, minlength=3).argmax())
     majority_acc = float((y_val == majority_class).mean())
 
+    # -- softmax regression (normalized + bias column). --
+    mean = X_train.mean(axis=0)
+    std = X_train.std(axis=0)
+    std[std < 1e-9] = 1.0
+    Xn = (X - mean) / std
+    Xn = np.hstack([Xn, np.ones((Xn.shape[0], 1))])
+    w = _softmax_train(Xn[:TRAIN_SAMPLES], y_train)
+    softmax_train_acc = _softmax_accuracy(Xn[:TRAIN_SAMPLES], y_train, w)
+    softmax_val_acc = _softmax_accuracy(Xn[TRAIN_SAMPLES:], y_val, w)
+
+    # -- depth-bounded CART decision tree (raw features; scale-invariant). --
+    tree = _cart_build(X_train, y_train, depth=0)
+    node_count = _cart_count_nodes(tree)
+    cart_train_acc = float((_cart_predict(tree, X_train) == y_train).mean())
+    cart_val_acc = float((_cart_predict(tree, X_val) == y_val).mean())
+
+    # Single-Root: run the REAL trained tree forward on each target's own
+    # extracted features -- this baseline's own representation, never a
+    # copied lookup. Honest: a statistical classifier's single-root
+    # accuracy is reported, not forced to 1.0.
+    root_X = np.array([
+        _extract_features(bridge, s["bm"], s["wm"], s["kg"], s["white_turn"]) for s in root_states
+    ])
+    predicted = _cart_predict(tree, root_X).tolist()
+
     return {
-        "baseline": "Baseline 3: hand-crafted checkers features",
+        "baseline": "Baseline 3: hand-crafted checkers features (side-to-move canonical)",
         "all_draws": {
             "state_count": draw_c,
             "features": len(FEATURE_NAMES),
             "feature_names": FEATURE_NAMES,
             "train_samples": TRAIN_SAMPLES,
             "val_samples": VAL_SAMPLES,
-            "train_accuracy": round(train_acc, 4),
-            "val_accuracy": round(val_acc, 4),
             "majority_class_val_accuracy": round(majority_acc, 4),
-            "model": "3-class softmax regression (numpy, 400 epochs, L2=1e-4)",
+            "softmax_train_accuracy": round(softmax_train_acc, 4),
+            "softmax_val_accuracy": round(softmax_val_acc, 4),
+            "cart_max_depth": CART_MAX_DEPTH,
+            "cart_node_count": node_count,
+            "cart_train_accuracy": round(cart_train_acc, 4),
+            "cart_val_accuracy": round(cart_val_acc, 4),
+            "model": (
+                "3-class softmax regression (numpy, 400 epochs, L2=1e-4) + "
+                f"depth-bounded CART decision tree (Gini, max_depth={CART_MAX_DEPTH})"
+            ),
         },
-    }
-
-
-# --------------------------------------------------------------------------
-# Single-Root cross-check: every baseline's WLD derives from the same real
-# oracle array, so each of the 10 canonical openings must match
-# `reports/slices_4pc.json`'s recorded `wld` exactly.
-# --------------------------------------------------------------------------
-
-def _single_root_errors(bridge: ckr_bridge.CkrBridge, cls: np.ndarray, slices: dict) -> dict:
-    openings = slices["single_root_openings"]
-    wld_name = {0: "draw", 1: "win", 2: "loss"}
-    mismatches = 0
-    for o in openings:
-        bm = wm = kg = 0
-        sq = 8
-        for _ in range(o["black_men"]):
-            bm |= (1 << sq); sq += 1
-        for _ in range(o["black_kings"]):
-            bm |= (1 << sq); kg |= (1 << sq); sq += 1
-        for _ in range(o["white_men"]):
-            wm |= (1 << sq); sq += 1
-        for _ in range(o["white_kings"]):
-            wm |= (1 << sq); kg |= (1 << sq); sq += 1
-        idx = bridge.encode_full(bm, wm, kg, False)
-        predicted = wld_name[int(cls[idx])]
-        if predicted != o["wld"]:
-            mismatches += 1
-    return {
-        "targets": len(openings),
-        "classification_errors": mismatches,
-        "accuracy": round(1.0 - mismatches / len(openings), 4) if openings else None,
+        "single_root": _single_root_report(root_states, predicted, "cart_tree_predict"),
     }
 
 
 def main() -> int:
     slices = json.loads((ROOT / "reports" / "slices_4pc.json").read_text(encoding="utf-8"))
+    rng = np.random.default_rng(RNG_SEED)
 
     with tempfile.TemporaryDirectory(prefix="ckr_baselines_") as tmp:
         build_dir = Path(tmp)
@@ -522,11 +774,9 @@ def main() -> int:
             print("FAIL: solve_tb's own ir_sha256 does not match the live IR header", flush=True)
             return 1
 
-        boards, cls, dist, num_boards, n_states = _load_dump(dump_path)
-        del dist
+        boards, cls, num_boards, n_states = _load_dump(dump_path)
         tb_dump_sha256 = hashlib.sha256(dump_path.read_bytes()).hexdigest()
         draw_c = slices["all_draws_count"]
-        tablebase_bytes = n_states
 
         bridge_so = ckr_bridge.compile_bridge(build_dir)
         bridge = ckr_bridge.CkrBridge(bridge_so)
@@ -534,22 +784,29 @@ def main() -> int:
             print(f"FAIL: ckr_bridge num_states={bridge.num_states} != solve_tb n={n_states}", flush=True)
             return 1
 
+        root_states = _decode_single_root_states(bridge, slices["single_root_openings"])
+
         baseline_metrics = {
-            "explicit": _explicit_baseline(cls, draw_c, build_dir),
-            "cudd_bdd": _cudd_bdd_baseline(cls, draw_c, tablebase_bytes),
-            "abc_aig": _abc_aig_baseline(cls, draw_c, build_dir),
-            "hand_crafted": _hand_crafted_baseline(bridge, boards, cls, draw_c),
+            "explicit": _explicit_baseline(cls, draw_c, build_dir, root_states),
+            "cudd_bdd": _cudd_bdd_baseline(cls, draw_c, root_states),
+            "abc_aig": _abc_aig_baseline(cls, draw_c, build_dir, tb_dump_sha256, root_states, rng),
+            "hand_crafted": _hand_crafted_baseline(bridge, boards, cls, draw_c, root_states),
         }
 
-        root_errors = _single_root_errors(bridge, cls, slices)
-        if root_errors["classification_errors"] != 0:
+        # The three LOSSLESS representations must match the oracle exactly
+        # (any mismatch is a correctness bug in construction/addressing, not
+        # a modeling error); the statistical hand_crafted classifier is not
+        # gated on this.
+        lossless_errors = sum(
+            baseline_metrics[name]["single_root"]["classification_errors"]
+            for name in ("explicit", "cudd_bdd", "abc_aig")
+        )
+        if lossless_errors != 0:
             print(
-                f"FAIL: single_root classification_errors={root_errors['classification_errors']} "
-                f"!= 0 (baseline suite does not match the retrograde oracle)",
+                f"FAIL: lossless-representation single_root classification_errors={lossless_errors} "
+                f"!= 0 (explicit/cudd_bdd/abc_aig must match the retrograde oracle exactly)",
                 flush=True,
             )
-        for m in baseline_metrics.values():
-            m["single_root"] = root_errors
 
         report = {
             "tb_dump_sha256": tb_dump_sha256,
@@ -563,8 +820,9 @@ def main() -> int:
     out = ROOT / "reports" / "baselines_4pc.json"
     out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print("wrote", out.relative_to(ROOT), "ir_sha256=" + report["ir_sha256"][:16])
-    print(f"single_root classification_errors={root_errors['classification_errors']}")
-    return 0 if root_errors["classification_errors"] == 0 else 1
+    print(f"lossless single_root classification_errors={lossless_errors}")
+    print(f"hand_crafted single_root accuracy={report['hand_crafted']['single_root']['accuracy']}")
+    return 0 if lossless_errors == 0 else 1
 
 
 if __name__ == "__main__":

@@ -1,78 +1,87 @@
 {
-  "tb_dump_sha256": "2228cf115fed61e319bec872d61fb2e007ff8a7877a0d6e0018b40e5dbdc2d7c",
+  "tb_dump_sha256": "3905f87107d46ea4014e639141eff65846f57b1bf0ea25d86de3d64b05850f84",
   "explicit": {
     "baseline": "Baseline 1: explicit tablebase + zstd",
     "all_draws": {
       "state_count": 3457538,
-      "tablebase_bytes": 14722182,
-      "zstd_compressed_bytes": 341630,
-      "zstd_ratio": 0.0232
+      "tablebase_bytes": 12817672,
+      "zstd_compressed_bytes": 319566,
+      "zstd_ratio": 0.0249
     },
     "single_root": {
       "targets": 10,
       "classification_errors": 0,
-      "accuracy": 1.0
+      "accuracy": 1.0,
+      "eval_method": "explicit_tablebase_lookup"
     }
   },
   "cudd_bdd": {
     "baseline": "Baseline 2a: CUDD BDD (sifting)",
     "bdd_tool": "dd.cudd",
+    "closure_verified": false,
     "all_draws": {
       "state_count": 3457538,
-      "bdd_node_count": 513376,
+      "bdd_node_count": 342454,
       "sifting": true,
-      "safety_closure": true,
       "num_address_vars": 24
     },
     "single_root": {
       "targets": 10,
       "classification_errors": 0,
-      "accuracy": 1.0
+      "accuracy": 1.0,
+      "eval_method": "bdd_assignment_query"
     }
   },
   "abc_aig": {
     "baseline": "Baseline 2b: Berkeley ABC AIG (resyn2 + dc2)",
     "cec_verified": true,
+    "golden_truth_table_verified": true,
     "all_draws": {
       "state_count": 3457538,
-      "pre_synthesis_gate_count": 1121459,
-      "aig_gate_count": 948610,
+      "pre_synthesis_gate_count": 775692,
+      "aig_gate_count": 597979,
       "dc2_minimized": true,
-      "artifact_path": "reports/checkers_wld_4pc.aig",
-      "artifact_sha256": "c53c91caf2b224a45b1cc19a2c9f007346a8616b372b880218b77cfd8b615784"
+      "aig_sha256": "ee04e0ad594333d4c152d5b43b03b102d4681fcbc4c4ebf5f7919c7f770d5d7f",
+      "tb_dump_sha256": "3905f87107d46ea4014e639141eff65846f57b1bf0ea25d86de3d64b05850f84"
     },
     "single_root": {
       "targets": 10,
       "classification_errors": 0,
-      "accuracy": 1.0
+      "accuracy": 1.0,
+      "eval_method": "aig_circuit_simulate"
     }
   },
   "hand_crafted": {
-    "baseline": "Baseline 3: hand-crafted checkers features",
+    "baseline": "Baseline 3: hand-crafted checkers features (side-to-move canonical)",
     "all_draws": {
       "state_count": 3457538,
       "features": 8,
       "feature_names": [
-        "man_diff",
-        "king_diff",
-        "pawns",
-        "turn_advantage",
+        "own_men",
+        "opp_men",
+        "own_kings",
+        "opp_kings",
         "mobility",
         "capturable",
-        "king_square_count",
-        "material_value"
+        "piece_parity",
+        "king_fraction_diff"
       ],
       "train_samples": 160000,
       "val_samples": 40000,
-      "train_accuracy": 0.7082,
-      "val_accuracy": 0.709,
-      "majority_class_val_accuracy": 0.4274,
-      "model": "3-class softmax regression (numpy, 400 epochs, L2=1e-4)"
+      "majority_class_val_accuracy": 0.4172,
+      "softmax_train_accuracy": 0.9269,
+      "softmax_val_accuracy": 0.9279,
+      "cart_max_depth": 8,
+      "cart_node_count": 133,
+      "cart_train_accuracy": 0.9163,
+      "cart_val_accuracy": 0.9177,
+      "model": "3-class softmax regression (numpy, 400 epochs, L2=1e-4) + depth-bounded CART decision tree (Gini, max_depth=8)"
     },
     "single_root": {
       "targets": 10,
-      "classification_errors": 0,
-      "accuracy": 1.0
+      "classification_errors": 3,
+      "accuracy": 0.7,
+      "eval_method": "cart_tree_predict"
     }
   },
   "ir_sha256": "ab7aa2899441c12549f1512f28f6b81524396b3afcaaa997e87554cfc5247b91"
