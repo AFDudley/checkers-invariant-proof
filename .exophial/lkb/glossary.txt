@@ -2,6 +2,9 @@ Every checkers-core defines a board-state.
 Every checkers-core validates a valid-state.
 Every checkers-core defines an alternating-closure.
 Every checkers-core applies an atomic-move.
+Every checkers-core defines a diagonal.
+Every checkers-core defines a mask-expr.
+Every checkers-core defines a step-rel.
 Every theorem-suite proves a valid-state.
 Every codegen-emitter emits a cuda-kernel.
 Every codegen-emitter emits an smt-obligation.

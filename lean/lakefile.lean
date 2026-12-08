@@ -4,6 +4,13 @@ open Lake DSL
 package «checkers_invariant_proof» where
   leanOptions := #[⟨`autoImplicit, false⟩]
 
-lean_lib «CheckersCore»
+@[default_target]
+lean_lib «CheckersCore» where
+  globs := #[.submodules `CheckersCore]
 
-lean_lib «CheckersProofs»
+@[default_target]
+lean_lib «CheckersProofs» where
+  globs := #[.submodules `CheckersProofs]
+
+lean_exe codegen_cli where
+  root := `CheckersCore.CodegenMain

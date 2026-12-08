@@ -1,6 +1,7 @@
 // GENERATED FILE -- do not hand-edit.
-// Produced deterministically by `lean/CheckersCore/Codegen.lean`'s
-// `regenerate` from `CheckersCore.State`/`Transition`/`Invariant`.
+// Produced deterministically by `lake exe codegen_cli --write`
+// (`lean/CheckersCore/Codegen.lean`) from `CheckersCore.State`/
+// `Transition`/`Invariant`.
 // `scripts/gate.sh`'s `ir_hash_lock` check pins the committed SHA-256
 // (`checkers_ir.sha256`) against this exact byte sequence.
 #pragma once
@@ -71,22 +72,26 @@ CHECKERS_HOST_DEVICE CHECKERS_FORCEINLINE uint32_t checkers_popcount32(uint32_t 
 }
 
 CHECKERS_HOST_DEVICE CHECKERS_FORCEINLINE bool checkers_test_square(uint32_t board, int sq) {
+  if (static_cast<uint32_t>(sq) >= 32u) return false;
   return ((board >> sq) & 1u) == 1u;
 }
 
 CHECKERS_HOST_DEVICE CHECKERS_FORCEINLINE uint32_t checkers_square_bit(int sq) {
+  if (static_cast<uint32_t>(sq) >= 32u) return 0u;
   return 1u << sq;
 }
 
 CHECKERS_HOST_DEVICE CHECKERS_FORCEINLINE int checkers_step_target(int dir, int sq) {
-  return static_cast<int>(kCheckersStepTarget[dir & 3][sq & 31]);
+  if (static_cast<uint32_t>(dir) >= 4u || static_cast<uint32_t>(sq) >= 32u) return -1;
+  return static_cast<int>(kCheckersStepTarget[dir][sq]);
 }
 
 CHECKERS_HOST_DEVICE CHECKERS_FORCEINLINE bool checkers_jump_target(int dir, int sq, int &mid, int &land) {
-  int m = static_cast<int>(kCheckersJumpMid[dir & 3][sq & 31]);
+  if (static_cast<uint32_t>(dir) >= 4u || static_cast<uint32_t>(sq) >= 32u) return false;
+  int m = static_cast<int>(kCheckersJumpMid[dir][sq]);
   if (m < 0) return false;
   mid = m;
-  land = static_cast<int>(kCheckersJumpLand[dir & 3][sq & 31]);
+  land = static_cast<int>(kCheckersJumpLand[dir][sq]);
   return true;
 }
 
@@ -109,7 +114,8 @@ CHECKERS_HOST_DEVICE CHECKERS_FORCEINLINE int checkers_dirs_for(bool whiteTurn, 
 }
 
 CHECKERS_HOST_DEVICE CHECKERS_FORCEINLINE bool checkers_dir_allowed(bool whiteTurn, bool isKing, int dir) {
-  if (isKing) return (dir >= 0 && dir <= 3);
+  if (static_cast<uint32_t>(dir) >= 4u) return false;
+  if (isKing) return true;
   if (!whiteTurn) return (dir == CHECKERS_DIR_UP_LEFT || dir == CHECKERS_DIR_UP_RIGHT);
   return (dir == CHECKERS_DIR_DOWN_LEFT || dir == CHECKERS_DIR_DOWN_RIGHT);
 }
@@ -159,11 +165,13 @@ CHECKERS_HOST_DEVICE CHECKERS_FORCEINLINE bool checkers_valid_state(const Checke
          ((s.kings & ~occ) == 0u) &&
          (((s.blackMen & ~s.kings) & CHECKERS_BLACK_PROMOTION_RANK) == 0u) &&
          (((s.whiteMen & ~s.kings) & CHECKERS_WHITE_PROMOTION_RANK) == 0u) &&
-         (!s.midJump || checkers_test_square(side, static_cast<int>(s.jumperSq)));
+         (!s.midJump || checkers_test_square(side, static_cast<int>(s.jumperSq))) &&
+         (s.midJump || s.jumperSq == 0u);
 }
 
 CHECKERS_HOST_DEVICE CHECKERS_FORCEINLINE bool checkers_is_legal(
     const CheckersBoardState &s, const CheckersAtomicMove &m) {
+  if (static_cast<uint32_t>(m.fromSq) >= 32u || static_cast<uint32_t>(m.dir) >= 4u) return false;
   uint32_t side = s.whiteTurn ? s.whiteMen : s.blackMen;
   uint32_t opp = s.whiteTurn ? s.blackMen : s.whiteMen;
   uint32_t occ = s.blackMen | s.whiteMen;
@@ -189,6 +197,7 @@ CHECKERS_HOST_DEVICE CHECKERS_FORCEINLINE bool checkers_is_legal(
 
 CHECKERS_HOST_DEVICE CHECKERS_FORCEINLINE CheckersBoardState checkers_apply(
     const CheckersBoardState &s, const CheckersAtomicMove &m) {
+  if (static_cast<uint32_t>(m.fromSq) >= 32u || static_cast<uint32_t>(m.dir) >= 4u) return s;
   int fromSq = static_cast<int>(m.fromSq);
   int dir = static_cast<int>(m.dir);
   bool wasKing = checkers_test_square(s.kings, fromSq);
@@ -231,14 +240,9 @@ CHECKERS_HOST_DEVICE CHECKERS_FORCEINLINE CheckersBoardState checkers_apply(
   }
 }
 
-CHECKERS_HOST_DEVICE CHECKERS_FORCEINLINE bool checkers_valid_state_obligation(uint32_t blackMen, uint32_t whiteMen, uint32_t kings, bool isBlackTurn = true, bool midJump = false) {
-  (void)isBlackTurn;
+CHECKERS_HOST_DEVICE CHECKERS_FORCEINLINE bool checkers_valid_state_obligation(uint32_t blackMen, uint32_t whiteMen, uint32_t kings, bool whiteTurn = false, bool midJump = false, uint8_t jumperSq = 0u) {
+  (void)whiteTurn;
   (void)midJump;
+  (void)jumperSq;
   return (((blackMen & whiteMen) == 0u) && ((((blackMen & (~kings)) & 0xf0000000u) == 0u) && (((whiteMen & (~kings)) & 0x0000000fu) == 0u)));
 }
-
-// The same `validStateObligation` AST compiled to an SMT-LIB2 QF_BV
-// refutation query (one codegen-emitter emits the CUDA kernel above
-// and this SMT obligation together, never the kernel alone):
-static const char *const kCheckersIrSmtObligation =
-    "(set-logic QF_BV)\n(declare-const blackMen (_ BitVec 32))\n(declare-const whiteMen (_ BitVec 32))\n(declare-const kings (_ BitVec 32))\n(declare-const isBlackTurn Bool)\n(declare-const midJump Bool)\n(define-fun popcount32 ((b (_ BitVec 32))) (_ BitVec 32) (bvadd ((_ zero_extend 31) ((_ extract 0 0) b)) (bvadd ((_ zero_extend 31) ((_ extract 1 1) b)) (bvadd ((_ zero_extend 31) ((_ extract 2 2) b)) (bvadd ((_ zero_extend 31) ((_ extract 3 3) b)) (bvadd ((_ zero_extend 31) ((_ extract 4 4) b)) (bvadd ((_ zero_extend 31) ((_ extract 5 5) b)) (bvadd ((_ zero_extend 31) ((_ extract 6 6) b)) (bvadd ((_ zero_extend 31) ((_ extract 7 7) b)) (bvadd ((_ zero_extend 31) ((_ extract 8 8) b)) (bvadd ((_ zero_extend 31) ((_ extract 9 9) b)) (bvadd ((_ zero_extend 31) ((_ extract 10 10) b)) (bvadd ((_ zero_extend 31) ((_ extract 11 11) b)) (bvadd ((_ zero_extend 31) ((_ extract 12 12) b)) (bvadd ((_ zero_extend 31) ((_ extract 13 13) b)) (bvadd ((_ zero_extend 31) ((_ extract 14 14) b)) (bvadd ((_ zero_extend 31) ((_ extract 15 15) b)) (bvadd ((_ zero_extend 31) ((_ extract 16 16) b)) (bvadd ((_ zero_extend 31) ((_ extract 17 17) b)) (bvadd ((_ zero_extend 31) ((_ extract 18 18) b)) (bvadd ((_ zero_extend 31) ((_ extract 19 19) b)) (bvadd ((_ zero_extend 31) ((_ extract 20 20) b)) (bvadd ((_ zero_extend 31) ((_ extract 21 21) b)) (bvadd ((_ zero_extend 31) ((_ extract 22 22) b)) (bvadd ((_ zero_extend 31) ((_ extract 23 23) b)) (bvadd ((_ zero_extend 31) ((_ extract 24 24) b)) (bvadd ((_ zero_extend 31) ((_ extract 25 25) b)) (bvadd ((_ zero_extend 31) ((_ extract 26 26) b)) (bvadd ((_ zero_extend 31) ((_ extract 27 27) b)) (bvadd ((_ zero_extend 31) ((_ extract 28 28) b)) (bvadd ((_ zero_extend 31) ((_ extract 29 29) b)) (bvadd ((_ zero_extend 31) ((_ extract 30 30) b)) ((_ zero_extend 31) ((_ extract 31 31) b))))))))))))))))))))))))))))))))))\n(define-fun valid_state_obligation () Bool (and (= (bvand blackMen whiteMen) #x00000000) (and (= (bvand (bvand blackMen (bvnot kings)) #xf0000000) #x00000000) (= (bvand (bvand whiteMen (bvnot kings)) #x0000000f) #x00000000))))\n(assert (not valid_state_obligation))\n(check-sat)\n";

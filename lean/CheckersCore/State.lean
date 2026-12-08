@@ -24,7 +24,7 @@ namespace CheckersCore
 inductive Side where
   | black
   | white
-deriving DecidableEq, Repr
+deriving DecidableEq, BEq, Repr
 
 /--
 Closed bitboard board state over the 32 playable dark squares
@@ -41,7 +41,7 @@ structure BoardState where
   turn     : Side
   midJump  : Bool
   jumperSq : BitVec 5
-deriving DecidableEq, Repr
+deriving DecidableEq, BEq, Repr
 
 /--
 Closed single-step or single-jump atomic move record (`glossary.md`
@@ -54,7 +54,7 @@ structure AtomicMove where
   fromSq : BitVec 5
   dir    : BitVec 2
   isJump : Bool
-deriving DecidableEq, Repr
+deriving DecidableEq, BEq, Repr
 
 /-- Black's promotion rank: White's back row, bits `28`-`31`. -/
 def blackPromotionRank : BitVec 32 := 0xF0000000#32
@@ -71,6 +71,14 @@ def popcount32 (b : BitVec 32) : Nat :=
 def testSquare (board : BitVec 32) (sq : BitVec 5) : Bool :=
   ((board >>> sq.toNat) &&& 1#32) == 1#32
 
+/-- Bit mask with only square `sq` set. -/
+def squareBit (sq : BitVec 5) : BitVec 32 := (1#32) <<< sq.toNat
+
+/-- Every square index `0`-`31` as a `BitVec 5`, in ascending order: the
+canonical finite enumeration shared by `Invariant.lean`'s Skolem
+move-selection combinators and `Theorems.lean`'s reference move generator. -/
+def allSquares : List (BitVec 5) := (List.range 32).map (BitVec.ofNat 5)
+
 /-- Occupancy mask of the side currently to move. -/
 def BoardState.sideOccupancy (s : BoardState) : BitVec 32 :=
   match s.turn with
@@ -82,7 +90,10 @@ Closed structural validity predicate (`glossary.md` `valid-state`): Black
 and White occupancy are disjoint, each side holds at most 12 pieces, every
 king sits on an occupied square, no unpromoted man sits on its own
 promotion rank, and — when a multi-jump turn is mid-sequence — `jumperSq`
-names a square actually occupied by the side to move.
+names a square actually occupied by the side to move. Canonical when not
+mid-jump: `jumperSq` is forced to `0#5` whenever `midJump` is `false`, so
+every `ValidState` board has exactly one bit pattern per actual game state
+(no phantom stale-`jumperSq` duplicates of an otherwise-identical board).
 -/
 def ValidState (s : BoardState) : Bool :=
   (s.blackMen &&& s.whiteMen == 0#32)
@@ -91,7 +102,8 @@ def ValidState (s : BoardState) : Bool :=
   && (s.kings &&& ~~~(s.blackMen ||| s.whiteMen) == 0#32)
   && ((s.blackMen &&& ~~~s.kings) &&& blackPromotionRank == 0#32)
   && ((s.whiteMen &&& ~~~s.kings) &&& whitePromotionRank == 0#32)
-  && (!s.midJump || testSquare s.sideOccupancy s.jumperSq)
+  && ((!s.midJump || testSquare s.sideOccupancy s.jumperSq)
+      && (s.midJump || s.jumperSq == 0#5))
 
 /--
 Terminal-loss predicate: the side to move has no pieces left on the board

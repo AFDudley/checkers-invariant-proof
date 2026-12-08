@@ -1,7 +1,7 @@
 {
   "bitwuzla_unsat": true,
   "bitwuzla_obligation": "closure_kings_eq_occ_of_valid_and_subsets",
-  "bitwuzla_seconds": 0.017,
+  "bitwuzla_seconds": 0.019,
   "lrat_bytes": 6321,
   "proof_size": 194,
   "lean_witness": {
@@ -28,5 +28,5 @@
     "lean_witness_proof_size_vs_explicit_baseline": 5.6109289326682744e-05,
     "p11_smallest_pareto_proof_size_vs_explicit_baseline": 0.6802007671354589
   },
-  "ir_sha256": "a1aab4ba0850162ea31bd601e32dbcbe0c26e327bdbb214e0e678a58253fb340"
+  "ir_sha256": "ab7aa2899441c12549f1512f28f6b81524396b3afcaaa997e87554cfc5247b91"
 }

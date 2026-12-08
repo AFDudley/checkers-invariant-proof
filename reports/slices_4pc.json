@@ -19,5 +19,5 @@
     {"material": "1_man+1_king_v_1_man+1_king", "black_men": 1, "black_kings": 1, "white_men": 1, "white_kings": 1, "turn": "black", "state_index": 4182398, "wld": "draw", "distance_plies": null},
     {"material": "1_king_v_1_man", "black_men": 0, "black_kings": 1, "white_men": 1, "white_kings": 0, "turn": "black", "state_index": 4388264, "wld": "draw", "distance_plies": null}
   ],
-  "ir_sha256": "a1aab4ba0850162ea31bd601e32dbcbe0c26e327bdbb214e0e678a58253fb340"
+  "ir_sha256": "ab7aa2899441c12549f1512f28f6b81524396b3afcaaa997e87554cfc5247b91"
 }

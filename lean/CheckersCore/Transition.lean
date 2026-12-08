@@ -111,9 +111,6 @@ def jumpTarget (dir : BitVec 2) (sq : BitVec 5) : Option (BitVec 5 × BitVec 5) 
     | none => none
     | some land => some (mid, land)
 
-/-- Bit mask with only square `sq` set. -/
-def squareBit (sq : BitVec 5) : BitVec 32 := (1#32) <<< sq.toNat
-
 /-- Whether the side to move's occupied square `sq` holds a king. -/
 def BoardState.isKingAt (s : BoardState) (sq : BitVec 5) : Bool :=
   testSquare s.kings sq

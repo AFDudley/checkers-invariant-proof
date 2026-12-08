@@ -15,7 +15,7 @@ open CheckersCore
 Replaces the retired vacuous `F = False` / `lockedState` witness (now rejected
 by construction by `CheckersCore.Invariant.BlackClosure`'s witnessed-move
 requirement) with a genuine, non-vacuous pure-`BitboardExpr` fortress
-(`tablebase := fun _ => false`) covering the double-corner `2_kings_v_1_king`
+(`tablebase := []`) covering the double-corner `2_kings_v_1_king`
 endgame family (`blackMen` has one king on `{0, 4}` and one king on `{27, 31}`,
 `whiteMen` has at most one king anywhere disjoint on the board).
 
@@ -44,11 +44,11 @@ def allSafeSquares : BitVec 32 := dcBoth ||| jumpLandings
 /-- Active `2K vs ≤1K` double-corner fortress predicate (pure `BitboardExpr`). -/
 def activeFortress : BitboardExpr :=
   .andE (.notE .isMidJump)
-    (.andE (.popcountAtMost 1 .whiteMask)
+    (.andE (.popcountAtMost 1#6 .whiteMask)
       (.andE (.isSubset .whiteMask .kingsMask)
         (.andE (.isSubset .blackMask .kingsMask)
           (.andE (.isSubset .blackMask (.const dcBoth))
-            (.andE (.popcountAtMost 2 .blackMask)
+            (.andE (.popcountAtMost 2#6 .blackMask)
               (.andE (.notE (.isEmpty (.and .blackMask (.const dcA))))
                 (.notE (.isEmpty (.and .blackMask (.const dcB))))))))))
 
@@ -59,9 +59,9 @@ def wonFortress : BitboardExpr :=
     (.andE (.isEmpty .whiteMask)
       (.andE (.isSubset .blackMask .kingsMask)
         (.andE (.isSubset .blackMask (.const allSafeSquares))
-          (.andE (.popcountAtMost 2 .blackMask)
-            (.andE (.popcountAtMost 1 (.and .blackMask (.const dcA)))
-              (.andE (.popcountAtMost 1 (.and .blackMask (.const dcB)))
+          (.andE (.popcountAtMost 2#6 .blackMask)
+            (.andE (.popcountAtMost 1#6 (.and .blackMask (.const dcA)))
+              (.andE (.popcountAtMost 1#6 (.and .blackMask (.const dcB)))
                 (.orE (.notE (.isEmpty (.and .blackMask (.const dcA))))
                   (.notE (.isEmpty (.and .blackMask (.const dcB)))))))))))
 
@@ -102,7 +102,8 @@ structure lives in the closed `BitboardExpr` / `PolicyExpr` pair. -/
 def slice4pcHybridProof : HybridProof :=
   { fortress := slice4pcFortress
   , policy := slice4pcPolicy
-  , tablebase := fun _ => false }
+  , tablebase := []
+  , tablebasePolicy := [] }
 
 /-- Concrete `2_kings_v_1_king` root position inside `slice4pcFortress`:
 Black kings at `0` and `27`, White king at `14`, Black to move. -/
@@ -438,6 +439,7 @@ private theorem maskEval_irrel_jumperSq (m : MaskExpr) (bm wm kg : BitVec 32) (t
   | blackMask => rfl
   | whiteMask => rfl
   | kingsMask => rfl
+  | jumperMask => rfl
   | const c => rfl
   | and l r ihl ihr => simp [MaskExpr.eval, ihl, ihr]
   | or l r ihl ihr => simp [MaskExpr.eval, ihl, ihr]
@@ -457,15 +459,24 @@ private theorem eval_irrel_jumperSq (e : BitboardExpr) (bm wm kg : BitVec 32) (t
   | andE l r ihl ihr => simp [BitboardExpr.eval, ihl, ihr]
   | orE l r ihl ihr => simp [BitboardExpr.eval, ihl, ihr]
   | notE e ih => simp [BitboardExpr.eval, ih]
-  | quiesce f e ih => simp [BitboardExpr.eval, ih]
 
 private theorem policy_irrel_jumperSq (p : PolicyExpr) (bm wm kg : BitVec 32) (t : Side) (j : BitVec 5) :
-    p.select { blackMen := bm, whiteMen := wm, kings := kg, turn := t, midJump := false, jumperSq := j }
-      = p.select { blackMen := bm, whiteMen := wm, kings := kg, turn := t, midJump := false, jumperSq := 0#5 } := by
+    p.select isLegal { blackMen := bm, whiteMen := wm, kings := kg, turn := t, midJump := false, jumperSq := j }
+      = p.select isLegal { blackMen := bm, whiteMen := wm, kings := kg, turn := t, midJump := false, jumperSq := 0#5 } := by
+  have hpred : isLegal { blackMen := bm, whiteMen := wm, kings := kg, turn := t, midJump := false, jumperSq := j }
+             = isLegal { blackMen := bm, whiteMen := wm, kings := kg, turn := t, midJump := false, jumperSq := 0#5 } :=
+    funext fun m => isLegal_irrel_jumperSq bm wm kg t j m
   induction p with
   | choose m => rfl
   | ite c tbr ebr iht ihe =>
     simp [PolicyExpr.select, eval_irrel_jumperSq, iht, ihe]
+  | firstLegalJump =>
+    simp only [PolicyExpr.select, hpred]
+  | firstLegalMoveFrom fromMask dir isJump =>
+    have hmask := maskEval_irrel_jumperSq fromMask bm wm kg t j
+    simp only [PolicyExpr.select, hpred, hmask]
+  | orElse primary fallback ihp ihf =>
+    simp only [PolicyExpr.select, hpred, ihp, ihf]
 
 /-!
 ## Exhaustive compiled Boolean closure checks over the characterized fortress
@@ -476,7 +487,7 @@ private def activeBlackStepOk (bm wm : BitVec 32) : Bool :=
     let s : BoardState :=
       { blackMen := bm, whiteMen := wm, kings := bm ||| wm
       , turn := .black, midJump := false, jumperSq := 0#5 }
-    let m := slice4pcPolicy.select s
+    let m := slice4pcPolicy.select isLegal s
     isLegal s m && slice4pcFortress.eval (apply s m)
   else true
 
@@ -494,7 +505,7 @@ private def wonBlackStepOk (bm : BitVec 32) : Bool :=
   let s : BoardState :=
     { blackMen := bm, whiteMen := 0#32, kings := bm
     , turn := .black, midJump := false, jumperSq := 0#5 }
-  let m := slice4pcPolicy.select s
+  let m := slice4pcPolicy.select isLegal s
   isLegal s m && slice4pcFortress.eval (apply s m)
 
 private def wonBlackCheck : Bool :=
@@ -550,28 +561,13 @@ theorem slice4pc_fortress_nonvacuous :
 theorem slice4pc_initiation : Initiation slice4pcHybridProof slice4pcStartState := by
   exact ⟨by decide, by decide⟩
 
-theorem slice4pc_safety : Safety slice4pcHybridProof := by
-  intro s _hvalid hinv hturn
-  simp only [slice4pcHybridProof, HybridProof.invariant, Bool.or_false,
-    slice4pcFortress, activeFortress, wonFortress, BitboardExpr.eval, MaskExpr.eval,
-    Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true', beq_eq_false_iff_ne] at hinv
-  have hbm_ne : s.blackMen ≠ 0#32 := by
-    intro h0
-    rcases hinv with hact | hwon
-    · have ha := hact.2.2.2.2.2.2.1
-      rw [h0] at ha; exact ha (by decide)
-    · rcases hwon.2.2.2.2.2.2.2 with ha | hb
-      · rw [h0] at ha; exact ha (by decide)
-      · rw [h0] at hb; exact hb (by decide)
-  simp [isLoss, BoardState.sideOccupancy, hturn, hbm_ne]
-
-theorem slice4pc_black_closure : BlackClosure slice4pcHybridProof Step4pc := by
-  intro s hvalid hinv hturn
+theorem slice4pc_black_closure : BlackClosure slice4pcHybridProof Step4pc isLegal := by
+  intro s hvalid _hmjguard hinv hturn
   cases s with
   | mk bm wm kg t mj jsq =>
     dsimp only at hturn
     subst hturn
-    simp only [slice4pcHybridProof, HybridProof.invariant, Bool.or_false,
+    simp only [slice4pcHybridProof, HybridProof.invariant, HybridProof.inTablebase, List.contains_nil, Bool.or_false,
       slice4pcFortress, BitboardExpr.eval, Bool.or_eq_true] at hinv
     rcases hinv with hact | hwon
     · have hact' := hact
@@ -595,14 +591,12 @@ theorem slice4pc_black_closure : BlackClosure slice4pcHybridProof Step4pc := by
             (List.all_eq_true.mp activeBlackSingleCheck_true bm hbm_mem) w (mem_allSquares w)
       unfold activeBlackStepOk at hstep_ok
       simp only [hdisj_bw, ↓reduceIte, Bool.and_eq_true] at hstep_ok
-      refine ⟨apply { blackMen := bm, whiteMen := wm, kings := bm ||| wm
-                    , turn := .black, midJump := false, jumperSq := jsq }
-              (slice4pcPolicy.select { blackMen := bm, whiteMen := wm, kings := bm ||| wm
-                                     , turn := .black, midJump := false, jumperSq := jsq }),
+      refine ⟨apply { blackMen := bm, whiteMen := wm, kings := bm ||| wm, turn := .black, midJump := false, jumperSq := jsq }
+              (slice4pcPolicy.select isLegal { blackMen := bm, whiteMen := wm, kings := bm ||| wm, turn := .black, midJump := false, jumperSq := jsq }),
               ⟨?_, rfl⟩, ?_⟩
       · rw [policy_irrel_jumperSq, isLegal_irrel_jumperSq]
         exact hstep_ok.1
-      · simp only [slice4pcHybridProof, HybridProof.invariant, Bool.or_false]
+      · simp only [slice4pcHybridProof, HybridProof.invariant, HybridProof.inTablebase, List.contains_nil, Bool.or_false]
         rw [policy_irrel_jumperSq, apply_irrel_jumperSq _ _ _ _ _ _ hstep_ok.1]
         exact hstep_ok.2
     · have hwon' := hwon
@@ -621,26 +615,24 @@ theorem slice4pc_black_closure : BlackClosure slice4pcHybridProof Step4pc := by
       have hstep_ok := List.all_eq_true.mp wonBlackCheck_true bm hbm_mem
       unfold wonBlackStepOk at hstep_ok
       simp only [Bool.and_eq_true] at hstep_ok
-      refine ⟨apply { blackMen := bm, whiteMen := 0#32, kings := bm
-                    , turn := .black, midJump := false, jumperSq := jsq }
-              (slice4pcPolicy.select { blackMen := bm, whiteMen := 0#32, kings := bm
-                                     , turn := .black, midJump := false, jumperSq := jsq }),
+      refine ⟨apply { blackMen := bm, whiteMen := 0#32, kings := bm, turn := .black, midJump := false, jumperSq := jsq }
+              (slice4pcPolicy.select isLegal { blackMen := bm, whiteMen := 0#32, kings := bm, turn := .black, midJump := false, jumperSq := jsq }),
               ⟨?_, rfl⟩, ?_⟩
       · rw [policy_irrel_jumperSq, isLegal_irrel_jumperSq]
         exact hstep_ok.1
-      · simp only [slice4pcHybridProof, HybridProof.invariant, Bool.or_false]
+      · simp only [slice4pcHybridProof, HybridProof.invariant, HybridProof.inTablebase, List.contains_nil, Bool.or_false]
         rw [policy_irrel_jumperSq, apply_irrel_jumperSq _ _ _ _ _ _ hstep_ok.1]
         exact hstep_ok.2
 
 theorem slice4pc_white_closure : WhiteClosure slice4pcHybridProof Step4pc := by
-  intro s m s' hvalid hinv hturn hstep
+  intro s m s' hvalid _hmjguard hinv hturn hstep
   obtain ⟨hleg, happ⟩ := hstep
   subst happ
   cases s with
   | mk bm wm kg t mj jsq =>
     dsimp only at hturn
     subst hturn
-    simp only [slice4pcHybridProof, HybridProof.invariant, Bool.or_false,
+    simp only [slice4pcHybridProof, HybridProof.invariant, HybridProof.inTablebase, List.contains_nil, Bool.or_false,
       slice4pcFortress, BitboardExpr.eval, Bool.or_eq_true] at hinv
     rcases hinv with hact | hwon
     · have hact' := hact
@@ -683,7 +675,7 @@ theorem slice4pc_white_closure : WhiteClosure slice4pcHybridProof Step4pc := by
             exact List.all_eq_true.mp h3 isJump (mem_allBools isJump)
         unfold activeWhiteStepOk at hstep_ok
         simp only [hdisj_bw, hl0, ↓reduceIte] at hstep_ok
-        simp only [slice4pcHybridProof, HybridProof.invariant, Bool.or_false]
+        simp only [slice4pcHybridProof, HybridProof.invariant, HybridProof.inTablebase, List.contains_nil, Bool.or_false]
         rw [apply_irrel_jumperSq _ _ _ _ _ _ hl0]
         exact hstep_ok
     · have hwon' := hwon
@@ -696,7 +688,24 @@ theorem slice4pc_white_closure : WhiteClosure slice4pcHybridProof Step4pc := by
       have hts : testSquare 0#32 m.fromSq = true := hleg.1.1.1
       exact Bool.noConfusion (hts.symm.trans (testSquare_zero m.fromSq))
 
-theorem slice4pc_hybrid_closure : HybridClosure slice4pcHybridProof Step4pc :=
+theorem slice4pc_safety : Safety slice4pcHybridProof Step4pc := by
+  intro s hvalid hmjguard hinv hturn
+  obtain ⟨s', hstep, _⟩ := slice4pc_black_closure s hvalid hmjguard hinv hturn
+  refine ⟨?_, slice4pcHybridProof.policy.select isLegal s, s', hstep⟩
+  simp only [slice4pcHybridProof, HybridProof.invariant, HybridProof.inTablebase, List.contains_nil, Bool.or_false,
+    slice4pcFortress, activeFortress, wonFortress, BitboardExpr.eval, MaskExpr.eval,
+    Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true', beq_eq_false_iff_ne] at hinv
+  have hbm_ne : s.blackMen ≠ 0#32 := by
+    intro h0
+    rcases hinv with hact | hwon
+    · have ha := hact.2.2.2.2.2.2.1
+      rw [h0] at ha; exact ha (by decide)
+    · rcases hwon.2.2.2.2.2.2.2 with ha | hb
+      · rw [h0] at ha; exact ha (by decide)
+      · rw [h0] at hb; exact hb (by decide)
+  simp [isLoss, BoardState.sideOccupancy, hturn, hbm_ne]
+
+theorem slice4pc_hybrid_closure : HybridClosure slice4pcHybridProof Step4pc isLegal :=
   ⟨slice4pc_black_closure, slice4pc_white_closure⟩
 
 #print axioms rim_uncapturable
@@ -727,7 +736,7 @@ output copied into the other's report.
 `cegar/hybrid_cegar.py`'s `ast_size` convention so `reports/cert_4pc.json`'s
 proof-size numbers stay comparable to P11's). -/
 def MaskExpr.astSize : MaskExpr → Nat
-  | .blackMask | .whiteMask | .kingsMask | .const _ => 1
+  | .blackMask | .whiteMask | .kingsMask | .jumperMask | .const _ => 1
   | .and l r | .or l r => 1 + MaskExpr.astSize l + MaskExpr.astSize r
   | .not e | .shift _ e => 1 + MaskExpr.astSize e
 
@@ -739,13 +748,15 @@ partial def BitboardExpr.astSize : BitboardExpr → Nat
   | .adjacent _ l r => 1 + MaskExpr.astSize l + MaskExpr.astSize r
   | .andE l r | .orE l r => 1 + BitboardExpr.astSize l + BitboardExpr.astSize r
   | .notE e => 1 + BitboardExpr.astSize e
-  | .quiesce _ e => 1 + BitboardExpr.astSize e
   | .isMidJump | .isBlackTurn => 1
 
 /-- Size of a `PolicyExpr` AST, same convention. -/
 partial def PolicyExpr.astSize : PolicyExpr → Nat
   | .choose _ => 1
   | .ite c t e => 1 + BitboardExpr.astSize c + PolicyExpr.astSize t + PolicyExpr.astSize e
+  | .firstLegalJump => 1
+  | .firstLegalMoveFrom m _ _ => 1 + MaskExpr.astSize m
+  | .orElse p f => 1 + PolicyExpr.astSize p + PolicyExpr.astSize f
 
 /-- The QF_BV restatement of `closure_kings_eq_occ_of_valid_and_subsets`,
 hand-compiled directly in terms of `bvand`/`bvor`/`bvnot` over `BitVec 32`
@@ -799,7 +810,7 @@ def regenerateCert4pc : IO Unit := do
     , ("obligation_name", Lean.Json.str "closure_kings_eq_occ_of_valid_and_subsets")
     , ("fortress_ast_size", Lean.Json.num (Lean.JsonNumber.fromNat (BitboardExpr.astSize slice4pcHybridProof.fortress)))
     , ("policy_ast_size", Lean.Json.num (Lean.JsonNumber.fromNat (PolicyExpr.astSize slice4pcHybridProof.policy)))
-    , ("tablebase_size", Lean.Json.num (Lean.JsonNumber.fromNat 0))
+    , ("tablebase_size", Lean.Json.num (Lean.JsonNumber.fromNat slice4pcHybridProof.tablebaseSize))
     ]
   IO.FS.writeFile leanFactsPath facts.pretty
   let py ← IO.Process.output { cmd := "python3", args := #[writeCertScriptPath.toString] }

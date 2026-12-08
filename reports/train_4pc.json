@@ -14,5 +14,5 @@
   "param_l2_delta": 14.05704402923584,
   "compute_device": "cpu",
   "checkpoint_sha256": "d46fd7a9e6f834a663aeb84b185841ae0ce3c18cec66db718eca80731801696f",
-  "ir_sha256": "a1aab4ba0850162ea31bd601e32dbcbe0c26e327bdbb214e0e678a58253fb340"
+  "ir_sha256": "ab7aa2899441c12549f1512f28f6b81524396b3afcaaa997e87554cfc5247b91"
 }

@@ -11,7 +11,7 @@ fortress `slice4pcFortress = activeFortress ∨ wonFortress` covering the
 double-corner `2_kings_v_1_king` endgame family (two Black kings confined to
 `dcA = {0, 4}` / `dcB = {27, 31}` against at most one White king, plus the
 post-capture won shape once White is reduced to zero pieces), with an empty
-tablebase (`tablebase := fun _ => false` — all drawing structure lives in
+tablebase (`tablebase := []` — all drawing structure lives in
 the closed `BitboardExpr`/`PolicyExpr` pair, unlike the retired `F = False`
 / `lockedState` witness this replaced, which `CheckersCore.Invariant`'s
 witnessed-move `BlackClosure` now rejects by construction). All four
@@ -28,7 +28,7 @@ certificate committed at `generated/closure_kings_eq_occ.lrat` and
 kernel-checked by `bv_check` on every `lake build`; and a real `bitwuzla`
 process against the hand-compiled QF_BV restatement
 `generated/closure_kings_eq_occ.smt2` (`#eval regenerateCert4pc`, run every
-build like `Codegen.lean`'s `regenerate`). Replaying the full P11
+build like `Codegen.lean`'s `--write` codegen pass). Replaying the full P11
 `(excluded, closing_T, repaired_π)` CEGAR closure (`reports/cegar_4pc.json`)
 inside the Lean kernel over its ~14.7M-state slice is future work this
 pebble does not claim.

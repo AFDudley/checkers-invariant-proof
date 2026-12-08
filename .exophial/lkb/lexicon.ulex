@@ -10,6 +10,9 @@ noun_sg('alternating-closure', 'alternating-closure', neutr).
 noun_sg('exit-boundary', 'exit-boundary', neutr).
 noun_sg('inductive-leakage', 'inductive-leakage', neutr).
 noun_sg('retrograde-oracle', 'retrograde-oracle', neutr).
+noun_sg('diagonal', 'diagonal', neutr).
+noun_sg('mask-expr', 'mask-expr', neutr).
+noun_sg('step-rel', 'step-rel', neutr).
 noun_sg('registry', 'registry', neutr).
 noun_sg('invariant', 'invariant', neutr).
 noun_sg('result', 'result', neutr).
