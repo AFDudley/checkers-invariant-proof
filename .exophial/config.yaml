@@ -4,7 +4,7 @@ poll_interval: 5
 inspect_interval: 5
 
 dispatcher:
-  max_workers: 2
+  max_workers: 16
   task_timeout: 3600
   backend: omp
   cgroup_parent: exophial-gate.slice
