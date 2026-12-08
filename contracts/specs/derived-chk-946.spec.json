@@ -1,0 +1,95 @@
+{
+  "id": "derived-chk-946",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a fleet-worker executes a benchmark-report then the fleet-worker reports a result.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check arch-fleet exits 1. scripts/fleet_schedule.py and scripts/reproduce_all.sh do not exist; ansible/provision_workers.yml omits numpy, zstandard, and pyyaml; and docs/process.md does not document GPU and fleet time-space scheduling across kelce, arcade, and marks.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check arch-fleet; it exits 1 with ok=false today and exits 0 with ok=true once satisfied.\nWhat constraints apply? State them in plain prose. Modify ONLY non-nix files: scripts/fleet_schedule.py (new), scripts/reproduce_all.sh (new), scripts/fleet_dispatch.py, ansible/provision_workers.yml, and docs/process.md (do NOT touch nix/* so zero environment-change conflict occurs). Specifically: (1) scripts/fleet_schedule.py: closed typed ComputeJob (cuda_retrograde, ml_train, bdd_aig_baseline, smt_cert, cegar_sweep), ResourceBudget, and PlacementDecision with live kelce nvidia-smi VRAM probing (preferring GPU 1 RTX 5070 ~10.7 GiB free when GPU 0 RTX 5090 is occupied by vLLM, selecting GPU 0 only when free VRAM >= required_mib + 1024, protected by exclusive per-GPU flock leases under /tmp/checkers-gpu-<idx>.lock for time-multiplexing), routing high-RAM parallel CPU jobs to arcade (32 vCPU / 123 GiB RAM under /home/rix/checkers-fleet), and routing single-thread high-IPC SAT/UNSAT proofs + large-RAM native arm64 CUDD (via ~/fleet-tools/dd-venv/bin/python3) + PyTorch MPS fallback to marks (Apple M4 Pro 14C / 64 GiB unified RAM). Expose CLI `plan --job <kind> [--vram-mib N] [--ram-gib M] [--mock-gpus JSON]` emitting deterministic JSON and `run --job <kind> ... -- <cmd>`; (2) scripts/reproduce_all.sh: executable dispatcher supporting `--report <name>` using native ~/fleet-tools/dd-venv when present; (3) scripts/fleet_dispatch.py: wire fleet_schedule.py placement and remote tool PATH (~/.local/bin + ~/.elan/bin + ~/fleet-tools/dd-venv/bin); (4) ansible/provision_workers.yml: fix contradictory become comments and add numpy, zstandard, pyyaml into dd-venv; (5) docs/process.md: document the Two-Zone Compute/Verify boundary and GPU/arcade/marks time-space schedule. Keep default bash scripts/gate.sh green.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) scripts/fleet_schedule.py, scripts/reproduce_all.sh, scripts/fleet_dispatch.py, ansible/provision_workers.yml, docs/process.md\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary owned by A1.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Lean core types owned by A1.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariants owned by A1.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Codegen owned by A3.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability already proved.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential checks owned by A3.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Implement GPU/arcade/marks time-space scheduler, reproduce_all.sh, and clean fleet/docs.",
+  "restatement": "If a fleet-worker X1 executes a benchmark-report then the fleet-worker X1 reports a result.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a fleet-worker X1 executes a benchmark-report then the fleet-worker X1 reports a result."
+    }
+  ],
+  "goal": "If a fleet-worker X1 executes a benchmark-report then the fleet-worker X1 reports a result.",
+  "acceptance_criteria": [
+    "If a fleet-worker X1 executes a benchmark-report then the fleet-worker X1 reports a result. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a fleet-worker X1 executes a benchmark-report then the fleet-worker X1 reports a result. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a fleet-worker X1 executes a benchmark-report then the fleet-worker X1 reports a result. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a fleet-worker X1 executes a benchmark-report then the fleet-worker X1 reports a result. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        }
+      ],
+      "timeout_seconds": 60,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "arch-fleet"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary owned by A1."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Lean core types owned by A1."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariants owned by A1."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Codegen owned by A3."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability already proved."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential checks owned by A3."
+    },
+    {
+      "acceptance": "Implement GPU/arcade/marks time-space scheduler, reproduce_all.sh, and clean fleet/docs.",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}
