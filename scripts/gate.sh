@@ -563,6 +563,11 @@ def check_arch_ml(root: Path) -> None:
     ):
         return
     data = json.loads((root / "reports/train_4pc.json").read_text(encoding="utf-8"))
+    surfaced.update({
+        "val_wld_accuracy": data.get("val_wld_accuracy"),
+        "sae_eval_split": data.get("sae_eval_split"),
+        "sae_reconstruction_mse_delta": data.get("sae_reconstruction_mse_delta"),
+    })
     if data.get("sae_eval_split") not in ("val", "validation"):
         fail("arch_ml_held_out_sae_eval", f"sae_eval_split={data.get('sae_eval_split')!r} must be 'val' or 'validation' (held-out), never 'train'")
         return
