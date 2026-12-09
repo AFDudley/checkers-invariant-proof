@@ -1,44 +1,37 @@
 {
   "candidates": [
     {
-      "id": "distilled_latent_30",
-      "latent_index": 30,
-      "latent_activation_frequency": 0.9994918699186992,
-      "shard_host": "local-process-1084",
+      "id": "stratum_00_1Mv1M",
+      "material_stratum": {
+        "label": "1Mv1M",
+        "order_index": 0,
+        "piece_count": 2,
+        "black_men": 1,
+        "black_kings": 0,
+        "white_men": 1,
+        "white_kings": 0
+      },
+      "latent_index": 0,
+      "latent_activation_frequency": 0.9044715447154471,
+      "shard_host": "local-process-602",
       "bitboard_expr": {
-        "lean": ".andE (.isSubset (.whiteMask) (.const 0xf000#32)) (.notE (.isEmpty (.and (.blackMask) (.const 0xf#32))))",
+        "lean": ".isEmpty (.and (.whiteMask) (.const 0xf000000#32))",
         "ast": {
-          "node": "andE",
-          "l": {
-            "node": "isSubset",
+          "node": "isEmpty",
+          "e": {
+            "node": "and",
             "l": {
               "node": "whiteMask"
             },
             "r": {
               "node": "const",
-              "value": 61440
-            }
-          },
-          "r": {
-            "node": "notE",
-            "e": {
-              "node": "isEmpty",
-              "e": {
-                "node": "and",
-                "l": {
-                  "node": "blackMask"
-                },
-                "r": {
-                  "node": "const",
-                  "value": 15
-                }
-              }
+              "value": 251658240
             }
           }
         }
       },
       "policy_expr": {
-        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.firstLegalMoveFrom (.blackMask) (.southWest) false))))",
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.southEast) false))))",
         "ast": {
           "node": "orElse",
           "primary": {
@@ -71,6 +64,2659 @@
                   "fromMask": {
                     "node": "blackMask"
                   },
+                  "dir": 2,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 42,
+        "total_exits": 70,
+        "stratum_transitions": 18,
+        "leaked_exits": 9,
+        "leakage_fraction": 0.17307692307692307
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 20,
+        "safety_precision": 0.95,
+        "stratum_recall": 0.8333333333333334
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 20,
+        "legal_moves": 20,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_02_1Kv1M",
+      "material_stratum": {
+        "label": "1Kv1M",
+        "order_index": 2,
+        "piece_count": 2,
+        "black_men": 0,
+        "black_kings": 1,
+        "white_men": 1,
+        "white_kings": 0
+      },
+      "latent_index": 39,
+      "latent_activation_frequency": 0.9974593495934959,
+      "shard_host": "local-process-604",
+      "bitboard_expr": {
+        "lean": ".isEmpty (.and (.whiteMask) (.const 0xf00000#32))",
+        "ast": {
+          "node": "isEmpty",
+          "e": {
+            "node": "and",
+            "l": {
+              "node": "whiteMask"
+            },
+            "r": {
+              "node": "const",
+              "value": 15728640
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.firstLegalMoveFrom (.blackMask) (.southWest) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 1,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 3,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 0,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 42,
+        "total_exits": 91,
+        "stratum_transitions": 13,
+        "leaked_exits": 2,
+        "leakage_fraction": 0.02564102564102564
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 21,
+        "safety_precision": 1.0,
+        "stratum_recall": 0.875
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 21,
+        "legal_moves": 21,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_03_1Kv1K",
+      "material_stratum": {
+        "label": "1Kv1K",
+        "order_index": 3,
+        "piece_count": 2,
+        "black_men": 0,
+        "black_kings": 1,
+        "white_men": 0,
+        "white_kings": 1
+      },
+      "latent_index": 68,
+      "latent_activation_frequency": 0.9949186991869918,
+      "shard_host": "local-process-602",
+      "bitboard_expr": {
+        "lean": ".isSubset (.whiteMask) (.const 0x88000011#32)",
+        "ast": {
+          "node": "isSubset",
+          "l": {
+            "node": "whiteMask"
+          },
+          "r": {
+            "node": "const",
+            "value": 2281701393
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.southEast) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 0,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 1,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 4,
+        "total_exits": 12,
+        "stratum_transitions": 0,
+        "leaked_exits": 2,
+        "leakage_fraction": 0.16666666666666666
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 2,
+        "safety_precision": 1.0,
+        "stratum_recall": 0.08333333333333333
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 2,
+        "legal_moves": 2,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_04_1Mv2M",
+      "material_stratum": {
+        "label": "1Mv2M",
+        "order_index": 4,
+        "piece_count": 3,
+        "black_men": 1,
+        "black_kings": 0,
+        "white_men": 2,
+        "white_kings": 0
+      },
+      "latent_index": 0,
+      "latent_activation_frequency": 0.9044715447154471,
+      "shard_host": "local-process-603",
+      "bitboard_expr": {
+        "lean": ".isEmpty (.and (.blackMask) (.const 0xf0000#32))",
+        "ast": {
+          "node": "isEmpty",
+          "e": {
+            "node": "and",
+            "l": {
+              "node": "blackMask"
+            },
+            "r": {
+              "node": "const",
+              "value": 983040
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.southEast) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 1,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 0,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 43,
+        "total_exits": 95,
+        "stratum_transitions": 22,
+        "leaked_exits": 8,
+        "leakage_fraction": 0.1095890410958904
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 22,
+        "safety_precision": 0.045454545454545456,
+        "stratum_recall": 0.9166666666666666
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 22,
+        "legal_moves": 22,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_05_1Mv1K1M",
+      "material_stratum": {
+        "label": "1Mv1K1M",
+        "order_index": 5,
+        "piece_count": 3,
+        "black_men": 1,
+        "black_kings": 0,
+        "white_men": 1,
+        "white_kings": 1
+      },
+      "latent_index": 0,
+      "latent_activation_frequency": 0.9044715447154471,
+      "shard_host": "local-process-604",
+      "bitboard_expr": {
+        "lean": ".isEmpty (.and (.blackMask) (.const 0xf0000#32))",
+        "ast": {
+          "node": "isEmpty",
+          "e": {
+            "node": "and",
+            "l": {
+              "node": "blackMask"
+            },
+            "r": {
+              "node": "const",
+              "value": 983040
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.southEast) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 0,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 1,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 44,
+        "total_exits": 128,
+        "stratum_transitions": 22,
+        "leaked_exits": 9,
+        "leakage_fraction": 0.08490566037735849
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 21,
+        "safety_precision": 0.14285714285714285,
+        "stratum_recall": 0.875
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 21,
+        "legal_moves": 21,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_06_1Mv2K",
+      "material_stratum": {
+        "label": "1Mv2K",
+        "order_index": 6,
+        "piece_count": 3,
+        "black_men": 1,
+        "black_kings": 0,
+        "white_men": 0,
+        "white_kings": 2
+      },
+      "latent_index": 130,
+      "latent_activation_frequency": 0.9959349593495935,
+      "shard_host": "local-process-602",
+      "bitboard_expr": {
+        "lean": ".isEmpty (.and (.blackMask) (.const 0x88000011#32))",
+        "ast": {
+          "node": "isEmpty",
+          "e": {
+            "node": "and",
+            "l": {
+              "node": "blackMask"
+            },
+            "r": {
+              "node": "const",
+              "value": 2281701393
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.southEast) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 0,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 1,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 44,
+        "total_exits": 144,
+        "stratum_transitions": 13,
+        "leaked_exits": 1,
+        "leakage_fraction": 0.007633587786259542
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 22,
+        "safety_precision": 0.09090909090909091,
+        "stratum_recall": 0.9166666666666666
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 22,
+        "legal_moves": 22,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_07_1Kv2M",
+      "material_stratum": {
+        "label": "1Kv2M",
+        "order_index": 7,
+        "piece_count": 3,
+        "black_men": 0,
+        "black_kings": 1,
+        "white_men": 2,
+        "white_kings": 0
+      },
+      "latent_index": 15,
+      "latent_activation_frequency": 0.9989837398373984,
+      "shard_host": "local-process-603",
+      "bitboard_expr": {
+        "lean": ".adjacent (.northEast) (.whiteMask) (.blackMask)",
+        "ast": {
+          "node": "adjacent",
+          "dir": 1,
+          "from": {
+            "node": "whiteMask"
+          },
+          "to": {
+            "node": "blackMask"
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.southEast) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 0,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 1,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 2,
+        "total_exits": 2,
+        "stratum_transitions": 2,
+        "leaked_exits": 0,
+        "leakage_fraction": null
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 2,
+        "safety_precision": 1.0,
+        "stratum_recall": 0.08333333333333333
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 2,
+        "legal_moves": 2,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_08_1Kv1K1M",
+      "material_stratum": {
+        "label": "1Kv1K1M",
+        "order_index": 8,
+        "piece_count": 3,
+        "black_men": 0,
+        "black_kings": 1,
+        "white_men": 1,
+        "white_kings": 1
+      },
+      "latent_index": 12,
+      "latent_activation_frequency": 0.9862804878048781,
+      "shard_host": "local-process-604",
+      "bitboard_expr": {
+        "lean": ".adjacent (.northWest) (.blackMask) (.whiteMask)",
+        "ast": {
+          "node": "adjacent",
+          "dir": 0,
+          "from": {
+            "node": "blackMask"
+          },
+          "to": {
+            "node": "whiteMask"
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.southEast) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 0,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 1,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 2,
+        "total_exits": 2,
+        "stratum_transitions": 2,
+        "leaked_exits": 0,
+        "leakage_fraction": null
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 1,
+        "safety_precision": 1.0,
+        "stratum_recall": 0.041666666666666664
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 1,
+        "legal_moves": 1,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_09_1Kv2K",
+      "material_stratum": {
+        "label": "1Kv2K",
+        "order_index": 9,
+        "piece_count": 3,
+        "black_men": 0,
+        "black_kings": 1,
+        "white_men": 0,
+        "white_kings": 2
+      },
+      "latent_index": 112,
+      "latent_activation_frequency": 0.8983739837398373,
+      "shard_host": "local-process-602",
+      "bitboard_expr": {
+        "lean": ".notE (.isEmpty (.and (.whiteMask) (.const 0xf000#32)))",
+        "ast": {
+          "node": "notE",
+          "e": {
+            "node": "isEmpty",
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "whiteMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 61440
+              }
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.southEast) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 0,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 1,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 10,
+        "total_exits": 41,
+        "stratum_transitions": 5,
+        "leaked_exits": 10,
+        "leakage_fraction": 0.2777777777777778
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 5,
+        "safety_precision": 0.6,
+        "stratum_recall": 0.20833333333333334
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 5,
+        "legal_moves": 5,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_10_2Mv1M",
+      "material_stratum": {
+        "label": "2Mv1M",
+        "order_index": 10,
+        "piece_count": 3,
+        "black_men": 2,
+        "black_kings": 0,
+        "white_men": 1,
+        "white_kings": 0
+      },
+      "latent_index": 0,
+      "latent_activation_frequency": 0.9044715447154471,
+      "shard_host": "local-process-603",
+      "bitboard_expr": {
+        "lean": ".orE (.isEmpty (.and (.whiteMask) (.const 0xf00000#32))) (.isEmpty (.and (.blackMask) (.const 0xf000000#32)))",
+        "ast": {
+          "node": "orE",
+          "l": {
+            "node": "isEmpty",
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "whiteMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 15728640
+              }
+            }
+          },
+          "r": {
+            "node": "isEmpty",
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "blackMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 251658240
+              }
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.southEast) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 1,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 0,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 47,
+        "total_exits": 117,
+        "stratum_transitions": 23,
+        "leaked_exits": 0,
+        "leakage_fraction": 0.0
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 24,
+        "safety_precision": 1.0,
+        "stratum_recall": 1.0
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 24,
+        "legal_moves": 24,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_11_2Mv1K",
+      "material_stratum": {
+        "label": "2Mv1K",
+        "order_index": 11,
+        "piece_count": 3,
+        "black_men": 2,
+        "black_kings": 0,
+        "white_men": 0,
+        "white_kings": 1
+      },
+      "latent_index": 12,
+      "latent_activation_frequency": 0.9862804878048781,
+      "shard_host": "local-process-604",
+      "bitboard_expr": {
+        "lean": ".adjacent (.northEast) (.whiteMask) (.blackMask)",
+        "ast": {
+          "node": "adjacent",
+          "dir": 1,
+          "from": {
+            "node": "whiteMask"
+          },
+          "to": {
+            "node": "blackMask"
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.southEast) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 1,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 0,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 2,
+        "total_exits": 4,
+        "stratum_transitions": 3,
+        "leaked_exits": 0,
+        "leakage_fraction": 0.0
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 1,
+        "safety_precision": 1.0,
+        "stratum_recall": 0.041666666666666664
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 1,
+        "legal_moves": 1,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_12_1K1Mv1M",
+      "material_stratum": {
+        "label": "1K1Mv1M",
+        "order_index": 12,
+        "piece_count": 3,
+        "black_men": 1,
+        "black_kings": 1,
+        "white_men": 1,
+        "white_kings": 0
+      },
+      "latent_index": 12,
+      "latent_activation_frequency": 0.9862804878048781,
+      "shard_host": "local-process-602",
+      "bitboard_expr": {
+        "lean": ".orE (.popcountAtMost 1#6 (.and (.blackMask) (.const 0xf000#32))) (.notE (.adjacent (.northWest) (.blackMask) (.whiteMask)))",
+        "ast": {
+          "node": "orE",
+          "l": {
+            "node": "popcountAtMost",
+            "bound": 1,
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "blackMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 61440
+              }
+            }
+          },
+          "r": {
+            "node": "notE",
+            "e": {
+              "node": "adjacent",
+              "dir": 0,
+              "from": {
+                "node": "blackMask"
+              },
+              "to": {
+                "node": "whiteMask"
+              }
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.southEast) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 0,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 1,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 47,
+        "total_exits": 142,
+        "stratum_transitions": 13,
+        "leaked_exits": 0,
+        "leakage_fraction": 0.0
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 23,
+        "safety_precision": 1.0,
+        "stratum_recall": 0.9583333333333334
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 23,
+        "legal_moves": 23,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_13_1K1Mv1K",
+      "material_stratum": {
+        "label": "1K1Mv1K",
+        "order_index": 13,
+        "piece_count": 3,
+        "black_men": 1,
+        "black_kings": 1,
+        "white_men": 0,
+        "white_kings": 1
+      },
+      "latent_index": 112,
+      "latent_activation_frequency": 0.8983739837398373,
+      "shard_host": "local-process-604",
+      "bitboard_expr": {
+        "lean": ".orE (.isEmpty (.and (.whiteMask) (.const 0xf000#32))) (.isEmpty (.and (.blackMask) (.const 0xf0000#32)))",
+        "ast": {
+          "node": "orE",
+          "l": {
+            "node": "isEmpty",
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "whiteMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 61440
+              }
+            }
+          },
+          "r": {
+            "node": "isEmpty",
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "blackMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 983040
+              }
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.southEast) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 1,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 0,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 46,
+        "total_exits": 161,
+        "stratum_transitions": 7,
+        "leaked_exits": 5,
+        "leakage_fraction": 0.032467532467532464
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 23,
+        "safety_precision": 1.0,
+        "stratum_recall": 0.9583333333333334
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 23,
+        "legal_moves": 23,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_14_2Kv1M",
+      "material_stratum": {
+        "label": "2Kv1M",
+        "order_index": 14,
+        "piece_count": 3,
+        "black_men": 0,
+        "black_kings": 2,
+        "white_men": 1,
+        "white_kings": 0
+      },
+      "latent_index": 0,
+      "latent_activation_frequency": 0.9044715447154471,
+      "shard_host": "local-process-603",
+      "bitboard_expr": {
+        "lean": ".orE (.isEmpty (.and (.whiteMask) (.const 0xf000000#32))) (.isEmpty (.and (.blackMask) (.const 0xf#32)))",
+        "ast": {
+          "node": "orE",
+          "l": {
+            "node": "isEmpty",
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "whiteMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 251658240
+              }
+            }
+          },
+          "r": {
+            "node": "isEmpty",
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "blackMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 15
+              }
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.firstLegalMoveFrom (.blackMask) (.southWest) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 1,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 3,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 0,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 46,
+        "total_exits": 160,
+        "stratum_transitions": 8,
+        "leaked_exits": 0,
+        "leakage_fraction": 0.0
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 23,
+        "safety_precision": 1.0,
+        "stratum_recall": 0.9583333333333334
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 23,
+        "legal_moves": 23,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_15_2Kv1K",
+      "material_stratum": {
+        "label": "2Kv1K",
+        "order_index": 15,
+        "piece_count": 3,
+        "black_men": 0,
+        "black_kings": 2,
+        "white_men": 0,
+        "white_kings": 1
+      },
+      "latent_index": 44,
+      "latent_activation_frequency": 0.9903455284552846,
+      "shard_host": "local-process-602",
+      "bitboard_expr": {
+        "lean": ".orE (.isEmpty (.and (.whiteMask) (.const 0xf00000#32))) (.isEmpty (.and (.blackMask) (.const 0xf000000#32)))",
+        "ast": {
+          "node": "orE",
+          "l": {
+            "node": "isEmpty",
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "whiteMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 15728640
+              }
+            }
+          },
+          "r": {
+            "node": "isEmpty",
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "blackMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 251658240
+              }
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.firstLegalMoveFrom (.blackMask) (.northEast) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 0,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 2,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 1,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 46,
+        "total_exits": 179,
+        "stratum_transitions": 6,
+        "leaked_exits": 4,
+        "leakage_fraction": 0.023121387283236993
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 23,
+        "safety_precision": 1.0,
+        "stratum_recall": 0.9583333333333334
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 23,
+        "legal_moves": 23,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_16_1Mv3M",
+      "material_stratum": {
+        "label": "1Mv3M",
+        "order_index": 16,
+        "piece_count": 4,
+        "black_men": 1,
+        "black_kings": 0,
+        "white_men": 3,
+        "white_kings": 0
+      },
+      "latent_index": 22,
+      "latent_activation_frequency": 0.9954268292682927,
+      "shard_host": "local-process-604",
+      "bitboard_expr": {
+        "lean": ".notE (.adjacent (.northEast) (.blackMask) (.whiteMask))",
+        "ast": {
+          "node": "notE",
+          "e": {
+            "node": "adjacent",
+            "dir": 1,
+            "from": {
+              "node": "blackMask"
+            },
+            "to": {
+              "node": "whiteMask"
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.southEast) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 0,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 1,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 44,
+        "total_exits": 134,
+        "stratum_transitions": 16,
+        "leaked_exits": 4,
+        "leakage_fraction": 0.03389830508474576
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 20,
+        "safety_precision": 0.0,
+        "stratum_recall": 0.8333333333333334
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 20,
+        "legal_moves": 20,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_17_1Mv1K2M",
+      "material_stratum": {
+        "label": "1Mv1K2M",
+        "order_index": 17,
+        "piece_count": 4,
+        "black_men": 1,
+        "black_kings": 0,
+        "white_men": 2,
+        "white_kings": 1
+      },
+      "latent_index": 22,
+      "latent_activation_frequency": 0.9954268292682927,
+      "shard_host": "local-process-603",
+      "bitboard_expr": {
+        "lean": ".adjacent (.northWest) (.whiteMask) (.blackMask)",
+        "ast": {
+          "node": "adjacent",
+          "dir": 0,
+          "from": {
+            "node": "whiteMask"
+          },
+          "to": {
+            "node": "blackMask"
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.southEast) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 0,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 1,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 3,
+        "total_exits": 12,
+        "stratum_transitions": 2,
+        "leaked_exits": 6,
+        "leakage_fraction": 0.6
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 2,
+        "safety_precision": 0.0,
+        "stratum_recall": 0.08333333333333333
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 2,
+        "legal_moves": 2,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_19_1Mv3K",
+      "material_stratum": {
+        "label": "1Mv3K",
+        "order_index": 19,
+        "piece_count": 4,
+        "black_men": 1,
+        "black_kings": 0,
+        "white_men": 0,
+        "white_kings": 3
+      },
+      "latent_index": 7,
+      "latent_activation_frequency": 0.9974593495934959,
+      "shard_host": "local-process-603",
+      "bitboard_expr": {
+        "lean": ".orE (.popcountAtMost 1#6 (.and (.whiteMask) (.const 0xf0000000#32))) (.isEmpty (.and (.blackMask) (.const 0x88000011#32)))",
+        "ast": {
+          "node": "orE",
+          "l": {
+            "node": "popcountAtMost",
+            "bound": 1,
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "whiteMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 4026531840
+              }
+            }
+          },
+          "r": {
+            "node": "isEmpty",
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "blackMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 2281701393
+              }
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.southEast) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 0,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 1,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 46,
+        "total_exits": 198,
+        "stratum_transitions": 12,
+        "leaked_exits": 0,
+        "leakage_fraction": 0.0
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 23,
+        "safety_precision": 0.0,
+        "stratum_recall": 0.9583333333333334
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 23,
+        "legal_moves": 23,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_20_1Kv3M",
+      "material_stratum": {
+        "label": "1Kv3M",
+        "order_index": 20,
+        "piece_count": 4,
+        "black_men": 0,
+        "black_kings": 1,
+        "white_men": 3,
+        "white_kings": 0
+      },
+      "latent_index": 22,
+      "latent_activation_frequency": 0.9954268292682927,
+      "shard_host": "local-process-604",
+      "bitboard_expr": {
+        "lean": ".orE (.popcountAtMost 1#6 (.and (.whiteMask) (.const 0xf0000000#32))) (.notE (.adjacent (.southWest) (.blackMask) (.whiteMask)))",
+        "ast": {
+          "node": "orE",
+          "l": {
+            "node": "popcountAtMost",
+            "bound": 1,
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "whiteMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 4026531840
+              }
+            }
+          },
+          "r": {
+            "node": "notE",
+            "e": {
+              "node": "adjacent",
+              "dir": 2,
+              "from": {
+                "node": "blackMask"
+              },
+              "to": {
+                "node": "whiteMask"
+              }
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.southEast) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 1,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 0,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 47,
+        "total_exits": 158,
+        "stratum_transitions": 17,
+        "leaked_exits": 0,
+        "leakage_fraction": 0.0
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 23,
+        "safety_precision": 0.0,
+        "stratum_recall": 0.9583333333333334
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 23,
+        "legal_moves": 23,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_21_1Kv1K2M",
+      "material_stratum": {
+        "label": "1Kv1K2M",
+        "order_index": 21,
+        "piece_count": 4,
+        "black_men": 0,
+        "black_kings": 1,
+        "white_men": 2,
+        "white_kings": 1
+      },
+      "latent_index": 319,
+      "latent_activation_frequency": 0.7688008130081301,
+      "shard_host": "local-process-602",
+      "bitboard_expr": {
+        "lean": ".orE (.isEmpty (.and (.whiteMask) (.const 0xf#32))) (.isEmpty (.and (.blackMask) (.const 0xf#32)))",
+        "ast": {
+          "node": "orE",
+          "l": {
+            "node": "isEmpty",
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "whiteMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 15
+              }
+            }
+          },
+          "r": {
+            "node": "isEmpty",
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "blackMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 15
+              }
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.firstLegalMoveFrom (.blackMask) (.southEast) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 0,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 2,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 1,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 47,
+        "total_exits": 171,
+        "stratum_transitions": 16,
+        "leaked_exits": 0,
+        "leakage_fraction": 0.0
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 24,
+        "safety_precision": 0.0,
+        "stratum_recall": 1.0
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 24,
+        "legal_moves": 24,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_22_1Kv2K1M",
+      "material_stratum": {
+        "label": "1Kv2K1M",
+        "order_index": 22,
+        "piece_count": 4,
+        "black_men": 0,
+        "black_kings": 1,
+        "white_men": 1,
+        "white_kings": 2
+      },
+      "latent_index": 143,
+      "latent_activation_frequency": 0.9786585365853658,
+      "shard_host": "local-process-603",
+      "bitboard_expr": {
+        "lean": ".isSubset (.blackMask) (.const 0xf000#32)",
+        "ast": {
+          "node": "isSubset",
+          "l": {
+            "node": "blackMask"
+          },
+          "r": {
+            "node": "const",
+            "value": 61440
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.southEast) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 0,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 1,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 4,
+        "total_exits": 13,
+        "stratum_transitions": 2,
+        "leaked_exits": 0,
+        "leakage_fraction": 0.0
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 1,
+        "safety_precision": 0.0,
+        "stratum_recall": 0.041666666666666664
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 1,
+        "legal_moves": 1,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_23_1Kv3K",
+      "material_stratum": {
+        "label": "1Kv3K",
+        "order_index": 23,
+        "piece_count": 4,
+        "black_men": 0,
+        "black_kings": 1,
+        "white_men": 0,
+        "white_kings": 3
+      },
+      "latent_index": 167,
+      "latent_activation_frequency": 0.9207317073170732,
+      "shard_host": "local-process-604",
+      "bitboard_expr": {
+        "lean": ".orE (.popcountAtMost 1#6 (.and (.whiteMask) (.const 0xf0000#32))) (.isEmpty (.and (.blackMask) (.const 0xf0000000#32)))",
+        "ast": {
+          "node": "orE",
+          "l": {
+            "node": "popcountAtMost",
+            "bound": 1,
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "whiteMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 983040
+              }
+            }
+          },
+          "r": {
+            "node": "isEmpty",
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "blackMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 4026531840
+              }
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.firstLegalMoveFrom (.blackMask) (.northEast) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 2,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 3,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 0,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 1,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 47,
+        "total_exits": 242,
+        "stratum_transitions": 8,
+        "leaked_exits": 0,
+        "leakage_fraction": 0.0
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 23,
+        "safety_precision": 0.0,
+        "stratum_recall": 0.9583333333333334
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 23,
+        "legal_moves": 23,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_24_2Mv2M",
+      "material_stratum": {
+        "label": "2Mv2M",
+        "order_index": 24,
+        "piece_count": 4,
+        "black_men": 2,
+        "black_kings": 0,
+        "white_men": 2,
+        "white_kings": 0
+      },
+      "latent_index": 12,
+      "latent_activation_frequency": 0.9862804878048781,
+      "shard_host": "local-process-603",
+      "bitboard_expr": {
+        "lean": ".notE (.adjacent (.northEast) (.blackMask) (.whiteMask))",
+        "ast": {
+          "node": "notE",
+          "e": {
+            "node": "adjacent",
+            "dir": 1,
+            "from": {
+              "node": "blackMask"
+            },
+            "to": {
+              "node": "whiteMask"
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.southEast) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 1,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 0,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 43,
+        "total_exits": 135,
+        "stratum_transitions": 30,
+        "leaked_exits": 4,
+        "leakage_fraction": 0.0380952380952381
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 22,
+        "safety_precision": 1.0,
+        "stratum_recall": 0.9166666666666666
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 22,
+        "legal_moves": 22,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_25_2Mv1K1M",
+      "material_stratum": {
+        "label": "2Mv1K1M",
+        "order_index": 25,
+        "piece_count": 4,
+        "black_men": 2,
+        "black_kings": 0,
+        "white_men": 1,
+        "white_kings": 1
+      },
+      "latent_index": 44,
+      "latent_activation_frequency": 0.9903455284552846,
+      "shard_host": "local-process-602",
+      "bitboard_expr": {
+        "lean": ".orE (.isEmpty (.and (.whiteMask) (.const 0xf00000#32))) (.isEmpty (.and (.blackMask) (.const 0xf#32)))",
+        "ast": {
+          "node": "orE",
+          "l": {
+            "node": "isEmpty",
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "whiteMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 15728640
+              }
+            }
+          },
+          "r": {
+            "node": "isEmpty",
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "blackMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 15
+              }
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.southEast) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 1,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 0,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 45,
+        "total_exits": 154,
+        "stratum_transitions": 28,
+        "leaked_exits": 4,
+        "leakage_fraction": 0.031746031746031744
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 22,
+        "safety_precision": 0.9545454545454546,
+        "stratum_recall": 0.9166666666666666
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 22,
+        "legal_moves": 22,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_26_2Mv2K",
+      "material_stratum": {
+        "label": "2Mv2K",
+        "order_index": 26,
+        "piece_count": 4,
+        "black_men": 2,
+        "black_kings": 0,
+        "white_men": 0,
+        "white_kings": 2
+      },
+      "latent_index": 33,
+      "latent_activation_frequency": 0.9923780487804879,
+      "shard_host": "local-process-604",
+      "bitboard_expr": {
+        "lean": ".notE (.isEmpty (.and (.blackMask) (.const 0xf000#32)))",
+        "ast": {
+          "node": "notE",
+          "e": {
+            "node": "isEmpty",
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "blackMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 61440
+              }
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.southEast) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 0,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 1,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 8,
+        "total_exits": 30,
+        "stratum_transitions": 5,
+        "leaked_exits": 2,
+        "leakage_fraction": 0.08
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 4,
+        "safety_precision": 0.75,
+        "stratum_recall": 0.16666666666666666
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 4,
+        "legal_moves": 4,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_27_1K1Mv2M",
+      "material_stratum": {
+        "label": "1K1Mv2M",
+        "order_index": 27,
+        "piece_count": 4,
+        "black_men": 1,
+        "black_kings": 1,
+        "white_men": 2,
+        "white_kings": 0
+      },
+      "latent_index": 14,
+      "latent_activation_frequency": 0.7007113821138211,
+      "shard_host": "local-process-603",
+      "bitboard_expr": {
+        "lean": ".popcountAtMost 1#6 (.and (.whiteMask) (.const 0xf0000000#32))",
+        "ast": {
+          "node": "popcountAtMost",
+          "bound": 1,
+          "e": {
+            "node": "and",
+            "l": {
+              "node": "whiteMask"
+            },
+            "r": {
+              "node": "const",
+              "value": 4026531840
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.firstLegalMoveFrom (.blackMask) (.southWest) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 1,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 0,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
                   "dir": 3,
                   "isJump": false
                 },
@@ -88,29 +2734,829 @@
         }
       },
       "inductive_leakage": {
-        "states_in_fortress": 30,
-        "total_exits": 112,
-        "leaked_exits": 55,
-        "leakage_fraction": 0.49107142857142855
+        "states_in_fortress": 47,
+        "total_exits": 146,
+        "stratum_transitions": 19,
+        "leaked_exits": 0,
+        "leakage_fraction": 0.0
       },
       "safety": {
-        "black_turn_states_evaluated": 984,
-        "black_turn_fortress_states": 15,
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 24,
         "safety_precision": 1.0,
-        "target_slice_recall": 0.014242115971515769
+        "stratum_recall": 1.0
       },
       "legal_move_rate": {
-        "black_turn_fortress_states": 15,
-        "legal_moves": 15,
+        "black_turn_fortress_states": 24,
+        "legal_moves": 24,
         "legal_move_rate": 1.0
       },
       "lean_validated": true
     },
     {
-      "id": "distilled_latent_116",
-      "latent_index": 116,
-      "latent_activation_frequency": 0.9994918699186992,
-      "shard_host": "local-process-1085",
+      "id": "stratum_29_1K1Mv2K",
+      "material_stratum": {
+        "label": "1K1Mv2K",
+        "order_index": 29,
+        "piece_count": 4,
+        "black_men": 1,
+        "black_kings": 1,
+        "white_men": 0,
+        "white_kings": 2
+      },
+      "latent_index": 177,
+      "latent_activation_frequency": 0.9989837398373984,
+      "shard_host": "local-process-602",
+      "bitboard_expr": {
+        "lean": ".orE (.popcountAtMost 1#6 (.and (.blackMask) (.const 0xf0#32))) (.isEmpty (.and (.whiteMask) (.const 0xf0#32)))",
+        "ast": {
+          "node": "orE",
+          "l": {
+            "node": "popcountAtMost",
+            "bound": 1,
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "blackMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 240
+              }
+            }
+          },
+          "r": {
+            "node": "isEmpty",
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "whiteMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 240
+              }
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.firstLegalMoveFrom (.blackMask) (.southWest) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 1,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 0,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 47,
+        "total_exits": 182,
+        "stratum_transitions": 20,
+        "leaked_exits": 0,
+        "leakage_fraction": 0.0
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 24,
+        "safety_precision": 1.0,
+        "stratum_recall": 1.0
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 24,
+        "legal_moves": 24,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_30_2Kv2M",
+      "material_stratum": {
+        "label": "2Kv2M",
+        "order_index": 30,
+        "piece_count": 4,
+        "black_men": 0,
+        "black_kings": 2,
+        "white_men": 2,
+        "white_kings": 0
+      },
+      "latent_index": 0,
+      "latent_activation_frequency": 0.9044715447154471,
+      "shard_host": "local-process-603",
+      "bitboard_expr": {
+        "lean": ".orE (.isEmpty (.and (.blackMask) (.const 0xf000#32))) (.isEmpty (.and (.whiteMask) (.const 0xf000000#32)))",
+        "ast": {
+          "node": "orE",
+          "l": {
+            "node": "isEmpty",
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "blackMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 61440
+              }
+            }
+          },
+          "r": {
+            "node": "isEmpty",
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "whiteMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 251658240
+              }
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.northWest) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 1,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 3,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 0,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 46,
+        "total_exits": 178,
+        "stratum_transitions": 29,
+        "leaked_exits": 6,
+        "leakage_fraction": 0.040268456375838924
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 24,
+        "safety_precision": 1.0,
+        "stratum_recall": 1.0
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 24,
+        "legal_moves": 24,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_31_2Kv1K1M",
+      "material_stratum": {
+        "label": "2Kv1K1M",
+        "order_index": 31,
+        "piece_count": 4,
+        "black_men": 0,
+        "black_kings": 2,
+        "white_men": 1,
+        "white_kings": 1
+      },
+      "latent_index": 14,
+      "latent_activation_frequency": 0.7007113821138211,
+      "shard_host": "local-process-604",
+      "bitboard_expr": {
+        "lean": ".orE (.popcountAtMost 1#6 (.and (.whiteMask) (.const 0xf00#32))) (.notE (.adjacent (.northWest) (.blackMask) (.whiteMask)))",
+        "ast": {
+          "node": "orE",
+          "l": {
+            "node": "popcountAtMost",
+            "bound": 1,
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "whiteMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 3840
+              }
+            }
+          },
+          "r": {
+            "node": "notE",
+            "e": {
+              "node": "adjacent",
+              "dir": 0,
+              "from": {
+                "node": "blackMask"
+              },
+              "to": {
+                "node": "whiteMask"
+              }
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.southEast) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 0,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 1,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 47,
+        "total_exits": 190,
+        "stratum_transitions": 13,
+        "leaked_exits": 0,
+        "leakage_fraction": 0.0
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 24,
+        "safety_precision": 1.0,
+        "stratum_recall": 1.0
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 24,
+        "legal_moves": 24,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_32_2Kv2K",
+      "material_stratum": {
+        "label": "2Kv2K",
+        "order_index": 32,
+        "piece_count": 4,
+        "black_men": 0,
+        "black_kings": 2,
+        "white_men": 0,
+        "white_kings": 2
+      },
+      "latent_index": 12,
+      "latent_activation_frequency": 0.9862804878048781,
+      "shard_host": "local-process-602",
+      "bitboard_expr": {
+        "lean": ".notE (.isEmpty (.and (.blackMask) (.const 0xf999999f#32)))",
+        "ast": {
+          "node": "notE",
+          "e": {
+            "node": "isEmpty",
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "blackMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 4187593119
+              }
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.firstLegalMoveFrom (.blackMask) (.southWest) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 1,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 3,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 0,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 43,
+        "total_exits": 188,
+        "stratum_transitions": 11,
+        "leaked_exits": 9,
+        "leakage_fraction": 0.05084745762711865
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 21,
+        "safety_precision": 1.0,
+        "stratum_recall": 0.875
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 21,
+        "legal_moves": 21,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_33_3Mv1M",
+      "material_stratum": {
+        "label": "3Mv1M",
+        "order_index": 33,
+        "piece_count": 4,
+        "black_men": 3,
+        "black_kings": 0,
+        "white_men": 1,
+        "white_kings": 0
+      },
+      "latent_index": 180,
+      "latent_activation_frequency": 0.9979674796747967,
+      "shard_host": "local-process-604",
+      "bitboard_expr": {
+        "lean": ".orE (.popcountAtMost 1#6 (.and (.blackMask) (.const 0xf00#32))) (.notE (.isEmpty (.and (.blackMask) (.const 0xf999999f#32))))",
+        "ast": {
+          "node": "orE",
+          "l": {
+            "node": "popcountAtMost",
+            "bound": 1,
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "blackMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 3840
+              }
+            }
+          },
+          "r": {
+            "node": "notE",
+            "e": {
+              "node": "isEmpty",
+              "e": {
+                "node": "and",
+                "l": {
+                  "node": "blackMask"
+                },
+                "r": {
+                  "node": "const",
+                  "value": 4187593119
+                }
+              }
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.southEast) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 1,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 0,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 47,
+        "total_exits": 149,
+        "stratum_transitions": 34,
+        "leaked_exits": 1,
+        "leakage_fraction": 0.008695652173913044
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 24,
+        "safety_precision": 1.0,
+        "stratum_recall": 1.0
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 24,
+        "legal_moves": 24,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_34_3Mv1K",
+      "material_stratum": {
+        "label": "3Mv1K",
+        "order_index": 34,
+        "piece_count": 4,
+        "black_men": 3,
+        "black_kings": 0,
+        "white_men": 0,
+        "white_kings": 1
+      },
+      "latent_index": 15,
+      "latent_activation_frequency": 0.9989837398373984,
+      "shard_host": "local-process-603",
+      "bitboard_expr": {
+        "lean": ".popcountAtMost 1#6 (.and (.blackMask) (.const 0xf00#32))",
+        "ast": {
+          "node": "popcountAtMost",
+          "bound": 1,
+          "e": {
+            "node": "and",
+            "l": {
+              "node": "blackMask"
+            },
+            "r": {
+              "node": "const",
+              "value": 3840
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.southEast) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 0,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 1,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 47,
+        "total_exits": 150,
+        "stratum_transitions": 23,
+        "leaked_exits": 1,
+        "leakage_fraction": 0.007874015748031496
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 24,
+        "safety_precision": 1.0,
+        "stratum_recall": 1.0
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 24,
+        "legal_moves": 24,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_35_1K2Mv1M",
+      "material_stratum": {
+        "label": "1K2Mv1M",
+        "order_index": 35,
+        "piece_count": 4,
+        "black_men": 2,
+        "black_kings": 1,
+        "white_men": 1,
+        "white_kings": 0
+      },
+      "latent_index": 172,
+      "latent_activation_frequency": 0.9979674796747967,
+      "shard_host": "local-process-602",
+      "bitboard_expr": {
+        "lean": ".orE (.isEmpty (.and (.blackMask) (.const 0xf0000000#32))) (.isEmpty (.and (.whiteMask) (.const 0xf000#32)))",
+        "ast": {
+          "node": "orE",
+          "l": {
+            "node": "isEmpty",
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "blackMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 4026531840
+              }
+            }
+          },
+          "r": {
+            "node": "isEmpty",
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "whiteMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 61440
+              }
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.firstLegalMoveFrom (.blackMask) (.southWest) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 1,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 0,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 47,
+        "total_exits": 168,
+        "stratum_transitions": 24,
+        "leaked_exits": 1,
+        "leakage_fraction": 0.006944444444444444
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 23,
+        "safety_precision": 1.0,
+        "stratum_recall": 0.9583333333333334
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 23,
+        "legal_moves": 23,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_36_1K2Mv1K",
+      "material_stratum": {
+        "label": "1K2Mv1K",
+        "order_index": 36,
+        "piece_count": 4,
+        "black_men": 2,
+        "black_kings": 1,
+        "white_men": 0,
+        "white_kings": 1
+      },
+      "latent_index": 175,
+      "latent_activation_frequency": 0.9888211382113821,
+      "shard_host": "local-process-604",
       "bitboard_expr": {
         "lean": ".notE (.adjacent (.northEast) (.blackMask) (.whiteMask))",
         "ast": {
@@ -178,52 +3624,283 @@
         }
       },
       "inductive_leakage": {
-        "states_in_fortress": 1817,
-        "total_exits": 6707,
-        "leaked_exits": 235,
-        "leakage_fraction": 0.035038019979126284
+        "states_in_fortress": 44,
+        "total_exits": 196,
+        "stratum_transitions": 10,
+        "leaked_exits": 4,
+        "leakage_fraction": 0.021505376344086023
       },
       "safety": {
-        "black_turn_states_evaluated": 984,
-        "black_turn_fortress_states": 915,
-        "safety_precision": 0.6491803278688525,
-        "target_slice_recall": 0.9298780487804879
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 24,
+        "safety_precision": 1.0,
+        "stratum_recall": 1.0
       },
       "legal_move_rate": {
-        "black_turn_fortress_states": 915,
-        "legal_moves": 915,
+        "black_turn_fortress_states": 24,
+        "legal_moves": 24,
         "legal_move_rate": 1.0
       },
       "lean_validated": true
     },
     {
-      "id": "distilled_latent_195",
-      "latent_index": 195,
-      "latent_activation_frequency": 0.9994918699186992,
-      "shard_host": "local-process-1086",
+      "id": "stratum_37_2K1Mv1M",
+      "material_stratum": {
+        "label": "2K1Mv1M",
+        "order_index": 37,
+        "piece_count": 4,
+        "black_men": 1,
+        "black_kings": 2,
+        "white_men": 1,
+        "white_kings": 0
+      },
+      "latent_index": 22,
+      "latent_activation_frequency": 0.9954268292682927,
+      "shard_host": "local-process-603",
       "bitboard_expr": {
-        "lean": ".andE (.isSubset (.whiteMask) (.const 0xf000#32)) (.adjacent (.northWest) (.blackMask) (.whiteMask))",
+        "lean": ".orE (.popcountAtMost 1#6 (.and (.blackMask) (.const 0xf#32))) (.notE (.adjacent (.northWest) (.blackMask) (.whiteMask)))",
         "ast": {
-          "node": "andE",
+          "node": "orE",
           "l": {
-            "node": "isSubset",
-            "l": {
-              "node": "whiteMask"
-            },
-            "r": {
-              "node": "const",
-              "value": 61440
+            "node": "popcountAtMost",
+            "bound": 1,
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "blackMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 15
+              }
             }
           },
           "r": {
-            "node": "adjacent",
-            "dir": 0,
-            "from": {
-              "node": "blackMask"
-            },
-            "to": {
-              "node": "whiteMask"
+            "node": "notE",
+            "e": {
+              "node": "adjacent",
+              "dir": 0,
+              "from": {
+                "node": "blackMask"
+              },
+              "to": {
+                "node": "whiteMask"
+              }
             }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.southEast) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 0,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 1,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 47,
+        "total_exits": 175,
+        "stratum_transitions": 14,
+        "leaked_exits": 0,
+        "leakage_fraction": 0.0
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 24,
+        "safety_precision": 1.0,
+        "stratum_recall": 1.0
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 24,
+        "legal_moves": 24,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_38_2K1Mv1K",
+      "material_stratum": {
+        "label": "2K1Mv1K",
+        "order_index": 38,
+        "piece_count": 4,
+        "black_men": 1,
+        "black_kings": 2,
+        "white_men": 0,
+        "white_kings": 1
+      },
+      "latent_index": 175,
+      "latent_activation_frequency": 0.9888211382113821,
+      "shard_host": "local-process-602",
+      "bitboard_expr": {
+        "lean": ".orE (.notE (.adjacent (.northEast) (.blackMask) (.whiteMask))) (.popcountAtMost 1#6 (.and (.blackMask) (.const 0xf00000#32)))",
+        "ast": {
+          "node": "orE",
+          "l": {
+            "node": "notE",
+            "e": {
+              "node": "adjacent",
+              "dir": 1,
+              "from": {
+                "node": "blackMask"
+              },
+              "to": {
+                "node": "whiteMask"
+              }
+            }
+          },
+          "r": {
+            "node": "popcountAtMost",
+            "bound": 1,
+            "e": {
+              "node": "and",
+              "l": {
+                "node": "blackMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 15728640
+              }
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.firstLegalMoveFrom (.blackMask) (.southWest) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 1,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 0,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 47,
+        "total_exits": 240,
+        "stratum_transitions": 12,
+        "leaked_exits": 1,
+        "leakage_fraction": 0.0043859649122807015
+      },
+      "safety": {
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 24,
+        "safety_precision": 1.0,
+        "stratum_recall": 1.0
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 24,
+        "legal_moves": 24,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "stratum_39_3Kv1M",
+      "material_stratum": {
+        "label": "3Kv1M",
+        "order_index": 39,
+        "piece_count": 4,
+        "black_men": 0,
+        "black_kings": 3,
+        "white_men": 1,
+        "white_kings": 0
+      },
+      "latent_index": 130,
+      "latent_activation_frequency": 0.9959349593495935,
+      "shard_host": "local-process-604",
+      "bitboard_expr": {
+        "lean": ".isSubset (.whiteMask) (.const 0xf0000000#32)",
+        "ast": {
+          "node": "isSubset",
+          "l": {
+            "node": "whiteMask"
+          },
+          "r": {
+            "node": "const",
+            "value": 4026531840
           }
         }
       },
@@ -278,404 +3955,53 @@
         }
       },
       "inductive_leakage": {
-        "states_in_fortress": 9,
-        "total_exits": 19,
-        "leaked_exits": 15,
-        "leakage_fraction": 0.7894736842105263
+        "states_in_fortress": 10,
+        "total_exits": 80,
+        "stratum_transitions": 1,
+        "leaked_exits": 2,
+        "leakage_fraction": 0.02531645569620253
       },
       "safety": {
-        "black_turn_states_evaluated": 984,
-        "black_turn_fortress_states": 5,
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 8,
         "safety_precision": 1.0,
-        "target_slice_recall": 0.00508130081300813
+        "stratum_recall": 0.3333333333333333
       },
       "legal_move_rate": {
-        "black_turn_fortress_states": 5,
-        "legal_moves": 5,
+        "black_turn_fortress_states": 8,
+        "legal_moves": 8,
         "legal_move_rate": 1.0
       },
       "lean_validated": true
     },
     {
-      "id": "distilled_latent_223",
-      "latent_index": 223,
-      "latent_activation_frequency": 0.9994918699186992,
-      "shard_host": "local-process-1084",
+      "id": "stratum_40_3Kv1K",
+      "material_stratum": {
+        "label": "3Kv1K",
+        "order_index": 40,
+        "piece_count": 4,
+        "black_men": 0,
+        "black_kings": 3,
+        "white_men": 0,
+        "white_kings": 1
+      },
+      "latent_index": 175,
+      "latent_activation_frequency": 0.9888211382113821,
+      "shard_host": "local-process-603",
       "bitboard_expr": {
-        "lean": ".adjacent (.northWest) (.blackMask) (.whiteMask)",
-        "ast": {
-          "node": "adjacent",
-          "dir": 0,
-          "from": {
-            "node": "blackMask"
-          },
-          "to": {
-            "node": "whiteMask"
-          }
-        }
-      },
-      "policy_expr": {
-        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.northWest) false))))",
-        "ast": {
-          "node": "orElse",
-          "primary": {
-            "node": "firstLegalJump"
-          },
-          "fallback": {
-            "node": "orElse",
-            "primary": {
-              "node": "firstLegalMoveFrom",
-              "fromMask": {
-                "node": "blackMask"
-              },
-              "dir": 1,
-              "isJump": false
-            },
-            "fallback": {
-              "node": "orElse",
-              "primary": {
-                "node": "firstLegalMoveFrom",
-                "fromMask": {
-                  "node": "blackMask"
-                },
-                "dir": 3,
-                "isJump": false
-              },
-              "fallback": {
-                "node": "orElse",
-                "primary": {
-                  "node": "firstLegalMoveFrom",
-                  "fromMask": {
-                    "node": "blackMask"
-                  },
-                  "dir": 2,
-                  "isJump": false
-                },
-                "fallback": {
-                  "node": "firstLegalMoveFrom",
-                  "fromMask": {
-                    "node": "blackMask"
-                  },
-                  "dir": 0,
-                  "isJump": false
-                }
-              }
-            }
-          }
-        }
-      },
-      "inductive_leakage": {
-        "states_in_fortress": 150,
-        "total_exits": 269,
-        "leaked_exits": 178,
-        "leakage_fraction": 0.6617100371747212
-      },
-      "safety": {
-        "black_turn_states_evaluated": 984,
-        "black_turn_fortress_states": 74,
-        "safety_precision": 0.7162162162162162,
-        "target_slice_recall": 0.07426246185147507
-      },
-      "legal_move_rate": {
-        "black_turn_fortress_states": 74,
-        "legal_moves": 74,
-        "legal_move_rate": 1.0
-      },
-      "lean_validated": true
-    },
-    {
-      "id": "distilled_latent_336",
-      "latent_index": 336,
-      "latent_activation_frequency": 0.9994918699186992,
-      "shard_host": "local-process-1086",
-      "bitboard_expr": {
-        "lean": ".popcountAtMost 2#6 (.and (.whiteMask) (.const 0xf999999f#32))",
-        "ast": {
-          "node": "popcountAtMost",
-          "bound": 2,
-          "e": {
-            "node": "and",
-            "l": {
-              "node": "whiteMask"
-            },
-            "r": {
-              "node": "const",
-              "value": 4187593119
-            }
-          }
-        }
-      },
-      "policy_expr": {
-        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.firstLegalMoveFrom (.blackMask) (.southWest) false))))",
-        "ast": {
-          "node": "orElse",
-          "primary": {
-            "node": "firstLegalJump"
-          },
-          "fallback": {
-            "node": "orElse",
-            "primary": {
-              "node": "firstLegalMoveFrom",
-              "fromMask": {
-                "node": "blackMask"
-              },
-              "dir": 0,
-              "isJump": false
-            },
-            "fallback": {
-              "node": "orElse",
-              "primary": {
-                "node": "firstLegalMoveFrom",
-                "fromMask": {
-                  "node": "blackMask"
-                },
-                "dir": 1,
-                "isJump": false
-              },
-              "fallback": {
-                "node": "orElse",
-                "primary": {
-                  "node": "firstLegalMoveFrom",
-                  "fromMask": {
-                    "node": "blackMask"
-                  },
-                  "dir": 3,
-                  "isJump": false
-                },
-                "fallback": {
-                  "node": "firstLegalMoveFrom",
-                  "fromMask": {
-                    "node": "blackMask"
-                  },
-                  "dir": 2,
-                  "isJump": false
-                }
-              }
-            }
-          }
-        }
-      },
-      "inductive_leakage": {
-        "states_in_fortress": 1895,
-        "total_exits": 6672,
-        "leaked_exits": 71,
-        "leakage_fraction": 0.010641486810551559
-      },
-      "safety": {
-        "black_turn_states_evaluated": 984,
-        "black_turn_fortress_states": 946,
-        "safety_precision": 0.6807610993657506,
-        "target_slice_recall": 0.9613821138211383
-      },
-      "legal_move_rate": {
-        "black_turn_fortress_states": 946,
-        "legal_moves": 946,
-        "legal_move_rate": 1.0
-      },
-      "lean_validated": true
-    },
-    {
-      "id": "distilled_latent_301",
-      "latent_index": 301,
-      "latent_activation_frequency": 0.9994918699186992,
-      "shard_host": "local-process-1085",
-      "bitboard_expr": {
-        "lean": ".popcountAtMost 1#6 (.and (.whiteMask) (.const 0xf0000000#32))",
-        "ast": {
-          "node": "popcountAtMost",
-          "bound": 1,
-          "e": {
-            "node": "and",
-            "l": {
-              "node": "whiteMask"
-            },
-            "r": {
-              "node": "const",
-              "value": 4026531840
-            }
-          }
-        }
-      },
-      "policy_expr": {
-        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.firstLegalMoveFrom (.blackMask) (.southWest) false))))",
-        "ast": {
-          "node": "orElse",
-          "primary": {
-            "node": "firstLegalJump"
-          },
-          "fallback": {
-            "node": "orElse",
-            "primary": {
-              "node": "firstLegalMoveFrom",
-              "fromMask": {
-                "node": "blackMask"
-              },
-              "dir": 0,
-              "isJump": false
-            },
-            "fallback": {
-              "node": "orElse",
-              "primary": {
-                "node": "firstLegalMoveFrom",
-                "fromMask": {
-                  "node": "blackMask"
-                },
-                "dir": 1,
-                "isJump": false
-              },
-              "fallback": {
-                "node": "orElse",
-                "primary": {
-                  "node": "firstLegalMoveFrom",
-                  "fromMask": {
-                    "node": "blackMask"
-                  },
-                  "dir": 3,
-                  "isJump": false
-                },
-                "fallback": {
-                  "node": "firstLegalMoveFrom",
-                  "fromMask": {
-                    "node": "blackMask"
-                  },
-                  "dir": 2,
-                  "isJump": false
-                }
-              }
-            }
-          }
-        }
-      },
-      "inductive_leakage": {
-        "states_in_fortress": 1949,
-        "total_exits": 6868,
-        "leaked_exits": 16,
-        "leakage_fraction": 0.0023296447291788003
-      },
-      "safety": {
-        "black_turn_states_evaluated": 984,
-        "black_turn_fortress_states": 977,
-        "safety_precision": 0.6581371545547595,
-        "target_slice_recall": 0.9938962360122076
-      },
-      "legal_move_rate": {
-        "black_turn_fortress_states": 977,
-        "legal_moves": 977,
-        "legal_move_rate": 1.0
-      },
-      "lean_validated": true
-    },
-    {
-      "id": "distilled_latent_302",
-      "latent_index": 302,
-      "latent_activation_frequency": 0.9994918699186992,
-      "shard_host": "local-process-1084",
-      "bitboard_expr": {
-        "lean": ".popcountAtMost 1#6 (.and (.whiteMask) (.const 0xf00000#32))",
-        "ast": {
-          "node": "popcountAtMost",
-          "bound": 1,
-          "e": {
-            "node": "and",
-            "l": {
-              "node": "whiteMask"
-            },
-            "r": {
-              "node": "const",
-              "value": 15728640
-            }
-          }
-        }
-      },
-      "policy_expr": {
-        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.firstLegalMoveFrom (.blackMask) (.southWest) false))))",
-        "ast": {
-          "node": "orElse",
-          "primary": {
-            "node": "firstLegalJump"
-          },
-          "fallback": {
-            "node": "orElse",
-            "primary": {
-              "node": "firstLegalMoveFrom",
-              "fromMask": {
-                "node": "blackMask"
-              },
-              "dir": 0,
-              "isJump": false
-            },
-            "fallback": {
-              "node": "orElse",
-              "primary": {
-                "node": "firstLegalMoveFrom",
-                "fromMask": {
-                  "node": "blackMask"
-                },
-                "dir": 1,
-                "isJump": false
-              },
-              "fallback": {
-                "node": "orElse",
-                "primary": {
-                  "node": "firstLegalMoveFrom",
-                  "fromMask": {
-                    "node": "blackMask"
-                  },
-                  "dir": 3,
-                  "isJump": false
-                },
-                "fallback": {
-                  "node": "firstLegalMoveFrom",
-                  "fromMask": {
-                    "node": "blackMask"
-                  },
-                  "dir": 2,
-                  "isJump": false
-                }
-              }
-            }
-          }
-        }
-      },
-      "inductive_leakage": {
-        "states_in_fortress": 1944,
-        "total_exits": 6864,
-        "leaked_exits": 53,
-        "leakage_fraction": 0.007721445221445221
-      },
-      "safety": {
-        "black_turn_states_evaluated": 984,
-        "black_turn_fortress_states": 972,
-        "safety_precision": 0.661522633744856,
-        "target_slice_recall": 0.9888097660223805
-      },
-      "legal_move_rate": {
-        "black_turn_fortress_states": 972,
-        "legal_moves": 972,
-        "legal_move_rate": 1.0
-      },
-      "lean_validated": true
-    },
-    {
-      "id": "distilled_latent_276",
-      "latent_index": 276,
-      "latent_activation_frequency": 0.9994918699186992,
-      "shard_host": "local-process-1086",
-      "bitboard_expr": {
-        "lean": ".orE (.popcountAtMost 1#6 (.and (.whiteMask) (.const 0x6666660#32))) (.isEmpty (.and (.blackMask) (.const 0x88000011#32)))",
+        "lean": ".orE (.notE (.adjacent (.southEast) (.blackMask) (.whiteMask))) (.isEmpty (.and (.blackMask) (.const 0x88000011#32)))",
         "ast": {
           "node": "orE",
           "l": {
-            "node": "popcountAtMost",
-            "bound": 1,
+            "node": "notE",
             "e": {
-              "node": "and",
-              "l": {
-                "node": "whiteMask"
+              "node": "adjacent",
+              "dir": 3,
+              "from": {
+                "node": "blackMask"
               },
-              "r": {
-                "node": "const",
-                "value": 107374176
+              "to": {
+                "node": "whiteMask"
               }
             }
           },
@@ -695,7 +4021,7 @@
         }
       },
       "policy_expr": {
-        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.firstLegalMoveFrom (.blackMask) (.southWest) false))))",
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.firstLegalMoveFrom (.blackMask) (.northWest) false))))",
         "ast": {
           "node": "orElse",
           "primary": {
@@ -708,7 +4034,7 @@
               "fromMask": {
                 "node": "blackMask"
               },
-              "dir": 0,
+              "dir": 3,
               "isJump": false
             },
             "fallback": {
@@ -718,7 +4044,7 @@
                 "fromMask": {
                   "node": "blackMask"
                 },
-                "dir": 1,
+                "dir": 2,
                 "isJump": false
               },
               "fallback": {
@@ -728,7 +4054,7 @@
                   "fromMask": {
                     "node": "blackMask"
                   },
-                  "dir": 3,
+                  "dir": 1,
                   "isJump": false
                 },
                 "fallback": {
@@ -736,7 +4062,7 @@
                   "fromMask": {
                     "node": "blackMask"
                   },
-                  "dir": 2,
+                  "dir": 0,
                   "isJump": false
                 }
               }
@@ -745,35 +4071,449 @@
         }
       },
       "inductive_leakage": {
-        "states_in_fortress": 1931,
-        "total_exits": 6794,
-        "leaked_exits": 55,
-        "leakage_fraction": 0.008095378274948484
+        "states_in_fortress": 46,
+        "total_exits": 261,
+        "stratum_transitions": 2,
+        "leaked_exits": 0,
+        "leakage_fraction": 0.0
       },
       "safety": {
-        "black_turn_states_evaluated": 984,
-        "black_turn_fortress_states": 962,
-        "safety_precision": 0.659043659043659,
-        "target_slice_recall": 0.9786368260427264
+        "black_turn_states_evaluated": 24,
+        "black_turn_fortress_states": 24,
+        "safety_precision": 1.0,
+        "stratum_recall": 1.0
       },
       "legal_move_rate": {
-        "black_turn_fortress_states": 962,
-        "legal_moves": 962,
+        "black_turn_fortress_states": 24,
+        "legal_moves": 24,
         "legal_move_rate": 1.0
       },
       "lean_validated": true
     }
   ],
   "leakage_ranked": [
-    "distilled_latent_30",
-    "distilled_latent_195",
-    "distilled_latent_223",
-    "distilled_latent_336",
-    "distilled_latent_302",
-    "distilled_latent_276",
-    "distilled_latent_301",
-    "distilled_latent_116"
+    "stratum_10_2Mv1M",
+    "stratum_27_1K1Mv2M",
+    "stratum_29_1K1Mv2K",
+    "stratum_31_2Kv1K1M",
+    "stratum_37_2K1Mv1M",
+    "stratum_40_3Kv1K",
+    "stratum_12_1K1Mv1M",
+    "stratum_14_2Kv1M",
+    "stratum_11_2Mv1K",
+    "stratum_38_2K1Mv1K",
+    "stratum_35_1K2Mv1M",
+    "stratum_34_3Mv1K",
+    "stratum_33_3Mv1M",
+    "stratum_36_1K2Mv1K",
+    "stratum_15_2Kv1K",
+    "stratum_39_3Kv1M",
+    "stratum_02_1Kv1M",
+    "stratum_13_1K1Mv1K",
+    "stratum_24_2Mv2M",
+    "stratum_30_2Kv2M",
+    "stratum_32_2Kv2K",
+    "stratum_03_1Kv1K",
+    "stratum_07_1Kv2M",
+    "stratum_08_1Kv1K1M",
+    "stratum_25_2Mv1K1M",
+    "stratum_00_1Mv1M",
+    "stratum_26_2Mv2K",
+    "stratum_09_1Kv2K",
+    "stratum_05_1Mv1K1M",
+    "stratum_06_1Mv2K",
+    "stratum_04_1Mv2M",
+    "stratum_21_1Kv1K2M",
+    "stratum_19_1Mv3K",
+    "stratum_20_1Kv3M",
+    "stratum_23_1Kv3K",
+    "stratum_22_1Kv2K1M",
+    "stratum_16_1Mv3M",
+    "stratum_17_1Mv1K2M"
   ],
+  "strata": [
+    {
+      "label": "1Mv1M",
+      "order_index": 0,
+      "piece_count": 2,
+      "black_men": 1,
+      "black_kings": 0,
+      "white_men": 1,
+      "white_kings": 0,
+      "candidate_id": "stratum_00_1Mv1M"
+    },
+    {
+      "label": "1Kv1M",
+      "order_index": 2,
+      "piece_count": 2,
+      "black_men": 0,
+      "black_kings": 1,
+      "white_men": 1,
+      "white_kings": 0,
+      "candidate_id": "stratum_02_1Kv1M"
+    },
+    {
+      "label": "1Kv1K",
+      "order_index": 3,
+      "piece_count": 2,
+      "black_men": 0,
+      "black_kings": 1,
+      "white_men": 0,
+      "white_kings": 1,
+      "candidate_id": "stratum_03_1Kv1K"
+    },
+    {
+      "label": "1Mv2M",
+      "order_index": 4,
+      "piece_count": 3,
+      "black_men": 1,
+      "black_kings": 0,
+      "white_men": 2,
+      "white_kings": 0,
+      "candidate_id": "stratum_04_1Mv2M"
+    },
+    {
+      "label": "1Mv1K1M",
+      "order_index": 5,
+      "piece_count": 3,
+      "black_men": 1,
+      "black_kings": 0,
+      "white_men": 1,
+      "white_kings": 1,
+      "candidate_id": "stratum_05_1Mv1K1M"
+    },
+    {
+      "label": "1Mv2K",
+      "order_index": 6,
+      "piece_count": 3,
+      "black_men": 1,
+      "black_kings": 0,
+      "white_men": 0,
+      "white_kings": 2,
+      "candidate_id": "stratum_06_1Mv2K"
+    },
+    {
+      "label": "1Kv2M",
+      "order_index": 7,
+      "piece_count": 3,
+      "black_men": 0,
+      "black_kings": 1,
+      "white_men": 2,
+      "white_kings": 0,
+      "candidate_id": "stratum_07_1Kv2M"
+    },
+    {
+      "label": "1Kv1K1M",
+      "order_index": 8,
+      "piece_count": 3,
+      "black_men": 0,
+      "black_kings": 1,
+      "white_men": 1,
+      "white_kings": 1,
+      "candidate_id": "stratum_08_1Kv1K1M"
+    },
+    {
+      "label": "1Kv2K",
+      "order_index": 9,
+      "piece_count": 3,
+      "black_men": 0,
+      "black_kings": 1,
+      "white_men": 0,
+      "white_kings": 2,
+      "candidate_id": "stratum_09_1Kv2K"
+    },
+    {
+      "label": "2Mv1M",
+      "order_index": 10,
+      "piece_count": 3,
+      "black_men": 2,
+      "black_kings": 0,
+      "white_men": 1,
+      "white_kings": 0,
+      "candidate_id": "stratum_10_2Mv1M"
+    },
+    {
+      "label": "2Mv1K",
+      "order_index": 11,
+      "piece_count": 3,
+      "black_men": 2,
+      "black_kings": 0,
+      "white_men": 0,
+      "white_kings": 1,
+      "candidate_id": "stratum_11_2Mv1K"
+    },
+    {
+      "label": "1K1Mv1M",
+      "order_index": 12,
+      "piece_count": 3,
+      "black_men": 1,
+      "black_kings": 1,
+      "white_men": 1,
+      "white_kings": 0,
+      "candidate_id": "stratum_12_1K1Mv1M"
+    },
+    {
+      "label": "1K1Mv1K",
+      "order_index": 13,
+      "piece_count": 3,
+      "black_men": 1,
+      "black_kings": 1,
+      "white_men": 0,
+      "white_kings": 1,
+      "candidate_id": "stratum_13_1K1Mv1K"
+    },
+    {
+      "label": "2Kv1M",
+      "order_index": 14,
+      "piece_count": 3,
+      "black_men": 0,
+      "black_kings": 2,
+      "white_men": 1,
+      "white_kings": 0,
+      "candidate_id": "stratum_14_2Kv1M"
+    },
+    {
+      "label": "2Kv1K",
+      "order_index": 15,
+      "piece_count": 3,
+      "black_men": 0,
+      "black_kings": 2,
+      "white_men": 0,
+      "white_kings": 1,
+      "candidate_id": "stratum_15_2Kv1K"
+    },
+    {
+      "label": "1Mv3M",
+      "order_index": 16,
+      "piece_count": 4,
+      "black_men": 1,
+      "black_kings": 0,
+      "white_men": 3,
+      "white_kings": 0,
+      "candidate_id": "stratum_16_1Mv3M"
+    },
+    {
+      "label": "1Mv1K2M",
+      "order_index": 17,
+      "piece_count": 4,
+      "black_men": 1,
+      "black_kings": 0,
+      "white_men": 2,
+      "white_kings": 1,
+      "candidate_id": "stratum_17_1Mv1K2M"
+    },
+    {
+      "label": "1Mv3K",
+      "order_index": 19,
+      "piece_count": 4,
+      "black_men": 1,
+      "black_kings": 0,
+      "white_men": 0,
+      "white_kings": 3,
+      "candidate_id": "stratum_19_1Mv3K"
+    },
+    {
+      "label": "1Kv3M",
+      "order_index": 20,
+      "piece_count": 4,
+      "black_men": 0,
+      "black_kings": 1,
+      "white_men": 3,
+      "white_kings": 0,
+      "candidate_id": "stratum_20_1Kv3M"
+    },
+    {
+      "label": "1Kv1K2M",
+      "order_index": 21,
+      "piece_count": 4,
+      "black_men": 0,
+      "black_kings": 1,
+      "white_men": 2,
+      "white_kings": 1,
+      "candidate_id": "stratum_21_1Kv1K2M"
+    },
+    {
+      "label": "1Kv2K1M",
+      "order_index": 22,
+      "piece_count": 4,
+      "black_men": 0,
+      "black_kings": 1,
+      "white_men": 1,
+      "white_kings": 2,
+      "candidate_id": "stratum_22_1Kv2K1M"
+    },
+    {
+      "label": "1Kv3K",
+      "order_index": 23,
+      "piece_count": 4,
+      "black_men": 0,
+      "black_kings": 1,
+      "white_men": 0,
+      "white_kings": 3,
+      "candidate_id": "stratum_23_1Kv3K"
+    },
+    {
+      "label": "2Mv2M",
+      "order_index": 24,
+      "piece_count": 4,
+      "black_men": 2,
+      "black_kings": 0,
+      "white_men": 2,
+      "white_kings": 0,
+      "candidate_id": "stratum_24_2Mv2M"
+    },
+    {
+      "label": "2Mv1K1M",
+      "order_index": 25,
+      "piece_count": 4,
+      "black_men": 2,
+      "black_kings": 0,
+      "white_men": 1,
+      "white_kings": 1,
+      "candidate_id": "stratum_25_2Mv1K1M"
+    },
+    {
+      "label": "2Mv2K",
+      "order_index": 26,
+      "piece_count": 4,
+      "black_men": 2,
+      "black_kings": 0,
+      "white_men": 0,
+      "white_kings": 2,
+      "candidate_id": "stratum_26_2Mv2K"
+    },
+    {
+      "label": "1K1Mv2M",
+      "order_index": 27,
+      "piece_count": 4,
+      "black_men": 1,
+      "black_kings": 1,
+      "white_men": 2,
+      "white_kings": 0,
+      "candidate_id": "stratum_27_1K1Mv2M"
+    },
+    {
+      "label": "1K1Mv2K",
+      "order_index": 29,
+      "piece_count": 4,
+      "black_men": 1,
+      "black_kings": 1,
+      "white_men": 0,
+      "white_kings": 2,
+      "candidate_id": "stratum_29_1K1Mv2K"
+    },
+    {
+      "label": "2Kv2M",
+      "order_index": 30,
+      "piece_count": 4,
+      "black_men": 0,
+      "black_kings": 2,
+      "white_men": 2,
+      "white_kings": 0,
+      "candidate_id": "stratum_30_2Kv2M"
+    },
+    {
+      "label": "2Kv1K1M",
+      "order_index": 31,
+      "piece_count": 4,
+      "black_men": 0,
+      "black_kings": 2,
+      "white_men": 1,
+      "white_kings": 1,
+      "candidate_id": "stratum_31_2Kv1K1M"
+    },
+    {
+      "label": "2Kv2K",
+      "order_index": 32,
+      "piece_count": 4,
+      "black_men": 0,
+      "black_kings": 2,
+      "white_men": 0,
+      "white_kings": 2,
+      "candidate_id": "stratum_32_2Kv2K"
+    },
+    {
+      "label": "3Mv1M",
+      "order_index": 33,
+      "piece_count": 4,
+      "black_men": 3,
+      "black_kings": 0,
+      "white_men": 1,
+      "white_kings": 0,
+      "candidate_id": "stratum_33_3Mv1M"
+    },
+    {
+      "label": "3Mv1K",
+      "order_index": 34,
+      "piece_count": 4,
+      "black_men": 3,
+      "black_kings": 0,
+      "white_men": 0,
+      "white_kings": 1,
+      "candidate_id": "stratum_34_3Mv1K"
+    },
+    {
+      "label": "1K2Mv1M",
+      "order_index": 35,
+      "piece_count": 4,
+      "black_men": 2,
+      "black_kings": 1,
+      "white_men": 1,
+      "white_kings": 0,
+      "candidate_id": "stratum_35_1K2Mv1M"
+    },
+    {
+      "label": "1K2Mv1K",
+      "order_index": 36,
+      "piece_count": 4,
+      "black_men": 2,
+      "black_kings": 1,
+      "white_men": 0,
+      "white_kings": 1,
+      "candidate_id": "stratum_36_1K2Mv1K"
+    },
+    {
+      "label": "2K1Mv1M",
+      "order_index": 37,
+      "piece_count": 4,
+      "black_men": 1,
+      "black_kings": 2,
+      "white_men": 1,
+      "white_kings": 0,
+      "candidate_id": "stratum_37_2K1Mv1M"
+    },
+    {
+      "label": "2K1Mv1K",
+      "order_index": 38,
+      "piece_count": 4,
+      "black_men": 1,
+      "black_kings": 2,
+      "white_men": 0,
+      "white_kings": 1,
+      "candidate_id": "stratum_38_2K1Mv1K"
+    },
+    {
+      "label": "3Kv1M",
+      "order_index": 39,
+      "piece_count": 4,
+      "black_men": 0,
+      "black_kings": 3,
+      "white_men": 1,
+      "white_kings": 0,
+      "candidate_id": "stratum_39_3Kv1M"
+    },
+    {
+      "label": "3Kv1K",
+      "order_index": 40,
+      "piece_count": 4,
+      "black_men": 0,
+      "black_kings": 3,
+      "white_men": 0,
+      "white_kings": 1,
+      "candidate_id": "stratum_40_3Kv1K"
+    }
+  ],
+  "strata_count": 38,
   "corpus_size": 1968,
   "corpus_piece_counts": [
     2,
@@ -785,9 +4525,9 @@
   "sae_latent_dim": 384,
   "checkpoint_sha256": "dfb370b6eb994e985465b2e83a6b586e599ff2fb3df79e7495d6f14083a626c6",
   "shard_hosts": [
-    "local-process-1084",
-    "local-process-1085",
-    "local-process-1086"
+    "local-process-602",
+    "local-process-603",
+    "local-process-604"
   ],
   "ir_sha256": "ab7aa2899441c12549f1512f28f6b81524396b3afcaaa997e87554cfc5247b91"
 }
