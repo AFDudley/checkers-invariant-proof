@@ -1,0 +1,119 @@
+{
+  "id": "derived-chk-fbf",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a cegar-loop closes an exit-boundary then the cegar-loop reports a pareto-frontier.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check hyp-cegar exits 1 with ok=false. In reports/cegar_4pc.json, all 8 SAE-distilled candidates report policy_supported false and refinement_passes 0, and reports/witness_4pc.json covers only 120 3-piece boards.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check hyp-cegar; it exits 1 with ok=false today and exits 0 with ok=true, policy_combinators_supported=true, excluded_boards=0, unclosed_exits=0, and witness_piece_count=4 once satisfied.\nWhat constraints apply? State them in plain prose. Modify cpp/cegar/cegar_close.cpp, cegar/hybrid_cegar.py, reports/cegar_4pc.json, and reports/witness_4pc.json. Strictly include cpp/generated/checkers_ir.cuh with zero duplicate move generators. Specifically: (1) Implement full evaluation of CheckersCore symbolic PolicyExpr combinators (firstLegalJump, firstLegalMoveFrom, orElse, ite, choose) in cpp/cegar/cegar_close.cpp and cegar/hybrid_cegar.py, deleting the policy_supported: false skip path AND deleting the hardcoded 120-board 2K-vs-1K 3-piece fallback candidate; (2) Implement bottom-up material-stratified closed-loop CEGIS across exact (bm, bk, wm, wk) strata (2pc -> 3pc -> 4pc): when closing stratum M, transitions into already-certified lower strata M2 count as closed boundary entries, and counterexamples (true losses inside F_M or unsafe/leaking exits from F_M union T_M) feed back iteratively to refine F_M and pi_M ASTs over multiple passes with zero hash blacklisting (excluded_boards == 0) and full closure of all outgoing transitions from T_M; (3) Close genuine 4-piece target weak solutions (covering real 4-piece canonical single-root openings from reports/slices_4pc.json, with witness_piece_count == 4), serialize the closed 4-piece (F, pi, T, start_state) witness to reports/witness_4pc.json, and write reports/cegar_4pc.json with bottom_up_stratified: true, policy_combinators_supported: true, excluded_boards: 0, unclosed_exits: 0, closing_T_fully_verified: true, witness_piece_count: 4, and current ir_sha256.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) cpp/cegar/cegar_close.cpp, cegar/hybrid_cegar.py, reports/cegar_4pc.json, reports/witness_4pc.json\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary already fixed.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Closed Lean core types already landed.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariants already landed.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Codegen already landed.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability already proved.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential checks already landed.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Implement symbolic PolicyExpr evaluation and bottom-up material-stratified closed-loop CEGIS emitting genuine 4-piece closed witnesses.",
+  "restatement": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier."
+    }
+  ],
+  "goal": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier.",
+  "acceptance_criteria": [
+    "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "policy_combinators_supported",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "excluded_boards",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "unclosed_exits",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "witness_piece_count",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": 4
+        }
+      ],
+      "timeout_seconds": 120,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "hyp-cegar"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary already fixed."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Closed Lean core types already landed."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariants already landed."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Codegen already landed."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability already proved."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential checks already landed."
+    },
+    {
+      "acceptance": "Implement symbolic PolicyExpr evaluation and bottom-up material-stratified closed-loop CEGIS emitting genuine 4-piece closed witnesses.",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-005"
+  ]
+}
