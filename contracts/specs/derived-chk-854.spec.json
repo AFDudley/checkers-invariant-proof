@@ -1,0 +1,101 @@
+{
+  "id": "derived-chk-854",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a hybrid-proof certifies a lrat-certificate then the hybrid-proof reports a benchmark-report.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check hyp-disk exits 1 with ok=false, and reports/disk_comparison_4pc.json does not exist.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check hyp-disk; it exits 1 with ok=false today and exits 0 with ok=true and disk_comparison_complete=true once satisfied.\nWhat constraints apply? State them in plain prose. Modify baselines/run_baselines.py, scripts/write_cert_4pc.py, lean/CheckersProofs/Slice4pc.lean, lean/CheckersProofs/generated/*, reports/baselines_4pc.json, reports/cert_4pc.json, and create reports/disk_comparison_4pc.json conforming to contracts/hyp_schema.json. Specifically: (1) Measure ACTUAL on-disk byte sizes (not node-count estimates!) by serializing every exact representation to temp files (raw tablebase bytes, zstd -19 compressed bytes, dd.cudd serialized BDD dump bytes, Berkeley ABC minimized .aig file bytes, depth-8 CART model + exact error-repair table T bytes, and H3 closed HybridProof (F, pi, T) + Codegen QF_BV LRAT certificate bytes) on IDENTICAL target slices: BOTH (a) 4pc_single_root_10 (the exact reachable closed game graph of the 10 canonical 4-piece single-root openings from reports/slices_4pc.json) AND (b) 4pc_all_draws (all 12,817,672 non-degenerate 4-piece states, plus per-stratum breakdown); (2) Certify H3 real 4-piece witness from reports/witness_4pc.json in lean/CheckersProofs/Slice4pc.lean using Codegen QF_BV Bitwuzla UNSAT + Lean bv_check/bv_decide LRAT with ZERO sorryAx and ZERO _native.native_decide; (3) Emit reports/disk_comparison_4pc.json with explicit_raw_bytes, explicit_zstd_bytes, cudd_bdd_bytes, abc_aig_bytes, hand_crafted_plus_repair_bytes, hybrid_proof_plus_lrat_bytes, bitwuzla_unsat_seconds, lrat_bytes, disk_comparison_complete: true, and current ir_sha256 (do NOT commit large binary .aig/.bdd files into git; measure their real serialized on-disk byte counts and SHA-256 digests cleanly).\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) baselines/run_baselines.py, scripts/write_cert_4pc.py, reports/disk_comparison_4pc.json, reports/cert_4pc.json\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary already fixed.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Closed Lean core types already landed.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariants already landed.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Codegen already landed.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability already proved.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential checks already landed.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Measure actual on-disk byte sizes across all baselines and certify H3 real 4-piece witness on identical slices.",
+  "restatement": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report."
+    }
+  ],
+  "goal": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report.",
+  "acceptance_criteria": [
+    "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "disk_comparison_complete",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 120,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "hyp-disk"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary already fixed."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Closed Lean core types already landed."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariants already landed."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Codegen already landed."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability already proved."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential checks already landed."
+    },
+    {
+      "acceptance": "Measure actual on-disk byte sizes across all baselines and certify H3 real 4-piece witness on identical slices.",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}
