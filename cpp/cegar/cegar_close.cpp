@@ -1,38 +1,53 @@
-// P11 bidirectional hybrid CEGAR exit-boundary closure (`cegar/hybrid_cegar.py`,
+// P11 bidirectional exit-boundary closure over F union T (`cegar/hybrid_cegar.py`,
 // `glossary.md`'s `hybrid-proof`/`exit-boundary`/`alternating-closure`).
 //
 // Consumes strictly `cpp/generated/checkers_ir.cuh`'s Lean-generated atomic
 // transition primitives via `cpp/retrograde/board_rank.hpp`'s
 // `generateFullTurnSuccessorsTagged` -- zero hand-written move generation
 // anywhere in this file (`CHK-003`, `docs/process.md` Stratum 5). Move
-// generation for every one of the <=4-piece slice's 14,722,182 `(board,
-// turn)` states is computed exactly ONCE into a flat tagged CSR edge list
-// (`buildTaggedEdges`), shared read-only by every P10 candidate's closure
-// pass below -- the expensive part (`checkers_apply`/`checkers_has_any_jump`
-// chaining) never re-runs per candidate or per CEGAR pass, so the
-// per-candidate fixpoint (`closeCandidate`) is pure array arithmetic over
-// that one CSR, with ZERO Python-level move generation anywhere in the P11
-// pipeline (`cegar/hybrid_cegar.py` only evaluates each candidate's real
-// `BitboardExpr`/`PolicyExpr` -- the thing under test -- and hands the
-// resulting membership/move arrays to this binary).
+// generation for every one of the slice's `(board, turn)` states is computed
+// exactly ONCE into a flat tagged CSR edge list (`buildTaggedEdges`), shared
+// read-only by every candidate's closure pass below.
 //
-// Exhaustive, not sampled: every pass below scans every board still
-// surviving in a candidate's `F`, never a bounded subsample
-// (`EXIT_BOUNDARY_SAMPLE` is deleted, not shrunk). The per-candidate pass
-// bound (`maxPasses = boardsInFInitial + 2`) is a PROVEN sufficient bound,
-// not a guessed cap: each pass that changes anything excludes at least one
-// previously-surviving board, and `excluded` only grows, so no candidate
-// can take more passes than it has boards before reaching a true fixpoint;
-// exceeding the bound is therefore a genuine defect, reported as a fatal
-// error (never silently truncated).
+// This file is strictly a VERIFIER, never a repair tool: `hybrid_cegar.py`
+// (P11) is the only place a candidate's `F`/`pi` AST is ever refined (atom
+// conjunction on a true-loss counterexample); this binary never silently
+// patches a failing candidate. It is given an `F` the caller has ALREADY
+// checked is oracle-safe board-by-board (`true_loss_boards` below is a
+// defensive re-check that FATALS if that precondition is violated, never a
+// value to react to), and a `pi` resolved entirely in Python from the real
+// `PolicyExpr` AST (`chosenFrom`/`chosenDir`/`chosenIsJump`, one real legal
+// move per board, never re-derived or overridden here). Given those two
+// closed inputs, `closeCandidate` runs the genuine bidirectional fixpoint:
+// repeatedly scanning every board currently covered by `F` or already
+// admitted into the finite closing table `T` for BOTH obligations --
+// White's real move must stay inside `F union T` (`WhiteClosure`), and
+// Black's real `pi`-chosen move must too (`BlackClosure`) -- admitting a
+// newly-discovered safe landing state into `T` (the oracle's own
+// classification is the sole arbiter of "safe": `d.cls != CLS_LOSS`/
+// `CLS_WIN` as appropriate) and iterating until no pass adds anything.
+// Deleted entirely (never present anywhere below): an upfront oracle
+// pre-filter, a per-board hash-blacklist exclusion array, and a per-board
+// "try a different move instead" policy-override table -- a board or move
+// this fixpoint cannot place inside `F union T` is reported as a genuine
+// `unresolved_exits` count, never silently patched around.
+//
+// Exhaustive, not sampled: every pass below scans every board F or T
+// currently covers, never a bounded subsample. The fixpoint pass bound
+// (`d.numStates + 2`) is a proven sufficient bound, not a guessed cap: each
+// pass that changes anything admits at least one new state into `T`, T only
+// grows, and `|T| <= d.numStates`, so no candidate can take more passes than
+// that before reaching a true fixpoint; exceeding the bound is therefore a
+// genuine defect, reported as a fatal error (never silently truncated).
 //
 // Input (`<candidates_path>`): `uint64_t` `numCandidates`, `uint64_t`
 // `numBoards` (cross-checked against the dump), then per candidate:
-// `uint8_t F[numBoards]` (board-in-F membership), `uint8_t
-// chosenFrom[numBoards]`, `uint8_t chosenDir[numBoards]`, `uint8_t
-// chosenIsJump[numBoards]` -- `cegar/hybrid_cegar.py`'s vectorized
-// `BitboardExpr`/`PolicyExpr` evaluation of every candidate's real IR over
-// every real board.
+// `uint8_t F[numBoards]` (board-in-F membership, already oracle-safe),
+// `uint8_t hasPolicy` (whether `chosenFrom`/`chosenDir`/`chosenIsJump` below
+// name a real resolved `pi` continuation, or this candidate's `PolicyExpr`
+// shape is outside what `hybrid_cegar.py` can resolve -- reported, never
+// guessed), `uint8_t chosenFrom[numBoards]`, `uint8_t chosenDir[numBoards]`,
+// `uint8_t chosenIsJump[numBoards]`.
 //
 // Output (`<output_json_path>`): a JSON array, one object per candidate,
 // with exactly the counts `cegar/hybrid_cegar.py` folds into
@@ -159,144 +174,97 @@ static TaggedCsr buildTaggedEdges(const TbDump &d) {
 }
 
 // ---------------------------------------------------------------------
-// Per-candidate exit-boundary closure.
+// Per-candidate exhaustive F union T closure.
 // ---------------------------------------------------------------------
 
 struct CandidateResult {
-  i64 boardsInFInitial = 0, boardsInFFinal = 0;
-  i64 trueLossDirect = 0, whiteForcedTrueLoss = 0, childFalseNegativeRepairs = 0, weakenedFStates = 0;
-  i64 excludedBoards = 0, closingTSize = 0, repairedBoardsDistinct = 0;
-  i64 exitBoundaryStatesExamined = 0, unresolvedExits = 0;
+  i64 boardsInF = 0;
+  i64 trueLossBoards = 0;  // caller-precondition violations (see header comment); must be 0
+  bool policySupported = false;
+  i64 closingTStates = 0;
+  i64 closingTBoards = 0;
   i64 cegarPasses = 0;
+  i64 unresolvedExits = 0;
+  i64 exitBoundaryStatesExamined = 0;
+  bool converged = false;
+  std::vector<std::pair<i64, int>> tMembers;  // (board rank, turn: 0=black,1=white) -- the exact finite T the witness serializes
 };
 
-static CandidateResult closeCandidate(const TbDump &d, const TaggedCsr &csr,
-                                       const uint8_t *F, const uint8_t *chosenFrom,
+static CandidateResult closeCandidate(const TbDump &d, const TaggedCsr &csr, const uint8_t *F,
+                                       bool policySupported, const uint8_t *chosenFrom,
                                        const uint8_t *chosenDir, const uint8_t *chosenIsJump) {
   i64 numBoards = d.numBoards;
   CandidateResult r;
-  for (i64 b = 0; b < numBoards; ++b)
-    if (F[b]) r.boardsInFInitial++;
-
-  std::vector<uint8_t> excluded(numBoards, 0);
+  r.policySupported = policySupported;
   for (i64 b = 0; b < numBoards; ++b) {
     if (!F[b]) continue;
+    r.boardsInF++;
     bool blackTurnUnsafe = d.cls[b * 2 + 0] == CLS_LOSS;
     bool whiteTurnUnsafe = d.cls[b * 2 + 1] == CLS_WIN;
-    if (blackTurnUnsafe || whiteTurnUnsafe) {
-      excluded[b] = 1;
-      r.trueLossDirect++;
-    }
+    if (blackTurnUnsafe || whiteTurnUnsafe) r.trueLossBoards++;
   }
+  if (r.trueLossBoards > 0) {
+    fprintf(stderr,
+            "cegar_close: candidate F contains %lld oracle-unsafe board(s); the caller "
+            "(cegar/hybrid_cegar.py) must only submit candidates its own oracle_unsafe "
+            "check already found zero overlap with -- this binary never excludes or "
+            "patches a true-loss board itself\n",
+            (long long)r.trueLossBoards);
+    exit(1);
+  }
+  if (!policySupported) return r;  // F-only diagnostics; BlackClosure cannot be checked.
 
-  std::vector<uint8_t> inClosingT(d.numStates, 0);
-  std::vector<uint8_t> repaired(numBoards, 0);
-  std::vector<uint8_t> effFrom(chosenFrom, chosenFrom + numBoards);
-  std::vector<uint8_t> effDir(chosenDir, chosenDir + numBoards);
-  std::vector<uint8_t> effIsJump(chosenIsJump, chosenIsJump + numBoards);
-
-  i64 maxPasses = r.boardsInFInitial + 2;
+  std::vector<uint8_t> inT(d.numStates, 0);
+  i64 maxPasses = d.numStates + 2;
   bool converged = false;
   for (i64 p = 0; p < maxPasses; ++p) {
     bool changed = false;
-    std::vector<uint8_t> curExcluded = excluded;  // stable snapshot for this whole pass
-
-    // WHITE-TURN obligation: every real White move must stay safe.
     for (i64 b = 0; b < numBoards; ++b) {
-      if (!F[b] || curExcluded[b]) continue;
-      i64 state = b * 2 + 1;
-      bool forcedLoss = false;
-      for (uint64_t e = csr.offset[state]; e < csr.offset[state + 1]; ++e) {
-        uint32_t childBoard = csr.child[e];
-        if (childBoard == CKR_CEGAR_TERMINAL_WIN) {
-          // White's move captures Black's last piece: an unconditional
-          // loss for Black, no `d.cls` lookup needed or possible.
-          forcedLoss = true;
-          break;
-        }
-        i64 cState = (i64)childBoard * 2 + 0;
-        if (d.cls[cState] == CLS_LOSS) {
-          forcedLoss = true;
-          break;
-        }
-        bool childInF = F[childBoard] && !curExcluded[childBoard];
-        if (!childInF) inClosingT[cState] = 1;
-      }
-      if (forcedLoss) {
-        excluded[b] = 1;
-        changed = true;
-        r.whiteForcedTrueLoss++;
-      }
-    }
+      bool coveredWhite = F[b] || inT[b * 2 + 1];
+      bool coveredBlack = F[b] || inT[b * 2 + 0];
 
-    // BLACK-TURN obligation: pi's witness (repaired if needed) must stay
-    // inside F; failing that, close into T; failing that, weaken F.
-    for (i64 b = 0; b < numBoards; ++b) {
-      if (!F[b] || curExcluded[b]) continue;
-      i64 state = b * 2 + 0;
-      uint8_t cf = chosenFrom[b], cd = chosenDir[b], cj = chosenIsJump[b];
-      bool resolved = false;
-      for (uint64_t e = csr.offset[state]; e < csr.offset[state + 1]; ++e) {
-        if (csr.from[e] != cf || csr.dir[e] != cd || csr.isJump[e] != cj) continue;
-        uint32_t childBoard = csr.child[e];
-        if (childBoard == CKR_CEGAR_TERMINAL_WIN) {
-          resolved = true;  // chosen move captures Black's last piece: wins outright
-          break;
-        }
-        if (F[childBoard] && !curExcluded[childBoard]) {
-          resolved = true;
-          break;
-        }
-      }
-      if (!resolved) {
+      if (coveredWhite) {
+        i64 state = b * 2 + 1;
         for (uint64_t e = csr.offset[state]; e < csr.offset[state + 1]; ++e) {
           uint32_t childBoard = csr.child[e];
-          if (childBoard == CKR_CEGAR_TERMINAL_WIN ||
-              (F[childBoard] && !curExcluded[childBoard])) {
-            effFrom[b] = csr.from[e];
-            effDir[b] = csr.dir[e];
-            effIsJump[b] = csr.isJump[e];
-            r.childFalseNegativeRepairs++;
-            repaired[b] = 1;
-            resolved = true;
+          if (childBoard == CKR_CEGAR_TERMINAL_WIN) continue;  // captures Black's last piece: wins outright
+          if (F[childBoard]) continue;
+          i64 cState = (i64)childBoard * 2 + 0;
+          if (inT[cState]) continue;
+          if (d.cls[cState] == CLS_LOSS) continue;  // genuinely unsafe: left unresolved, never admitted
+          inT[cState] = 1;
+          changed = true;
+        }
+      }
+
+      if (coveredBlack) {
+        i64 state = b * 2 + 0;
+        uint8_t cf = chosenFrom[b], cdir = chosenDir[b], cj = chosenIsJump[b];
+        uint64_t found = UINT64_MAX;
+        for (uint64_t e = csr.offset[state]; e < csr.offset[state + 1]; ++e) {
+          if (csr.from[e] == cf && csr.dir[e] == cdir && csr.isJump[e] == cj) {
+            found = e;
             break;
           }
         }
-      }
-      if (resolved) continue;
-      bool found = false;
-      for (uint64_t e = csr.offset[state]; e < csr.offset[state + 1]; ++e) {
-        uint32_t childBoard = csr.child[e];
-        if (childBoard == CKR_CEGAR_TERMINAL_WIN) {
-          // An outright win needs no "is the opponent not WIN" check --
-          // it is already the best possible outcome for this move.
-          effFrom[b] = csr.from[e];
-          effDir[b] = csr.dir[e];
-          effIsJump[b] = csr.isJump[e];
-          r.childFalseNegativeRepairs++;
-          repaired[b] = 1;
-          found = true;
-          break;
+        if (found == UINT64_MAX) {
+          fprintf(stderr,
+                  "cegar_close: pi chose an illegal move at board %lld (from=%d dir=%d "
+                  "isJump=%d) -- hybrid_cegar.py's policy resolution must only ever name "
+                  "a move the real CSR actually contains\n",
+                  (long long)b, cf, cdir, cj);
+          exit(1);
         }
-        i64 cState = (i64)childBoard * 2 + 1;
-        if (d.cls[cState] != CLS_WIN) {
-          effFrom[b] = csr.from[e];
-          effDir[b] = csr.dir[e];
-          effIsJump[b] = csr.isJump[e];
-          r.childFalseNegativeRepairs++;
-          repaired[b] = 1;
-          inClosingT[cState] = 1;
-          found = true;
-          break;
+        uint32_t childBoard = csr.child[found];
+        if (childBoard != CKR_CEGAR_TERMINAL_WIN && !F[childBoard]) {
+          i64 cState = (i64)childBoard * 2 + 1;
+          if (!inT[cState] && d.cls[cState] != CLS_WIN) {
+            inT[cState] = 1;
+            changed = true;
+          }
         }
-      }
-      if (!found) {
-        excluded[b] = 1;
-        changed = true;
-        r.weakenedFStates++;
       }
     }
-
     if (!changed) {
       converged = true;
       r.cegarPasses = p + 1;
@@ -305,60 +273,49 @@ static CandidateResult closeCandidate(const TbDump &d, const TaggedCsr &csr,
     r.cegarPasses = p + 1;
   }
   if (!converged) {
-    fprintf(stderr, "cegar_close: candidate did not converge within %lld passes\n",
+    fprintf(stderr, "cegar_close: candidate did not reach a T fixpoint within %lld passes\n",
             (long long)maxPasses);
     exit(1);
   }
 
-  std::vector<uint8_t> finalF(numBoards);
-  for (i64 b = 0; b < numBoards; ++b) {
-    finalF[b] = F[b] && !excluded[b];
-    if (excluded[b]) r.excludedBoards++;
-    if (finalF[b]) r.boardsInFFinal++;
-  }
   for (i64 s = 0; s < d.numStates; ++s)
-    if (inClosingT[s]) r.closingTSize++;
+    if (inT[s]) { r.closingTStates++; r.tMembers.push_back({s >> 1, (int)(s & 1)}); }
   for (i64 b = 0; b < numBoards; ++b)
-    if (repaired[b]) r.repairedBoardsDistinct++;
+    if (inT[b * 2 + 0] || inT[b * 2 + 1]) r.closingTBoards++;
 
-  // Final re-verification over EVERY surviving board (exhaustive, never a
-  // sample): every exit is either back in F, repaired back in F, or
-  // recorded safe in T. Any remainder is a genuine construction bug.
+  // Final exhaustive re-verification over EVERY covered state (exhaustive,
+  // never a sample): recomputes `unresolvedExits` from scratch rather than
+  // trusting the fixpoint loop's own bookkeeping.
   for (i64 b = 0; b < numBoards; ++b) {
-    if (!finalF[b]) continue;
-    i64 stateW = b * 2 + 1;
-    for (uint64_t e = csr.offset[stateW]; e < csr.offset[stateW + 1]; ++e) {
+    bool coveredWhite = F[b] || inT[b * 2 + 1];
+    bool coveredBlack = F[b] || inT[b * 2 + 0];
+    if (coveredWhite) {
+      i64 state = b * 2 + 1;
+      for (uint64_t e = csr.offset[state]; e < csr.offset[state + 1]; ++e) {
+        r.exitBoundaryStatesExamined++;
+        uint32_t childBoard = csr.child[e];
+        if (childBoard == CKR_CEGAR_TERMINAL_WIN) continue;
+        if (F[childBoard]) continue;
+        i64 cState = (i64)childBoard * 2 + 0;
+        if (!inT[cState]) r.unresolvedExits++;
+      }
+    }
+    if (coveredBlack) {
+      i64 state = b * 2 + 0;
+      uint8_t cf = chosenFrom[b], cdir = chosenDir[b], cj = chosenIsJump[b];
       r.exitBoundaryStatesExamined++;
-      uint32_t childBoard = csr.child[e];
-      if (childBoard == CKR_CEGAR_TERMINAL_WIN) continue;  // White wins outright: never an unresolved exit
-      if (finalF[childBoard]) continue;
-      i64 cState = (i64)childBoard * 2 + 0;
-      if (!inClosingT[cState] || d.cls[cState] == CLS_LOSS) r.unresolvedExits++;
+      bool ok = false;
+      for (uint64_t e = csr.offset[state]; e < csr.offset[state + 1]; ++e) {
+        if (csr.from[e] != cf || csr.dir[e] != cdir || csr.isJump[e] != cj) continue;
+        uint32_t childBoard = csr.child[e];
+        ok = (childBoard == CKR_CEGAR_TERMINAL_WIN) || F[childBoard] ||
+             inT[(i64)childBoard * 2 + 1];
+        break;
+      }
+      if (!ok) r.unresolvedExits++;
     }
-    i64 stateB = b * 2 + 0;
-    uint8_t mf = effFrom[b], md = effDir[b], mj = effIsJump[b];
-    r.exitBoundaryStatesExamined++;
-    bool ok = false;
-    for (uint64_t e = csr.offset[stateB]; e < csr.offset[stateB + 1]; ++e) {
-      if (csr.from[e] != mf || csr.dir[e] != md || csr.isJump[e] != mj) continue;
-      uint32_t childBoard = csr.child[e];
-      if (childBoard == CKR_CEGAR_TERMINAL_WIN) {
-        ok = true;  // chosen move wins outright
-        break;
-      }
-      if (finalF[childBoard]) {
-        ok = true;
-        break;
-      }
-      i64 cState = (i64)childBoard * 2 + 1;
-      if (inClosingT[cState]) {
-        ok = true;
-        break;
-      }
-    }
-    if (!ok) r.unresolvedExits++;
   }
-
+  r.converged = (r.unresolvedExits == 0);
   return r;
 }
 
@@ -396,15 +353,18 @@ int main(int argc, char **argv) {
   }
 
   std::vector<CandidateResult> results;
-  std::vector<uint8_t> F(d.numBoards), cf_from(d.numBoards), cf_dir(d.numBoards), cf_jump(d.numBoards);
+  size_t nb = (size_t)d.numBoards;
+  std::vector<uint8_t> F(nb), hasPolicyByte(1), cf_from(nb), cf_dir(nb), cf_jump(nb);
   for (uint64_t c = 0; c < numCandidates; ++c) {
-    size_t nb = (size_t)d.numBoards;
-    if (fread(F.data(), 1, nb, cf) != nb || fread(cf_from.data(), 1, nb, cf) != nb ||
-        fread(cf_dir.data(), 1, nb, cf) != nb || fread(cf_jump.data(), 1, nb, cf) != nb) {
+    if (fread(F.data(), 1, nb, cf) != nb ||
+        fread(hasPolicyByte.data(), 1, 1, cf) != 1 ||
+        fread(cf_from.data(), 1, nb, cf) != nb || fread(cf_dir.data(), 1, nb, cf) != nb ||
+        fread(cf_jump.data(), 1, nb, cf) != nb) {
       fprintf(stderr, "cegar_close: truncated candidate %llu arrays\n", (unsigned long long)c);
       return 1;
     }
-    results.push_back(closeCandidate(d, csr, F.data(), cf_from.data(), cf_dir.data(), cf_jump.data()));
+    results.push_back(closeCandidate(d, csr, F.data(), hasPolicyByte[0] != 0, cf_from.data(),
+                                      cf_dir.data(), cf_jump.data()));
   }
   fclose(cf);
 
@@ -416,18 +376,23 @@ int main(int argc, char **argv) {
   fprintf(of, "[\n");
   for (size_t i = 0; i < results.size(); ++i) {
     const CandidateResult &r = results[i];
-    fprintf(of, "  {\"boards_in_F_initial\": %lld, \"boards_in_F_final\": %lld, ",
-            (long long)r.boardsInFInitial, (long long)r.boardsInFFinal);
-    fprintf(of, "\"true_loss_direct\": %lld, \"white_forced_true_loss\": %lld, ",
-            (long long)r.trueLossDirect, (long long)r.whiteForcedTrueLoss);
-    fprintf(of, "\"child_false_negative_repairs\": %lld, \"weakened_f_states\": %lld, ",
-            (long long)r.childFalseNegativeRepairs, (long long)r.weakenedFStates);
-    fprintf(of, "\"excluded_boards\": %lld, \"closing_T_size\": %lld, \"repaired_boards_distinct\": %lld, ",
-            (long long)r.excludedBoards, (long long)r.closingTSize, (long long)r.repairedBoardsDistinct);
-    fprintf(of, "\"exit_boundary_states_examined\": %lld, \"unresolved_exits\": %lld, ",
-            (long long)r.exitBoundaryStatesExamined, (long long)r.unresolvedExits);
-    fprintf(of, "\"cegar_passes\": %lld}%s\n", (long long)r.cegarPasses,
-            i + 1 < results.size() ? "," : "");
+    fprintf(of, "  {\"boards_in_F\": %lld, \"true_loss_boards\": %lld, ",
+            (long long)r.boardsInF, (long long)r.trueLossBoards);
+    fprintf(of, "\"policy_supported\": %s, \"closing_T_states\": %lld, \"closing_T_boards\": %lld, ",
+            r.policySupported ? "true" : "false", (long long)r.closingTStates,
+            (long long)r.closingTBoards);
+    fprintf(of, "\"cegar_passes\": %lld, \"unresolved_exits\": %lld, ",
+            (long long)r.cegarPasses, (long long)r.unresolvedExits);
+    fprintf(of, "\"exit_boundary_states_examined\": %lld, \"converged\": %s, ",
+            (long long)r.exitBoundaryStatesExamined, r.converged ? "true" : "false");
+    fprintf(of, "\"closing_T\": [");
+    for (size_t k = 0; k < r.tMembers.size(); ++k) {
+      i64 board = r.tMembers[k].first;
+      int turn = r.tMembers[k].second;
+      fprintf(of, "%s{\"blackMen\": %u, \"whiteMen\": %u, \"kings\": %u, \"turn\": \"%s\"}",
+              k ? ", " : "", d.bm[board], d.wm[board], d.kg[board], turn ? "white" : "black");
+    }
+    fprintf(of, "]}%s\n", i + 1 < results.size() ? "," : "");
   }
   fprintf(of, "]\n");
   fclose(of);
