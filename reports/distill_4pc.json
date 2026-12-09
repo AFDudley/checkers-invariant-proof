@@ -1,447 +1,793 @@
 {
   "candidates": [
     {
-      "id": "distilled_latent_880",
-      "latent_index": 880,
-      "latent_activation_frequency": 0.7702380952380953,
-      "shard_host": "local-process-658",
+      "id": "distilled_latent_30",
+      "latent_index": 30,
+      "latent_activation_frequency": 0.9994918699186992,
+      "shard_host": "local-process-1084",
       "bitboard_expr": {
-        "lean": ".orE (.popcountAtMost 1 (.blackMask)) (.popcountAtMost 1 (.whiteMask))",
+        "lean": ".andE (.isSubset (.whiteMask) (.const 0xf000#32)) (.notE (.isEmpty (.and (.blackMask) (.const 0xf#32))))",
+        "ast": {
+          "node": "andE",
+          "l": {
+            "node": "isSubset",
+            "l": {
+              "node": "whiteMask"
+            },
+            "r": {
+              "node": "const",
+              "value": 61440
+            }
+          },
+          "r": {
+            "node": "notE",
+            "e": {
+              "node": "isEmpty",
+              "e": {
+                "node": "and",
+                "l": {
+                  "node": "blackMask"
+                },
+                "r": {
+                  "node": "const",
+                  "value": 15
+                }
+              }
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.firstLegalMoveFrom (.blackMask) (.southWest) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 0,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 1,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 30,
+        "total_exits": 112,
+        "leaked_exits": 55,
+        "leakage_fraction": 0.49107142857142855
+      },
+      "safety": {
+        "black_turn_states_evaluated": 984,
+        "black_turn_fortress_states": 15,
+        "safety_precision": 1.0,
+        "target_slice_recall": 0.014242115971515769
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 15,
+        "legal_moves": 15,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "distilled_latent_116",
+      "latent_index": 116,
+      "latent_activation_frequency": 0.9994918699186992,
+      "shard_host": "local-process-1085",
+      "bitboard_expr": {
+        "lean": ".notE (.adjacent (.northEast) (.blackMask) (.whiteMask))",
+        "ast": {
+          "node": "notE",
+          "e": {
+            "node": "adjacent",
+            "dir": 1,
+            "from": {
+              "node": "blackMask"
+            },
+            "to": {
+              "node": "whiteMask"
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.firstLegalMoveFrom (.blackMask) (.southWest) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 0,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 1,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 1817,
+        "total_exits": 6707,
+        "leaked_exits": 235,
+        "leakage_fraction": 0.035038019979126284
+      },
+      "safety": {
+        "black_turn_states_evaluated": 984,
+        "black_turn_fortress_states": 915,
+        "safety_precision": 0.6491803278688525,
+        "target_slice_recall": 0.9298780487804879
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 915,
+        "legal_moves": 915,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "distilled_latent_195",
+      "latent_index": 195,
+      "latent_activation_frequency": 0.9994918699186992,
+      "shard_host": "local-process-1086",
+      "bitboard_expr": {
+        "lean": ".andE (.isSubset (.whiteMask) (.const 0xf000#32)) (.adjacent (.northWest) (.blackMask) (.whiteMask))",
+        "ast": {
+          "node": "andE",
+          "l": {
+            "node": "isSubset",
+            "l": {
+              "node": "whiteMask"
+            },
+            "r": {
+              "node": "const",
+              "value": 61440
+            }
+          },
+          "r": {
+            "node": "adjacent",
+            "dir": 0,
+            "from": {
+              "node": "blackMask"
+            },
+            "to": {
+              "node": "whiteMask"
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.firstLegalMoveFrom (.blackMask) (.northWest) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 1,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 2,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 0,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 9,
+        "total_exits": 19,
+        "leaked_exits": 15,
+        "leakage_fraction": 0.7894736842105263
+      },
+      "safety": {
+        "black_turn_states_evaluated": 984,
+        "black_turn_fortress_states": 5,
+        "safety_precision": 1.0,
+        "target_slice_recall": 0.00508130081300813
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 5,
+        "legal_moves": 5,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "distilled_latent_223",
+      "latent_index": 223,
+      "latent_activation_frequency": 0.9994918699186992,
+      "shard_host": "local-process-1084",
+      "bitboard_expr": {
+        "lean": ".adjacent (.northWest) (.blackMask) (.whiteMask)",
+        "ast": {
+          "node": "adjacent",
+          "dir": 0,
+          "from": {
+            "node": "blackMask"
+          },
+          "to": {
+            "node": "whiteMask"
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.northWest) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 1,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 3,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 0,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 150,
+        "total_exits": 269,
+        "leaked_exits": 178,
+        "leakage_fraction": 0.6617100371747212
+      },
+      "safety": {
+        "black_turn_states_evaluated": 984,
+        "black_turn_fortress_states": 74,
+        "safety_precision": 0.7162162162162162,
+        "target_slice_recall": 0.07426246185147507
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 74,
+        "legal_moves": 74,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "distilled_latent_336",
+      "latent_index": 336,
+      "latent_activation_frequency": 0.9994918699186992,
+      "shard_host": "local-process-1086",
+      "bitboard_expr": {
+        "lean": ".popcountAtMost 2#6 (.and (.whiteMask) (.const 0xf999999f#32))",
+        "ast": {
+          "node": "popcountAtMost",
+          "bound": 2,
+          "e": {
+            "node": "and",
+            "l": {
+              "node": "whiteMask"
+            },
+            "r": {
+              "node": "const",
+              "value": 4187593119
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.firstLegalMoveFrom (.blackMask) (.southWest) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 0,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 1,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 1895,
+        "total_exits": 6672,
+        "leaked_exits": 71,
+        "leakage_fraction": 0.010641486810551559
+      },
+      "safety": {
+        "black_turn_states_evaluated": 984,
+        "black_turn_fortress_states": 946,
+        "safety_precision": 0.6807610993657506,
+        "target_slice_recall": 0.9613821138211383
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 946,
+        "legal_moves": 946,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "distilled_latent_301",
+      "latent_index": 301,
+      "latent_activation_frequency": 0.9994918699186992,
+      "shard_host": "local-process-1085",
+      "bitboard_expr": {
+        "lean": ".popcountAtMost 1#6 (.and (.whiteMask) (.const 0xf0000000#32))",
+        "ast": {
+          "node": "popcountAtMost",
+          "bound": 1,
+          "e": {
+            "node": "and",
+            "l": {
+              "node": "whiteMask"
+            },
+            "r": {
+              "node": "const",
+              "value": 4026531840
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.firstLegalMoveFrom (.blackMask) (.southWest) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 0,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 1,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 1949,
+        "total_exits": 6868,
+        "leaked_exits": 16,
+        "leakage_fraction": 0.0023296447291788003
+      },
+      "safety": {
+        "black_turn_states_evaluated": 984,
+        "black_turn_fortress_states": 977,
+        "safety_precision": 0.6581371545547595,
+        "target_slice_recall": 0.9938962360122076
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 977,
+        "legal_moves": 977,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "distilled_latent_302",
+      "latent_index": 302,
+      "latent_activation_frequency": 0.9994918699186992,
+      "shard_host": "local-process-1084",
+      "bitboard_expr": {
+        "lean": ".popcountAtMost 1#6 (.and (.whiteMask) (.const 0xf00000#32))",
+        "ast": {
+          "node": "popcountAtMost",
+          "bound": 1,
+          "e": {
+            "node": "and",
+            "l": {
+              "node": "whiteMask"
+            },
+            "r": {
+              "node": "const",
+              "value": 15728640
+            }
+          }
+        }
+      },
+      "policy_expr": {
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.firstLegalMoveFrom (.blackMask) (.southWest) false))))",
+        "ast": {
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
+          },
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
+                "node": "blackMask"
+              },
+              "dir": 0,
+              "isJump": false
+            },
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 1,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "inductive_leakage": {
+        "states_in_fortress": 1944,
+        "total_exits": 6864,
+        "leaked_exits": 53,
+        "leakage_fraction": 0.007721445221445221
+      },
+      "safety": {
+        "black_turn_states_evaluated": 984,
+        "black_turn_fortress_states": 972,
+        "safety_precision": 0.661522633744856,
+        "target_slice_recall": 0.9888097660223805
+      },
+      "legal_move_rate": {
+        "black_turn_fortress_states": 972,
+        "legal_moves": 972,
+        "legal_move_rate": 1.0
+      },
+      "lean_validated": true
+    },
+    {
+      "id": "distilled_latent_276",
+      "latent_index": 276,
+      "latent_activation_frequency": 0.9994918699186992,
+      "shard_host": "local-process-1086",
+      "bitboard_expr": {
+        "lean": ".orE (.popcountAtMost 1#6 (.and (.whiteMask) (.const 0x6666660#32))) (.isEmpty (.and (.blackMask) (.const 0x88000011#32)))",
         "ast": {
           "node": "orE",
           "l": {
             "node": "popcountAtMost",
             "bound": 1,
             "e": {
-              "node": "blackMask"
+              "node": "and",
+              "l": {
+                "node": "whiteMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 107374176
+              }
             }
           },
           "r": {
-            "node": "popcountAtMost",
-            "bound": 1,
+            "node": "isEmpty",
             "e": {
-              "node": "whiteMask"
-            }
-          }
-        }
-      },
-      "policy_expr": {
-        "lean": ".ite (.orE (.popcountAtMost 1 (.blackMask)) (.popcountAtMost 1 (.whiteMask))) (.choose { fromSq := 8#5, dir := 0#2, isJump := false }) (.choose { fromSq := 27#5, dir := 2#2, isJump := false })",
-        "ast": {
-          "node": "ite",
-          "cond": {
-            "node": "orE",
-            "l": {
-              "node": "popcountAtMost",
-              "bound": 1,
-              "e": {
+              "node": "and",
+              "l": {
                 "node": "blackMask"
-              }
-            },
-            "r": {
-              "node": "popcountAtMost",
-              "bound": 1,
-              "e": {
-                "node": "whiteMask"
+              },
+              "r": {
+                "node": "const",
+                "value": 2281701393
               }
             }
-          },
-          "then": {
-            "node": "choose",
-            "fromSq": 8,
-            "dir": 0,
-            "isJump": false
-          },
-          "else": {
-            "node": "choose",
-            "fromSq": 27,
-            "dir": 2,
-            "isJump": false
-          }
-        }
-      },
-      "inductive_leakage": {
-        "states_in_fortress": 1248,
-        "total_exits": 5094,
-        "leaked_exits": 0,
-        "leakage_fraction": 0.0
-      },
-      "lean_validated": true
-    },
-    {
-      "id": "distilled_latent_919",
-      "latent_index": 919,
-      "latent_activation_frequency": 0.7577380952380952,
-      "shard_host": "local-process-659",
-      "bitboard_expr": {
-        "lean": ".popcountAtMost 1 (.blackMask)",
-        "ast": {
-          "node": "popcountAtMost",
-          "bound": 1,
-          "e": {
-            "node": "blackMask"
           }
         }
       },
       "policy_expr": {
-        "lean": ".ite (.popcountAtMost 1 (.blackMask)) (.choose { fromSq := 30#5, dir := 2#2, isJump := false }) (.choose { fromSq := 8#5, dir := 0#2, isJump := false })",
+        "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.firstLegalMoveFrom (.blackMask) (.southWest) false))))",
         "ast": {
-          "node": "ite",
-          "cond": {
-            "node": "popcountAtMost",
-            "bound": 1,
-            "e": {
-              "node": "blackMask"
-            }
+          "node": "orElse",
+          "primary": {
+            "node": "firstLegalJump"
           },
-          "then": {
-            "node": "choose",
-            "fromSq": 30,
-            "dir": 2,
-            "isJump": false
-          },
-          "else": {
-            "node": "choose",
-            "fromSq": 8,
-            "dir": 0,
-            "isJump": false
-          }
-        }
-      },
-      "inductive_leakage": {
-        "states_in_fortress": 624,
-        "total_exits": 2498,
-        "leaked_exits": 0,
-        "leakage_fraction": 0.0
-      },
-      "lean_validated": true
-    },
-    {
-      "id": "distilled_latent_912",
-      "latent_index": 912,
-      "latent_activation_frequency": 0.75,
-      "shard_host": "local-process-660",
-      "bitboard_expr": {
-        "lean": ".popcountAtMost 3 (.whiteMask)",
-        "ast": {
-          "node": "popcountAtMost",
-          "bound": 3,
-          "e": {
-            "node": "whiteMask"
-          }
-        }
-      },
-      "policy_expr": {
-        "lean": ".ite (.popcountAtMost 3 (.whiteMask)) (.choose { fromSq := 13#5, dir := 0#2, isJump := false }) (.choose { fromSq := 10#5, dir := 2#2, isJump := false })",
-        "ast": {
-          "node": "ite",
-          "cond": {
-            "node": "popcountAtMost",
-            "bound": 3,
-            "e": {
-              "node": "whiteMask"
-            }
-          },
-          "then": {
-            "node": "choose",
-            "fromSq": 13,
-            "dir": 0,
-            "isJump": false
-          },
-          "else": {
-            "node": "choose",
-            "fromSq": 10,
-            "dir": 2,
-            "isJump": false
-          }
-        }
-      },
-      "inductive_leakage": {
-        "states_in_fortress": 1440,
-        "total_exits": 5608,
-        "leaked_exits": 0,
-        "leakage_fraction": 0.0
-      },
-      "lean_validated": true
-    },
-    {
-      "id": "distilled_latent_905",
-      "latent_index": 905,
-      "latent_activation_frequency": 0.7476190476190476,
-      "shard_host": "local-process-660",
-      "bitboard_expr": {
-        "lean": ".popcountAtMost 3 (.blackMask)",
-        "ast": {
-          "node": "popcountAtMost",
-          "bound": 3,
-          "e": {
-            "node": "blackMask"
-          }
-        }
-      },
-      "policy_expr": {
-        "lean": ".ite (.popcountAtMost 3 (.blackMask)) (.choose { fromSq := 27#5, dir := 2#2, isJump := false }) (.choose { fromSq := 8#5, dir := 0#2, isJump := false })",
-        "ast": {
-          "node": "ite",
-          "cond": {
-            "node": "popcountAtMost",
-            "bound": 3,
-            "e": {
-              "node": "blackMask"
-            }
-          },
-          "then": {
-            "node": "choose",
-            "fromSq": 27,
-            "dir": 2,
-            "isJump": false
-          },
-          "else": {
-            "node": "choose",
-            "fromSq": 8,
-            "dir": 0,
-            "isJump": false
-          }
-        }
-      },
-      "inductive_leakage": {
-        "states_in_fortress": 1440,
-        "total_exits": 5599,
-        "leaked_exits": 0,
-        "leakage_fraction": 0.0
-      },
-      "lean_validated": true
-    },
-    {
-      "id": "distilled_latent_145",
-      "latent_index": 145,
-      "latent_activation_frequency": 0.7375,
-      "shard_host": "local-process-658",
-      "bitboard_expr": {
-        "lean": ".popcountAtMost 3 (.whiteMask)",
-        "ast": {
-          "node": "popcountAtMost",
-          "bound": 3,
-          "e": {
-            "node": "whiteMask"
-          }
-        }
-      },
-      "policy_expr": {
-        "lean": ".ite (.popcountAtMost 3 (.whiteMask)) (.choose { fromSq := 13#5, dir := 0#2, isJump := false }) (.choose { fromSq := 10#5, dir := 2#2, isJump := false })",
-        "ast": {
-          "node": "ite",
-          "cond": {
-            "node": "popcountAtMost",
-            "bound": 3,
-            "e": {
-              "node": "whiteMask"
-            }
-          },
-          "then": {
-            "node": "choose",
-            "fromSq": 13,
-            "dir": 0,
-            "isJump": false
-          },
-          "else": {
-            "node": "choose",
-            "fromSq": 10,
-            "dir": 2,
-            "isJump": false
-          }
-        }
-      },
-      "inductive_leakage": {
-        "states_in_fortress": 1440,
-        "total_exits": 5608,
-        "leaked_exits": 0,
-        "leakage_fraction": 0.0
-      },
-      "lean_validated": true
-    },
-    {
-      "id": "distilled_latent_385",
-      "latent_index": 385,
-      "latent_activation_frequency": 0.7375,
-      "shard_host": "local-process-659",
-      "bitboard_expr": {
-        "lean": ".popcountAtMost 1 (.blackMask)",
-        "ast": {
-          "node": "popcountAtMost",
-          "bound": 1,
-          "e": {
-            "node": "blackMask"
-          }
-        }
-      },
-      "policy_expr": {
-        "lean": ".ite (.popcountAtMost 1 (.blackMask)) (.choose { fromSq := 30#5, dir := 2#2, isJump := false }) (.choose { fromSq := 8#5, dir := 0#2, isJump := false })",
-        "ast": {
-          "node": "ite",
-          "cond": {
-            "node": "popcountAtMost",
-            "bound": 1,
-            "e": {
-              "node": "blackMask"
-            }
-          },
-          "then": {
-            "node": "choose",
-            "fromSq": 30,
-            "dir": 2,
-            "isJump": false
-          },
-          "else": {
-            "node": "choose",
-            "fromSq": 8,
-            "dir": 0,
-            "isJump": false
-          }
-        }
-      },
-      "inductive_leakage": {
-        "states_in_fortress": 624,
-        "total_exits": 2498,
-        "leaked_exits": 0,
-        "leakage_fraction": 0.0
-      },
-      "lean_validated": true
-    },
-    {
-      "id": "distilled_latent_750",
-      "latent_index": 750,
-      "latent_activation_frequency": 0.7255952380952381,
-      "shard_host": "local-process-660",
-      "bitboard_expr": {
-        "lean": ".orE (.popcountAtMost 1 (.blackMask)) (.popcountAtMost 1 (.whiteMask))",
-        "ast": {
-          "node": "orE",
-          "l": {
-            "node": "popcountAtMost",
-            "bound": 1,
-            "e": {
-              "node": "blackMask"
-            }
-          },
-          "r": {
-            "node": "popcountAtMost",
-            "bound": 1,
-            "e": {
-              "node": "whiteMask"
-            }
-          }
-        }
-      },
-      "policy_expr": {
-        "lean": ".ite (.orE (.popcountAtMost 1 (.blackMask)) (.popcountAtMost 1 (.whiteMask))) (.choose { fromSq := 8#5, dir := 0#2, isJump := false }) (.choose { fromSq := 27#5, dir := 2#2, isJump := false })",
-        "ast": {
-          "node": "ite",
-          "cond": {
-            "node": "orE",
-            "l": {
-              "node": "popcountAtMost",
-              "bound": 1,
-              "e": {
+          "fallback": {
+            "node": "orElse",
+            "primary": {
+              "node": "firstLegalMoveFrom",
+              "fromMask": {
                 "node": "blackMask"
-              }
+              },
+              "dir": 0,
+              "isJump": false
             },
-            "r": {
-              "node": "popcountAtMost",
-              "bound": 1,
-              "e": {
-                "node": "whiteMask"
+            "fallback": {
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "blackMask"
+                },
+                "dir": 1,
+                "isJump": false
+              },
+              "fallback": {
+                "node": "orElse",
+                "primary": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 3,
+                  "isJump": false
+                },
+                "fallback": {
+                  "node": "firstLegalMoveFrom",
+                  "fromMask": {
+                    "node": "blackMask"
+                  },
+                  "dir": 2,
+                  "isJump": false
+                }
               }
             }
-          },
-          "then": {
-            "node": "choose",
-            "fromSq": 8,
-            "dir": 0,
-            "isJump": false
-          },
-          "else": {
-            "node": "choose",
-            "fromSq": 27,
-            "dir": 2,
-            "isJump": false
           }
         }
       },
       "inductive_leakage": {
-        "states_in_fortress": 1248,
-        "total_exits": 5094,
-        "leaked_exits": 0,
-        "leakage_fraction": 0.0
+        "states_in_fortress": 1931,
+        "total_exits": 6794,
+        "leaked_exits": 55,
+        "leakage_fraction": 0.008095378274948484
       },
-      "lean_validated": true
-    },
-    {
-      "id": "distilled_latent_204",
-      "latent_index": 204,
-      "latent_activation_frequency": 0.7172619047619048,
-      "shard_host": "local-process-659",
-      "bitboard_expr": {
-        "lean": ".popcountAtMost 3 (.blackMask)",
-        "ast": {
-          "node": "popcountAtMost",
-          "bound": 3,
-          "e": {
-            "node": "blackMask"
-          }
-        }
+      "safety": {
+        "black_turn_states_evaluated": 984,
+        "black_turn_fortress_states": 962,
+        "safety_precision": 0.659043659043659,
+        "target_slice_recall": 0.9786368260427264
       },
-      "policy_expr": {
-        "lean": ".ite (.popcountAtMost 3 (.blackMask)) (.choose { fromSq := 27#5, dir := 2#2, isJump := false }) (.choose { fromSq := 8#5, dir := 0#2, isJump := false })",
-        "ast": {
-          "node": "ite",
-          "cond": {
-            "node": "popcountAtMost",
-            "bound": 3,
-            "e": {
-              "node": "blackMask"
-            }
-          },
-          "then": {
-            "node": "choose",
-            "fromSq": 27,
-            "dir": 2,
-            "isJump": false
-          },
-          "else": {
-            "node": "choose",
-            "fromSq": 8,
-            "dir": 0,
-            "isJump": false
-          }
-        }
-      },
-      "inductive_leakage": {
-        "states_in_fortress": 1440,
-        "total_exits": 5599,
-        "leaked_exits": 0,
-        "leakage_fraction": 0.0
+      "legal_move_rate": {
+        "black_turn_fortress_states": 962,
+        "legal_moves": 962,
+        "legal_move_rate": 1.0
       },
       "lean_validated": true
     }
   ],
   "leakage_ranked": [
-    "distilled_latent_880",
-    "distilled_latent_919",
-    "distilled_latent_912",
-    "distilled_latent_905",
-    "distilled_latent_145",
-    "distilled_latent_385",
-    "distilled_latent_750",
-    "distilled_latent_204"
+    "distilled_latent_30",
+    "distilled_latent_195",
+    "distilled_latent_223",
+    "distilled_latent_336",
+    "distilled_latent_302",
+    "distilled_latent_276",
+    "distilled_latent_301",
+    "distilled_latent_116"
   ],
-  "corpus_size": 1680,
-  "sae_latent_dim": 1024,
-  "checkpoint_sha256": "d46fd7a9e6f834a663aeb84b185841ae0ce3c18cec66db718eca80731801696f",
+  "corpus_size": 1968,
+  "corpus_piece_counts": [
+    2,
+    3,
+    4
+  ],
+  "black_turn_corpus_states": 984,
+  "wld_source": "solve_tb_host_backend_dump",
+  "sae_latent_dim": 384,
+  "checkpoint_sha256": "dfb370b6eb994e985465b2e83a6b586e599ff2fb3df79e7495d6f14083a626c6",
   "shard_hosts": [
-    "local-process-658",
-    "local-process-659",
-    "local-process-660"
+    "local-process-1084",
+    "local-process-1085",
+    "local-process-1086"
   ],
   "ir_sha256": "ab7aa2899441c12549f1512f28f6b81524396b3afcaaa997e87554cfc5247b91"
 }
