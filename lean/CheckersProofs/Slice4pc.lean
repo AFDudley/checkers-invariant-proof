@@ -311,7 +311,7 @@ private def pairMemCheck : Bool :=
         wonBlackMasks.contains m
       else true
 
-private theorem pairMemCheck_true : pairMemCheck = true := by native_decide
+private theorem pairMemCheck_true : pairMemCheck = true := by decide
 
 private theorem pair_mem_wonBlackMasks (sq1 sq2 : BitVec 5)
     (h1 : sq1 ∈ dcSqs) (h2 : sq2 ∈ safeSqs)
@@ -494,12 +494,12 @@ private def activeBlackStepOk (bm wm : BitVec 32) : Bool :=
 private def activeBlackZeroCheck : Bool :=
   activeBlackMasks.all fun bm => activeBlackStepOk bm 0#32
 
-private theorem activeBlackZeroCheck_true : activeBlackZeroCheck = true := by native_decide
+private theorem activeBlackZeroCheck_true : activeBlackZeroCheck = true := by decide
 
 private def activeBlackSingleCheck : Bool :=
   activeBlackMasks.all fun bm => allSquares.all fun w => activeBlackStepOk bm (squareBit w)
 
-private theorem activeBlackSingleCheck_true : activeBlackSingleCheck = true := by native_decide
+private theorem activeBlackSingleCheck_true : activeBlackSingleCheck = true := by decide
 
 private def wonBlackStepOk (bm : BitVec 32) : Bool :=
   let s : BoardState :=
@@ -511,7 +511,7 @@ private def wonBlackStepOk (bm : BitVec 32) : Bool :=
 private def wonBlackCheck : Bool :=
   wonBlackMasks.all wonBlackStepOk
 
-private theorem wonBlackCheck_true : wonBlackCheck = true := by native_decide
+private theorem wonBlackCheck_true : wonBlackCheck = true := by decide
 
 private def activeWhiteStepOk (bm wm : BitVec 32) (fromSq : BitVec 5) (dir : BitVec 2) (isJump : Bool) : Bool :=
   if (bm &&& wm) == 0#32 then
@@ -531,7 +531,7 @@ private def activeWhiteSingleCheck : Bool :=
         allBools.all fun isJump =>
           activeWhiteStepOk bm (squareBit w) w dir isJump
 
-private theorem activeWhiteSingleCheck_true : activeWhiteSingleCheck = true := by native_decide
+private theorem activeWhiteSingleCheck_true : activeWhiteSingleCheck = true := by decide
 
 private theorem mem_allDirs (d : BitVec 2) : d ∈ allDirs := by
   revert d; decide
@@ -544,7 +544,7 @@ private theorem eq_of_testSquare_squareBit (w f : BitVec 5)
   have hall :
       (allSquares.all fun a => allSquares.all fun b =>
         !(testSquare (squareBit a) b) || (b == a)) = true := by
-    native_decide
+    decide
   have h1 := List.all_eq_true.mp hall w (mem_allSquares w)
   have h2 := List.all_eq_true.mp h1 f (mem_allSquares f)
   simp only [h, Bool.not_true, Bool.false_or, beq_iff_eq] at h2
@@ -818,6 +818,18 @@ def regenerateCert4pc : IO Unit := do
     throw <| IO.userError s!"write_cert_4pc.py failed: {py.stdout}{py.stderr}"
   IO.println py.stdout
 
-#eval regenerateCert4pc
+/-- `cert_cli`'s argument-dispatching main body (`CertMain.lean`,
+`lean/lakefile.lean`): `lake exe cert_cli --write` is the only trigger for
+`regenerateCert4pc`'s real-`bitwuzla` + `reports/cert_4pc.json` side effect
+-- never an unconditional top-level `#eval`, so a plain `lake build` stays a
+pure build with no network/process/filesystem side effects. -/
+def certMain (args : List String) : IO UInt32 := do
+  match args with
+  | ["--write"] =>
+      regenerateCert4pc
+      pure 0
+  | _ =>
+      IO.eprintln "usage: cert_cli --write"
+      pure 2
 
 end CheckersProofs

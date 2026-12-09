@@ -20,7 +20,7 @@
 #   distill_4pc   (ml_train)            ml/distill_ir.py            -> reports/distill_4pc.json
 #   baselines_4pc (bdd_aig_baseline)    baselines/run_baselines.py  -> reports/baselines_4pc.json
 #   cegar_4pc     (cegar_sweep)         cegar/hybrid_cegar.py       -> reports/cegar_4pc.json
-#   cert_4pc      (smt_cert)            lake build + write_cert_4pc.py -> reports/cert_4pc.json
+#   cert_4pc      (smt_cert)            lake build + cert_cli --write -> reports/cert_4pc.json
 #
 # Uses the native ~/fleet-tools/dd-venv (ansible/provision_workers.yml:
 # dd[cudd] + numpy + zstandard + pyyaml) python3 for every report whose
@@ -89,7 +89,7 @@ case "$REPORT" in
     ;;
   cert_4pc)
     JOB="smt_cert"
-    CMD=(bash -c 'cd lean && lake build CheckersProofs.Slice4pc && cd .. && python3 scripts/write_cert_4pc.py')
+    CMD=(bash -c 'cd lean && lake build CheckersProofs.Slice4pc && lake exe cert_cli --write && cd ..')
     ;;
   *)
     echo "reproduce_all.sh: unknown --report '$REPORT'" >&2

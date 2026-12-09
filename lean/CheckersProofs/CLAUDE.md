@@ -16,8 +16,14 @@ the closed `BitboardExpr`/`PolicyExpr` pair, unlike the retired `F = False`
 / `lockedState` witness this replaced, which `CheckersCore.Invariant`'s
 witnessed-move `BlackClosure` now rejects by construction). All four
 obligations and `rim_uncapturable` (no legal jump geometry ever captures
-through a rim square) are verified with zero `sorry`, `#print axioms` clean
-of `sorryAx`.
+through a rim square) are verified with zero `sorry` and zero
+`native_decide` (the finite exhaustive closure checks over
+`activeBlackMasks`/`wonBlackMasks`/`allSquares` — `pairMemCheck_true`,
+`activeBlackZeroCheck_true`, `activeBlackSingleCheck_true`,
+`wonBlackCheck_true`, `activeWhiteSingleCheck_true`,
+`eq_of_testSquare_squareBit`'s inline `List.all` fact — are each closed by
+the kernel-checked `decide` tactic instead), `#print axioms` clean of
+`sorryAx`.
 
 `closure_kings_eq_occ_of_valid_and_subsets` is the one bitvector fact both
 `slice4pc_black_closure` and `slice4pc_white_closure` reconstruct a board's
@@ -27,27 +33,32 @@ independently two ways: `bv_decide`'s real CaDiCaL SAT search, its LRAT
 certificate committed at `generated/closure_kings_eq_occ.lrat` and
 kernel-checked by `bv_check` on every `lake build`; and a real `bitwuzla`
 process against the hand-compiled QF_BV restatement
-`generated/closure_kings_eq_occ.smt2` (`#eval regenerateCert4pc`, run every
-build like `Codegen.lean`'s `--write` codegen pass). Replaying the full P11
-`(excluded, closing_T, repaired_π)` CEGAR closure (`reports/cegar_4pc.json`)
-inside the Lean kernel over its ~14.7M-state slice is future work this
-pebble does not claim.
+`generated/closure_kings_eq_occ.smt2` (`lake exe cert_cli --write`, run
+explicitly like `codegen_cli --write`, never an unconditional top-level
+`#eval` — a plain `lake build` stays side-effect-free). Replaying the full
+P11 `(excluded, closing_T, repaired_π)` CEGAR closure
+(`reports/cegar_4pc.json`) inside the Lean kernel over its full-slice state
+space is future work this pebble does not claim.
 
-`regenerateCert4pc` writes `../reports/cert_4pc.json` by shelling out to
+`regenerateCert4pc` (run via `CertMain.lean`'s `cert_cli --write`, never a
+bare `#eval`) writes `../reports/cert_4pc.json` by shelling out to
 `scripts/write_cert_4pc.py`, which merges the real Lean-side facts (AST
 sizes off the committed `slice4pcHybridProof` term, the real Bitwuzla
 result, the real committed `.lrat` byte count) with the already-committed
 `reports/baselines_4pc.json`/`reports/cegar_4pc.json`. The gate
-`bash scripts/gate.sh --check p12` exits 0 with `ok=true` once
-`lake build CheckersProofs.Slice4pc` passes and the report's
+`bash scripts/gate.sh --check p12` (and `--check arch-cert`) exits 0 with
+`ok=true` once `lake build CheckersProofs.Slice4pc` passes and the report's
 `lean_witness.fortress_ast_size` is non-vacuous (`> 2`), `bitwuzla_unsat`
 is true for a `bitwuzla_obligation` that actually names a safety/closure
 fact, `lrat_bytes` is positive, and `ir_sha256` matches the current
 `cpp/generated/checkers_ir.cuh`.
 
-Note: `lake build` only reruns `#eval regenerateCert4pc` when
-`Slice4pc.lean` itself is recompiled (a source change, or a clean
-`.lake`) — editing only `scripts/write_cert_4pc.py` does not retrigger the
-Lean-side `#eval`; rerun `python3 scripts/write_cert_4pc.py` directly from
-the repo root to re-assemble `reports/cert_4pc.json` from the already-
-written `generated/lean_facts.json` in that case.
+`lake build` (and `lake build CheckersProofs.Slice4pc`) never touches
+`reports/cert_4pc.json`: only `lake exe cert_cli --write`
+(`scripts/reproduce_all.sh`'s `cert_4pc` job) runs
+`regenerateCert4pc`'s real-`bitwuzla` process and
+`scripts/write_cert_4pc.py` shell-out. Editing only
+`scripts/write_cert_4pc.py` and re-running `python3 scripts/write_cert_4pc.py`
+directly from the repo root re-assembles `reports/cert_4pc.json` from the
+already-written `generated/lean_facts.json` without re-invoking `bitwuzla`.
+

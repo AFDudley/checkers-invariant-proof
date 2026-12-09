@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """P12: assembles `reports/cert_4pc.json` from
 
-1. the Lean-side facts `lean/CheckersProofs/Slice4pc.lean`'s `#eval` block
-   just computed and wrote to `lean/CheckersProofs/generated/lean_facts.json`
+1. the Lean-side facts `lake exe cert_cli --write`'s `regenerateCert4pc` IO
+   action just computed and wrote to `lean/CheckersProofs/generated/lean_facts.json`
    (real `BitboardExpr`/`PolicyExpr` AST sizes off the committed
    `slice4pcHybridProof` term, the real Bitwuzla `unsat` result + wall time
    for `generated/closure_kings_eq_occ.smt2`, and the real committed
@@ -14,9 +14,10 @@
 
 Never invents a number: every field below is either copied verbatim from
 one of those committed artifacts or arithmetic over them (stated as such).
-Run from `lean/` by `Slice4pc.lean`'s `#eval` (mirrors `Codegen.lean`'s
-`regenerate` shelling out to `sha256sum`); also runnable standalone from the
-repo root for `scripts/gate.sh --check p12` re-verification.
+Run from `lean/` by `lake exe cert_cli --write` (`CertMain.lean` ->
+`Slice4pc.lean`'s `regenerateCert4pc`, mirrors `Codegen.lean`'s `--write`
+mode shelling out to `sha256sum`); also runnable standalone from the
+repo root for `scripts/gate.sh --check p12`/`arch-cert` re-verification.
 """
 from __future__ import annotations
 
@@ -38,6 +39,13 @@ def main() -> int:
     )
     baseline_state_count = baselines["explicit"]["all_draws"]["state_count"]
     pareto = cegar["pareto_frontier"]
+    chosen = next(
+        (c for c in pareto if c.get("candidate_id") == cegar.get("chosen_candidate_id")),
+        pareto[0] if pareto else {},
+    )
+    cudd_bdd_nodes = baselines["cudd_bdd"]["all_draws"]["bdd_node_count"]
+    abc_aig_gates = baselines["abc_aig"]["all_draws"]["aig_gate_count"]
+    hand_crafted_features = baselines["hand_crafted"]["all_draws"]["features"]
 
     report = {
         "bitwuzla_unsat": lean_facts["bitwuzla_unsat"],
@@ -60,11 +68,12 @@ def main() -> int:
             "policy_ast_size": lean_facts["policy_ast_size"],
             "tablebase_size": lean_facts["tablebase_size"],
             "proof_size": lean_proof_size,
+            "fortress_coverage_of_all_draws": chosen.get("fortress_coverage"),
         },
         "p11_pareto_frontier_reference": {
             "description": (
                 "reports/cegar_4pc.json's real, computationally-certified (zero "
-                "unresolved exits) Pareto frontier over the full 14,722,182-state "
+                f"unresolved exits) Pareto frontier over the full {cegar['states_checked']:,}-state "
                 "4-piece slice -- cited here for comparison, not replayed inside "
                 "the Lean kernel by this pebble (that full replay is future work)."
             ),
@@ -72,8 +81,24 @@ def main() -> int:
             "states_checked": cegar["states_checked"],
         },
         "baselines_4pc_comparison": {
+            "description": (
+                "Apples-to-apples caveat: lean_proof_size counts AST(F) + AST(pi) + |T| "
+                "for the lean_verified_slice4pc_fortress candidate, which proves closure "
+                "only for the double-corner 2_kings_v_1_king sub-slice it was built "
+                f"against ({chosen.get('boards_in_F', 'unknown')} boards; "
+                f"fortress_coverage={chosen.get('fortress_coverage')!r} of the full "
+                "all_draws population below) -- every *_state_count/node/gate figure "
+                "below instead covers the FULL all_draws population across the whole "
+                "4-piece slice, so the resulting ratios understate lean_proof_size "
+                "relative to a baseline sized for this witness's actual coverage."
+            ),
             "explicit_tablebase_state_count": baseline_state_count,
+            "cudd_bdd_node_count": cudd_bdd_nodes,
+            "abc_aig_gate_count": abc_aig_gates,
+            "hand_crafted_feature_count": hand_crafted_features,
             "lean_witness_proof_size_vs_explicit_baseline": lean_proof_size / baseline_state_count,
+            "lean_witness_proof_size_vs_cudd_bdd_baseline": lean_proof_size / cudd_bdd_nodes,
+            "lean_witness_proof_size_vs_abc_aig_baseline": lean_proof_size / abc_aig_gates,
             "p11_smallest_pareto_proof_size_vs_explicit_baseline": min(
                 p["proof_size"] for p in pareto
             ) / baseline_state_count,

@@ -12,5 +12,8 @@ lean_lib «CheckersCore» where
 lean_lib «CheckersProofs» where
   globs := #[.submodules `CheckersProofs]
 
+lean_exe cert_cli where
+  root := `CheckersProofs.CertMain
+
 lean_exe codegen_cli where
   root := `CheckersCore.CodegenMain
