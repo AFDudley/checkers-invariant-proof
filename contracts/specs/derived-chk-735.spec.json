@@ -1,0 +1,95 @@
+{
+  "id": "derived-chk-735",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a hybrid-proof certifies a lrat-certificate then the hybrid-proof reports a benchmark-report.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check arch-cert exits 1. In reports/cert_4pc.json, bitwuzla_obligation is closure_kings_eq_occ_of_valid_and_subsets rather than an AlternatingClosure transition obligation, Slice4pc.lean depends on 6 _native.native_decide axioms, and the reported proof_size ratio compares a 3-piece micro-fortress against the 4-piece all-draws explicit tablebase.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check arch-cert; it exits 1 with ok=false today and exits 0 with ok=true once satisfied.\nWhat constraints apply? State them in plain prose. Modify lean/CheckersProofs/Slice4pc.lean, lean/CheckersProofs/generated/*, scripts/write_cert_4pc.py, reports/cert_4pc.json, and scripts/gate.sh (promote _native.native_decide ban + Codegen --check + Stratum 0 check into default bash scripts/gate.sh). Specifically: (1) Delete the disconnected 3-piece micro-fortress and trivial closure_kings_eq_occ.{smt2,lrat}; (2) Import the real serialized 4-piece (F, pi, T, start_state) witness from reports/witness_4pc.json produced by A8, emit its actual QF_BV Initiation, Safety, BlackClosure, and WhiteClosure SMT-LIB2 obligations using A3 Codegen CLI (zero hand-written SMT strings), certify all obligations unsat with real bitwuzla, and prove Initiation, Safety, BlackClosure, WhiteClosure, and HybridClosure in Slice4pc.lean using kernel-checked proofs + bv_check/bv_decide LRAT certificates with ZERO sorryAx and ZERO _native.native_decide axioms; (3) Remove side-effecting #eval regenerateCert4pc from lake build (move generation into scripts/write_cert_4pc.py); (4) Report honest apples-to-apples AST(F) + AST(pi) + |T| in reports/cert_4pc.json compared against Explicit, CUDD/ABC, and Hand-Crafted on the IDENTICAL target slice; (5) Promote zero _native.native_decide, Stratum 0 vocabulary coverage, and Codegen --check into default bash scripts/gate.sh and verify all checks (default, gate-selfcheck, arch-selfcheck, arch-core..arch-cert, p01..p12) pass green.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) scripts/write_cert_4pc.py, reports/cert_4pc.json, scripts/gate.sh\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary owned by A1.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Lean core types owned by A1.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariants owned by A1.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Codegen owned by A3.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability already proved.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential checks owned by A3.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Certify serialized A8 4pc witness in Bitwuzla + Lean bv_check LRAT with zero native_decide and cut over strict default gate.",
+  "restatement": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report."
+    }
+  ],
+  "goal": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report.",
+  "acceptance_criteria": [
+    "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 reports a benchmark-report. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 120,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "arch-cert"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary owned by A1."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Lean core types owned by A1."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariants owned by A1."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Codegen owned by A3."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability already proved."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential checks owned by A3."
+    },
+    {
+      "acceptance": "Certify serialized A8 4pc witness in Bitwuzla + Lean bv_check LRAT with zero native_decide and cut over strict default gate.",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}
