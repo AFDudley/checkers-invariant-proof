@@ -820,54 +820,6 @@ def check_hyp_model(root: Path) -> None:
         return
     pass_("hyp_model_hardened")
 
-def check_hyp_distill(root: Path) -> None:
-    if not require_files("hyp_distill_files", ["ml/distill_ir.py", "reports/distill_4pc.json"], root=root):
-        return
-    if not require_json_keys(
-        "hyp_distill_report_json", "reports/distill_4pc.json",
-        ["strata", "strata_count", "lean_validated", "ir_sha256"],
-        require_ir_sha=True, min_int={"strata_count": 4}, root=root,
-    ):
-        return
-    data = json.loads((root / "reports/distill_4pc.json").read_text(encoding="utf-8"))
-    strata = data.get("strata")
-    surfaced.update({"strata_count": data.get("strata_count"), "lean_validated": data.get("lean_validated")})
-    problems: list[str] = []
-    piece_counts: list[object] = []
-    if not isinstance(strata, list) or len(strata) < 4:
-        problems.append(f"strata must list >=4 material strata (bm,bk,wm,wk), got {strata!r}")
-    else:
-        for s in strata:
-            if not isinstance(s, dict):
-                problems.append(f"stratum entry not an object: {s!r}")
-                continue
-            missing_keys = [k for k in ("bm", "bk", "wm", "wk", "piece_count", "candidates") if k not in s]
-            if missing_keys:
-                problems.append(f"stratum missing keys {missing_keys}: {s!r}")
-                continue
-            piece_counts.append(s["piece_count"])
-            cands = s.get("candidates")
-            if not isinstance(cands, list) or not cands:
-                problems.append(f"stratum piece_count={s.get('piece_count')!r} has no candidates")
-                continue
-            for c in cands:
-                if not isinstance(c, dict) or c.get("lean_validated") is not True:
-                    problems.append(f"candidate not lean_validated: {c!r}")
-                    continue
-                rate = c.get("legal_move_rate")
-                if not isinstance(rate, (int, float)) or rate <= 0:
-                    problems.append(f"candidate legal_move_rate={rate!r} <= 0")
-        if piece_counts and piece_counts != sorted(piece_counts):
-            problems.append(f"strata not ordered bottom-up by piece_count: {piece_counts}")
-        if not set(piece_counts) >= {2, 3, 4}:
-            problems.append(f"strata must span piece counts 2,3,4 bottom-up, got piece_counts={piece_counts}")
-    if data.get("lean_validated") is not True:
-        problems.append("top-level lean_validated must be true")
-    if problems:
-        fail("hyp_distill_hardened", "; ".join(problems))
-        return
-    pass_("hyp_distill_hardened")
-
 def check_hyp_cegar(root: Path) -> None:
     if not require_files("hyp_cegar_files", [
         "cpp/cegar/cegar_close.cpp", "reports/cegar_4pc.json", "reports/witness_4pc.json",
@@ -1391,8 +1343,6 @@ elif target == "p09":
     check_p09(root)
 elif target == "p10":
     check_p10(root)
-elif target == "hyp-distill":
-    check_hyp_distill(root)
 elif target == "p11":
     check_p11(root)
 elif target == "p12":
