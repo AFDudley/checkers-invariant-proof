@@ -1,0 +1,95 @@
+{
+  "id": "derived-chk-432",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a registry validates a benchmark-report then the registry reports a result.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check hyp-selfcheck exits 1 with unknown --check target: hyp-selfcheck, and contracts/hyp_schema.json does not exist.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check hyp-selfcheck; it exits 1 with ok=false today and exits 0 with ok=true once satisfied.\nWhat constraints apply? State them in plain prose. Create contracts/hyp_schema.json (defining the canonical JSON schemas for piece-hypergraph train reports, material-stratified distill reports, bottom-up CEGIS witness reports, and apples-to-apples on-disk byte comparison reports) and add five targets to scripts/gate.sh (without breaking default gate, gate-selfcheck, arch-selfcheck, or p01..p12): (1) hyp-model: require ml/train_az_sae.py deletes nn.Conv2d pixel CNN and implements a sparse piece-hypergraph network (active piece nodes + typed legal-move / 3-body capture hyperedges + opposition/parity edge features + material-stratum conditioning via baselines/ckr_bridge.py) + PyTorch Top-k relational SAE evaluated strictly on held-out val split, and require reports/train_4pc.json records model_architecture == \"piece_hypergraph\", checkpoint_bytes < 300000 (matching actual on-disk bytes of ml/train_4pc_checkpoint.npz), val_wld_accuracy >= 0.96, sae_eval_split in (\"val\", \"validation\"), and sae_reconstruction_mse_delta < 0; surface model_architecture, checkpoint_bytes, val_wld_accuracy, sae_eval_split, sae_reconstruction_mse_delta at top level; (2) hyp-distill: require reports/distill_4pc.json records per-material-stratum (bm,bk,wm,wk) Lean-validated deduplicated BitboardExpr + symbolic PolicyExpr candidates ordered bottom-up across piece counts (2, 3, 4), with strata_count >= 4 and every candidate legal_move_rate > 0; surface strata_count and lean_validated at top level; (3) hyp-cegar: require cpp/cegar/cegar_close.cpp implements symbolic PolicyExpr evaluation (firstLegalJump, firstLegalMoveFrom, orElse) with zero policy_supported: false skips and zero hardcoded 2K-vs-1K fallback, require reports/cegar_4pc.json records bottom_up_stratified == true, policy_combinators_supported == true, excluded_boards == 0, unclosed_exits == 0, closing_T_fully_verified == true, and require reports/witness_4pc.json covers real 4-piece states (witness_piece_count == 4, not a 3-piece fallback); surface policy_combinators_supported, excluded_boards, unclosed_exits, witness_piece_count at top level; (4) hyp-disk: require reports/disk_comparison_4pc.json exists and conforms to contracts/hyp_schema.json, reporting ACTUAL measured on-disk byte sizes (not estimates) on IDENTICAL target slices (both 4pc_all_draws and 4pc_single_root_10) for explicit_raw_bytes, explicit_zstd_bytes, cudd_bdd_bytes, abc_aig_bytes, hand_crafted_plus_repair_bytes, and hybrid_proof_plus_lrat_bytes alongside Bitwuzla UNSAT seconds and LRAT bytes with zero sorryAx and zero _native.native_decide in Slice4pc.lean; surface disk_comparison_complete at top level; (5) hyp-selfcheck: validate contracts/hyp_schema.json exists and is valid JSON, AND run 4 isolated negative fixtures proving hyp-model rejects a 2D pixel nn.Conv2d ResNet or >300KB checkpoint, hyp-distill rejects unstratified single-slice output, hyp-cegar rejects policy_supported: false or a 3-piece fallback witness, and hyp-disk rejects missing/estimated byte sizes. Note: do NOT break existing check_arch_ml (allow arch-ml to accept either nn.Conv2d or piece_hypergraph so existing checks stay green after H1 replaces the pixel ResNet!). Keep default bash scripts/gate.sh green.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) contracts/hyp_schema.json, scripts/gate.sh\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary already fixed.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Closed Lean core types already landed.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariants already landed.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Codegen already landed.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability already proved.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential checks already landed.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Create contracts/hyp_schema.json and add hyp-model, hyp-distill, hyp-cegar, hyp-disk, and hyp-selfcheck to scripts/gate.sh.",
+  "restatement": "If a registry X1 validates a benchmark-report then the registry X1 reports a result.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a registry X1 validates a benchmark-report then the registry X1 reports a result."
+    }
+  ],
+  "goal": "If a registry X1 validates a benchmark-report then the registry X1 reports a result.",
+  "acceptance_criteria": [
+    "If a registry X1 validates a benchmark-report then the registry X1 reports a result. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a registry X1 validates a benchmark-report then the registry X1 reports a result. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a registry X1 validates a benchmark-report then the registry X1 reports a result. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a registry X1 validates a benchmark-report then the registry X1 reports a result. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 120,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "hyp-selfcheck"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary already fixed."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Closed Lean core types already landed."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariants already landed."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Codegen already landed."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability already proved."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential checks already landed."
+    },
+    {
+      "acceptance": "Create contracts/hyp_schema.json and add hyp-model, hyp-distill, hyp-cegar, hyp-disk, and hyp-selfcheck to scripts/gate.sh.",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}
