@@ -1,0 +1,101 @@
+{
+  "id": "derived-chk-b92",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a neural-model distills a bitboard-expr then the neural-model reports a benchmark-report.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check hyp-distill exits 1. reports/distill_4pc.json lacks per-material-stratum candidates ordered bottom-up across piece counts (2, 3, 4) and lacks strata_count.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check hyp-distill; it exits 1 with ok=false today and exits 0 with ok=true once satisfied.\nWhat constraints apply? State them in plain prose. Modify ml/distill_ir.py and reports/distill_4pc.json (zero duplicate move generators; use baselines/ckr_bridge.py only). Specifically: (1) Load the H1 Piece-Hypergraph + relational Top-k SAE checkpoint (ml/train_4pc_checkpoint.npz) cleanly with zero duplicated pixel ResNet inference; (2) Partition corpus and synthesis by exact non-degenerate material stratum (bm, bk, wm, wk) ordered bottom-up across piece counts 2, 3, and 4 (at least 4 distinct material strata, including 2-piece 1Kv1K, 3-piece 2Kv1K/1K1Mv1K, and 4-piece 2Kv2K/2Kv1K1M/2Mv2M); (3) Distill relational/spatial BitboardExpr (using shift, adjacent, const masks, jumperMask, isBlackTurn, isMidJump, popcountAtMost BitVec 6) + Black-only symbolic PolicyExpr combinators (firstLegalJump, firstLegalMoveFrom, orElse) per material stratum, ranked jointly on Safety precision, stratum recall, and 1-ply inductive leakage (where captures/promotions into already-safe lower strata are tracked as stratum transitions rather than raw leakage); (4) Deduplicate candidates, validate every candidate AST directly in Lean 4, ensure every candidate legal_move_rate > 0, and write reports/distill_4pc.json with strata_count >= 4, bottom-up strata metadata, H1 checkpoint_sha256, and current ir_sha256. Keep default bash scripts/gate.sh and --check p10 green.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) ml/distill_ir.py, reports/distill_4pc.json\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary already fixed.\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Closed Lean core types already landed.\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariants already landed.\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Codegen already landed.\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability already proved.\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential checks already landed.\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Distill per-material-stratum bottom-up relational BitboardExpr and symbolic PolicyExpr candidates from the H1 piece-hypergraph SAE.",
+  "restatement": "If a neural-model X1 distills a bitboard-expr then the neural-model X1 reports a benchmark-report.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a neural-model X1 distills a bitboard-expr then the neural-model X1 reports a benchmark-report."
+    }
+  ],
+  "goal": "If a neural-model X1 distills a bitboard-expr then the neural-model X1 reports a benchmark-report.",
+  "acceptance_criteria": [
+    "If a neural-model X1 distills a bitboard-expr then the neural-model X1 reports a benchmark-report. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a neural-model X1 distills a bitboard-expr then the neural-model X1 reports a benchmark-report. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a neural-model X1 distills a bitboard-expr then the neural-model X1 reports a benchmark-report. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a neural-model X1 distills a bitboard-expr then the neural-model X1 reports a benchmark-report. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "strata_count",
+          "observe": "stdout_json",
+          "op": "ge",
+          "value": 4
+        }
+      ],
+      "timeout_seconds": 60,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "hyp-distill"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary already fixed."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Closed Lean core types already landed."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariants already landed."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Codegen already landed."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability already proved."
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential checks already landed."
+    },
+    {
+      "acceptance": "Distill per-material-stratum bottom-up relational BitboardExpr and symbolic PolicyExpr candidates from the H1 piece-hypergraph SAE.",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}
