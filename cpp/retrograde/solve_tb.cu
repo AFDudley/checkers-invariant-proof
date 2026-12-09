@@ -316,12 +316,12 @@ __global__ void ckrSweepKernel(SliceCtx ctx, u64 N, const uint8_t *clsIn, const 
       uint8_t cand = (uint8_t)(distIn[c] + 1);
       anyLoss = true;
       if (cand < bestWinDist) bestWinDist = cand;
-    } else {
-      allWin = false;
     }
     if (cc == CLS_WIN) {
       uint8_t cand = distIn[c];
       if (cand > worstLossDist) worstLossDist = cand;
+    } else {
+      allWin = false;
     }
   }
   if (anyLoss) {
