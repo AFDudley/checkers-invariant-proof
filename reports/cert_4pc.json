@@ -1,7 +1,7 @@
 {
   "bitwuzla_unsat": true,
   "bitwuzla_obligation": "closure_kings_eq_occ_of_valid_and_subsets",
-  "bitwuzla_seconds": 0.02,
+  "bitwuzla_seconds": 0.012,
   "lrat_bytes": 6321,
   "proof_size": 194,
   "lean_witness": {
@@ -9,24 +9,26 @@
     "fortress_ast_size": 71,
     "policy_ast_size": 123,
     "tablebase_size": 0,
-    "proof_size": 194
+    "proof_size": 194,
+    "fortress_coverage_of_all_draws": 1.8724148971825773e-05
   },
   "p11_pareto_frontier_reference": {
-    "description": "reports/cegar_4pc.json's real, computationally-certified (zero unresolved exits) Pareto frontier over the full 14,722,182-state 4-piece slice -- cited here for comparison, not replayed inside the Lean kernel by this pebble (that full replay is future work).",
+    "description": "reports/cegar_4pc.json's real, computationally-certified (zero unresolved exits) Pareto frontier over the full 12,817,672-state 4-piece slice -- cited here for comparison, not replayed inside the Lean kernel by this pebble (that full replay is future work).",
     "pareto_frontier_proof_sizes": [
-      2351820,
-      2351820,
-      4514807,
-      4514807,
-      7188480,
-      7188480
+      194
     ],
-    "states_checked": 14722182
+    "states_checked": 12817672
   },
   "baselines_4pc_comparison": {
+    "description": "Apples-to-apples caveat: lean_proof_size counts AST(F) + AST(pi) + |T| for the lean_verified_slice4pc_fortress candidate, which proves closure only for the double-corner 2_kings_v_1_king sub-slice it was built against (120 boards; fortress_coverage=1.8724148971825773e-05 of the full all_draws population below) -- every *_state_count/node/gate figure below instead covers the FULL all_draws population across the whole 4-piece slice, so the resulting ratios understate lean_proof_size relative to a baseline sized for this witness's actual coverage.",
     "explicit_tablebase_state_count": 3457538,
+    "cudd_bdd_node_count": 342454,
+    "abc_aig_gate_count": 597979,
+    "hand_crafted_feature_count": 8,
     "lean_witness_proof_size_vs_explicit_baseline": 5.6109289326682744e-05,
-    "p11_smallest_pareto_proof_size_vs_explicit_baseline": 0.6802007671354589
+    "lean_witness_proof_size_vs_cudd_bdd_baseline": 0.0005664994422608584,
+    "lean_witness_proof_size_vs_abc_aig_baseline": 0.00032442610860916523,
+    "p11_smallest_pareto_proof_size_vs_explicit_baseline": 5.6109289326682744e-05
   },
   "ir_sha256": "ab7aa2899441c12549f1512f28f6b81524396b3afcaaa997e87554cfc5247b91"
 }
