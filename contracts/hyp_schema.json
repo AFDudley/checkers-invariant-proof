@@ -1,0 +1,116 @@
+{
+  "$schema-note": "Hand-rolled JSON-Schema-subset (type/required/properties/items/enum/$ref) validated by scripts/gate.sh's validate_schema(); no external jsonschema dependency.",
+  "title": "chk-432 piece-hypergraph benchmark report schemas",
+  "schemas": {
+    "train_report": {
+      "type": "object",
+      "required": [
+        "model_architecture",
+        "checkpoint_bytes",
+        "val_wld_accuracy",
+        "sae_eval_split",
+        "sae_reconstruction_mse_delta"
+      ],
+      "properties": {
+        "model_architecture": { "type": "string", "enum": ["piece_hypergraph"] },
+        "checkpoint_bytes": { "type": "integer" },
+        "val_wld_accuracy": { "type": "number" },
+        "sae_eval_split": { "type": "string", "enum": ["val", "validation"] },
+        "sae_reconstruction_mse_delta": { "type": "number" }
+      }
+    },
+    "distill_candidate": {
+      "type": "object",
+      "required": ["bitboard_expr", "policy_expr", "lean_validated", "legal_move_rate"],
+      "properties": {
+        "lean_validated": { "type": "boolean" },
+        "legal_move_rate": { "type": "number" }
+      }
+    },
+    "distill_stratum": {
+      "type": "object",
+      "required": ["bm", "bk", "wm", "wk", "piece_count", "candidates"],
+      "properties": {
+        "bm": { "type": "integer" },
+        "bk": { "type": "integer" },
+        "wm": { "type": "integer" },
+        "wk": { "type": "integer" },
+        "piece_count": { "type": "integer" },
+        "candidates": { "type": "array", "items": { "$ref": "#/schemas/distill_candidate" } }
+      }
+    },
+    "distill_report": {
+      "type": "object",
+      "required": ["strata", "strata_count", "lean_validated"],
+      "properties": {
+        "strata_count": { "type": "integer" },
+        "lean_validated": { "type": "boolean" },
+        "strata": { "type": "array", "items": { "$ref": "#/schemas/distill_stratum" } }
+      }
+    },
+    "cegar_report": {
+      "type": "object",
+      "required": [
+        "bottom_up_stratified",
+        "policy_combinators_supported",
+        "excluded_boards",
+        "unclosed_exits",
+        "closing_T_fully_verified"
+      ],
+      "properties": {
+        "bottom_up_stratified": { "type": "boolean" },
+        "policy_combinators_supported": { "type": "boolean" },
+        "excluded_boards": { "type": "integer" },
+        "unclosed_exits": { "type": "integer" },
+        "closing_T_fully_verified": { "type": "boolean" }
+      }
+    },
+    "witness_report": {
+      "type": "object",
+      "required": ["witness_piece_count"],
+      "properties": {
+        "witness_piece_count": { "type": "integer" }
+      }
+    },
+    "slice_measurement": {
+      "type": "object",
+      "required": [
+        "measurement_method",
+        "explicit_raw_bytes",
+        "explicit_zstd_bytes",
+        "cudd_bdd_bytes",
+        "abc_aig_bytes",
+        "hand_crafted_plus_repair_bytes",
+        "hybrid_proof_plus_lrat_bytes",
+        "bitwuzla_unsat_seconds",
+        "lrat_bytes"
+      ],
+      "properties": {
+        "measurement_method": { "type": "string", "enum": ["measured"] },
+        "explicit_raw_bytes": { "type": "integer" },
+        "explicit_zstd_bytes": { "type": "integer" },
+        "cudd_bdd_bytes": { "type": "integer" },
+        "abc_aig_bytes": { "type": "integer" },
+        "hand_crafted_plus_repair_bytes": { "type": "integer" },
+        "hybrid_proof_plus_lrat_bytes": { "type": "integer" },
+        "bitwuzla_unsat_seconds": { "type": "number" },
+        "lrat_bytes": { "type": "integer" }
+      }
+    },
+    "disk_comparison_report": {
+      "type": "object",
+      "required": ["disk_comparison_complete", "slices"],
+      "properties": {
+        "disk_comparison_complete": { "type": "boolean" },
+        "slices": {
+          "type": "object",
+          "required": ["4pc_all_draws", "4pc_single_root_10"],
+          "properties": {
+            "4pc_all_draws": { "$ref": "#/schemas/slice_measurement" },
+            "4pc_single_root_10": { "$ref": "#/schemas/slice_measurement" }
+          }
+        }
+      }
+    }
+  }
+}

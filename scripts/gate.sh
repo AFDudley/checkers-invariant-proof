@@ -551,9 +551,14 @@ def check_arch_ml(root: Path) -> None:
     if not require_files("arch_ml_files", ["ml/train_az_sae.py", "reports/train_4pc.json"], root=root):
         return
     ml_txt = (root / "ml/train_az_sae.py").read_text(encoding="utf-8")
-    missing = [p for p in [r"nn\.Conv2d", r"\bbias", r"unit.norm|unit_norm", r"[Tt]op.?[Kk]"] if not re.search(p, ml_txt)]
+    has_pixel_cnn = bool(re.search(r"nn\.Conv2d", ml_txt))
+    has_hypergraph = bool(re.search(r"piece_hypergraph|hyperedge", ml_txt))
+    if not has_pixel_cnn and not has_hypergraph:
+        fail("arch_ml_resnet_sae_shape", "ml/train_az_sae.py must implement either the 2D Conv ResNet (nn.Conv2d) or the piece-hypergraph network (piece_hypergraph/hyperedge markers)")
+        return
+    missing = [p for p in [r"\bbias", r"unit.norm|unit_norm", r"[Tt]op.?[Kk]"] if not re.search(p, ml_txt)]
     if missing:
-        fail("arch_ml_resnet_sae_shape", f"ml/train_az_sae.py missing required 2D Conv ResNet / Top-k SAE (biases+unit-norm decoder) markers: {missing}")
+        fail("arch_ml_resnet_sae_shape", f"ml/train_az_sae.py missing required SAE markers (biases+unit-norm decoder+Top-k): {missing}")
         return
     pass_("arch_ml_resnet_sae_shape")
     if not require_json_keys(
@@ -658,6 +663,235 @@ def check_arch_cert(root: Path) -> None:
         fail("arch_cert_apples_to_apples", "reports/cert_4pc.json must cite an apples-to-apples slice comparison (p11 Pareto / baselines)")
         return
     pass_("arch_cert_apples_to_apples")
+
+# --- chk-432 hyp-* validators (piece-hypergraph / bottom-up CEGIS / on-disk
+# byte comparison, contracts/hyp_schema.json) --------------------------------
+def _schema_resolve_ref(ref: str, doc: dict) -> dict:
+    if not ref.startswith("#/"):
+        raise ValueError(f"unsupported $ref: {ref!r}")
+    node: object = doc
+    for part in ref[2:].split("/"):
+        node = node[part]
+    return node
+
+_SCHEMA_PYTYPES = {"object": dict, "array": list, "string": str, "number": (int, float)}
+
+def validate_schema(data: object, schema: dict, doc: dict, path: str = "$") -> list[str]:
+    """Minimal dependency-free JSON-Schema subset (type/required/properties/
+    items/enum/$ref) validator for contracts/hyp_schema.json; no jsonschema
+    package is installed in this environment."""
+    if "$ref" in schema:
+        schema = _schema_resolve_ref(schema["$ref"], doc)
+    t = schema.get("type")
+    if t == "integer":
+        if not isinstance(data, int) or isinstance(data, bool):
+            return [f"{path}: expected integer, got {type(data).__name__}"]
+    elif t == "boolean":
+        if not isinstance(data, bool):
+            return [f"{path}: expected boolean, got {type(data).__name__}"]
+    elif t and not isinstance(data, _SCHEMA_PYTYPES.get(t, object)):
+        return [f"{path}: expected {t}, got {type(data).__name__}"]
+    problems = []
+    if "enum" in schema and data not in schema["enum"]:
+        problems.append(f"{path}: value {data!r} not in enum {schema['enum']}")
+    if t == "object" and isinstance(data, dict):
+        for req in schema.get("required", []):
+            if req not in data:
+                problems.append(f"{path}.{req}: required field missing")
+        for key, subschema in schema.get("properties", {}).items():
+            if key in data:
+                problems.extend(validate_schema(data[key], subschema, doc, f"{path}.{key}"))
+    elif t == "array" and isinstance(data, list) and "items" in schema:
+        for i, item in enumerate(data):
+            problems.extend(validate_schema(item, schema["items"], doc, f"{path}[{i}]"))
+    return problems
+
+HYP_MODEL_MARKERS = [r"piece_hypergraph", r"hyperedge", r"opposition|parity", r"ckr_bridge", r"[Tt]op.?[Kk]"]
+
+def check_hyp_model(root: Path) -> None:
+    if not require_files("hyp_model_files", [
+        "ml/train_az_sae.py", "reports/train_4pc.json", "ml/train_4pc_checkpoint.npz", "baselines/ckr_bridge.py",
+    ], root=root):
+        return
+    ml_txt = (root / "ml/train_az_sae.py").read_text(encoding="utf-8")
+    if re.search(r"nn\.Conv2d", ml_txt):
+        fail("hyp_model_no_pixel_cnn", "ml/train_az_sae.py still uses nn.Conv2d pixel CNN; must implement a sparse piece-hypergraph network instead")
+        return
+    pass_("hyp_model_no_pixel_cnn")
+    missing = [p for p in HYP_MODEL_MARKERS if not re.search(p, ml_txt)]
+    if missing:
+        fail("hyp_model_hypergraph_shape", f"ml/train_az_sae.py missing piece-hypergraph network markers (hyperedges/opposition-parity/ckr_bridge conditioning/Top-k SAE): {missing}")
+        return
+    pass_("hyp_model_hypergraph_shape")
+    if not require_json_keys(
+        "hyp_model_report_json", "reports/train_4pc.json",
+        ["model_architecture", "checkpoint_bytes", "val_wld_accuracy", "sae_eval_split", "sae_reconstruction_mse_delta", "ir_sha256"],
+        require_ir_sha=True, root=root,
+    ):
+        return
+    data = json.loads((root / "reports/train_4pc.json").read_text(encoding="utf-8"))
+    actual_bytes = (root / "ml/train_4pc_checkpoint.npz").stat().st_size
+    surfaced.update({
+        "model_architecture": data.get("model_architecture"),
+        "checkpoint_bytes": data.get("checkpoint_bytes"),
+        "val_wld_accuracy": data.get("val_wld_accuracy"),
+        "sae_eval_split": data.get("sae_eval_split"),
+        "sae_reconstruction_mse_delta": data.get("sae_reconstruction_mse_delta"),
+    })
+    problems = []
+    if data.get("model_architecture") != "piece_hypergraph":
+        problems.append(f"model_architecture={data.get('model_architecture')!r} != 'piece_hypergraph'")
+    checkpoint_bytes = data.get("checkpoint_bytes")
+    if not isinstance(checkpoint_bytes, (int, float)) or isinstance(checkpoint_bytes, bool) or checkpoint_bytes >= 300000:
+        problems.append(f"checkpoint_bytes={checkpoint_bytes!r} >= 300000")
+    elif checkpoint_bytes != actual_bytes:
+        problems.append(f"checkpoint_bytes={checkpoint_bytes!r} != actual on-disk ml/train_4pc_checkpoint.npz size {actual_bytes}")
+    val_acc = data.get("val_wld_accuracy")
+    if not isinstance(val_acc, (int, float)) or val_acc < 0.96:
+        problems.append(f"val_wld_accuracy={val_acc!r} < 0.96")
+    if data.get("sae_eval_split") not in ("val", "validation"):
+        problems.append(f"sae_eval_split={data.get('sae_eval_split')!r} must be 'val' or 'validation' (held-out)")
+    mse_delta = data.get("sae_reconstruction_mse_delta")
+    if not isinstance(mse_delta, (int, float)) or mse_delta >= 0:
+        problems.append(f"sae_reconstruction_mse_delta={mse_delta!r} >= 0")
+    if problems:
+        fail("hyp_model_hardened", "; ".join(problems))
+        return
+    pass_("hyp_model_hardened")
+
+def check_hyp_distill(root: Path) -> None:
+    if not require_files("hyp_distill_files", ["ml/distill_ir.py", "reports/distill_4pc.json"], root=root):
+        return
+    if not require_json_keys(
+        "hyp_distill_report_json", "reports/distill_4pc.json",
+        ["strata", "strata_count", "lean_validated", "ir_sha256"],
+        require_ir_sha=True, min_int={"strata_count": 4}, root=root,
+    ):
+        return
+    data = json.loads((root / "reports/distill_4pc.json").read_text(encoding="utf-8"))
+    strata = data.get("strata")
+    surfaced.update({"strata_count": data.get("strata_count"), "lean_validated": data.get("lean_validated")})
+    problems: list[str] = []
+    piece_counts: list[object] = []
+    if not isinstance(strata, list) or len(strata) < 4:
+        problems.append(f"strata must list >=4 material strata (bm,bk,wm,wk), got {strata!r}")
+    else:
+        for s in strata:
+            if not isinstance(s, dict):
+                problems.append(f"stratum entry not an object: {s!r}")
+                continue
+            missing_keys = [k for k in ("bm", "bk", "wm", "wk", "piece_count", "candidates") if k not in s]
+            if missing_keys:
+                problems.append(f"stratum missing keys {missing_keys}: {s!r}")
+                continue
+            piece_counts.append(s["piece_count"])
+            cands = s.get("candidates")
+            if not isinstance(cands, list) or not cands:
+                problems.append(f"stratum piece_count={s.get('piece_count')!r} has no candidates")
+                continue
+            for c in cands:
+                if not isinstance(c, dict) or c.get("lean_validated") is not True:
+                    problems.append(f"candidate not lean_validated: {c!r}")
+                    continue
+                rate = c.get("legal_move_rate")
+                if not isinstance(rate, (int, float)) or rate <= 0:
+                    problems.append(f"candidate legal_move_rate={rate!r} <= 0")
+        if piece_counts and piece_counts != sorted(piece_counts):
+            problems.append(f"strata not ordered bottom-up by piece_count: {piece_counts}")
+        if not set(piece_counts) >= {2, 3, 4}:
+            problems.append(f"strata must span piece counts 2,3,4 bottom-up, got piece_counts={piece_counts}")
+    if data.get("lean_validated") is not True:
+        problems.append("top-level lean_validated must be true")
+    if problems:
+        fail("hyp_distill_hardened", "; ".join(problems))
+        return
+    pass_("hyp_distill_hardened")
+
+def check_hyp_cegar(root: Path) -> None:
+    if not require_files("hyp_cegar_files", [
+        "cpp/cegar/cegar_close.cpp", "reports/cegar_4pc.json", "reports/witness_4pc.json",
+    ], root=root):
+        return
+    if not require_regex(
+        "hyp_cegar_policy_combinators", "cpp/cegar/cegar_close.cpp",
+        [r"\bfirstLegalJump\b", r"\bfirstLegalMoveFrom\b", r"\borElse\b"], root=root,
+    ):
+        return
+    if not require_json_keys(
+        "hyp_cegar_report_json", "reports/cegar_4pc.json",
+        ["bottom_up_stratified", "policy_combinators_supported", "excluded_boards", "unclosed_exits", "closing_T_fully_verified", "ir_sha256"],
+        require_ir_sha=True, exact_int={"excluded_boards": 0, "unclosed_exits": 0}, root=root,
+    ):
+        return
+    data = json.loads((root / "reports/cegar_4pc.json").read_text(encoding="utf-8"))
+    surfaced.update({
+        "policy_combinators_supported": data.get("policy_combinators_supported"),
+        "excluded_boards": data.get("excluded_boards"),
+        "unclosed_exits": data.get("unclosed_exits"),
+    })
+    problems = []
+    if data.get("bottom_up_stratified") is not True:
+        problems.append(f"bottom_up_stratified={data.get('bottom_up_stratified')!r} != true")
+    if data.get("policy_combinators_supported") is not True:
+        problems.append(f"policy_combinators_supported={data.get('policy_combinators_supported')!r} != true")
+    if data.get("closing_T_fully_verified") is not True:
+        problems.append(f"closing_T_fully_verified={data.get('closing_T_fully_verified')!r} != true")
+    cand_points = data.get("candidate_points")
+    if isinstance(cand_points, list):
+        unsupported = [c.get("candidate_id") for c in cand_points if isinstance(c, dict) and c.get("policy_supported") is False]
+        if unsupported:
+            problems.append(f"policy_supported:false skips present for candidates: {unsupported}")
+    if problems:
+        fail("hyp_cegar_hardened", "; ".join(problems))
+        return
+    pass_("hyp_cegar_hardened")
+    if not require_json_keys(
+        "hyp_cegar_witness_json", "reports/witness_4pc.json",
+        ["witness_piece_count"], exact_int={"witness_piece_count": 4}, root=root,
+    ):
+        return
+    surfaced["witness_piece_count"] = json.loads((root / "reports/witness_4pc.json").read_text(encoding="utf-8")).get("witness_piece_count")
+    pass_("hyp_cegar_witness_4piece")
+
+def check_hyp_disk(root: Path) -> None:
+    if not require_files("hyp_disk_files", [
+        "contracts/hyp_schema.json", "reports/disk_comparison_4pc.json", "lean/CheckersProofs/Slice4pc.lean",
+    ], root=root):
+        return
+    try:
+        schema_doc = json.loads((root / "contracts/hyp_schema.json").read_text(encoding="utf-8"))
+    except Exception as e:
+        fail("hyp_disk_schema_valid", f"invalid contracts/hyp_schema.json: {e}")
+        return
+    pass_("hyp_disk_schema_valid")
+    try:
+        data = json.loads((root / "reports/disk_comparison_4pc.json").read_text(encoding="utf-8"))
+    except Exception as e:
+        fail("hyp_disk_report_json", f"invalid reports/disk_comparison_4pc.json: {e}")
+        return
+    report_schema = schema_doc.get("schemas", {}).get("disk_comparison_report")
+    if not report_schema:
+        fail("hyp_disk_schema_shape", "contracts/hyp_schema.json missing schemas.disk_comparison_report")
+        return
+    problems = validate_schema(data, report_schema, schema_doc)
+    if problems:
+        fail("hyp_disk_schema_conforms", "; ".join(problems))
+        return
+    pass_("hyp_disk_schema_conforms")
+    slices = data.get("slices", {})
+    for slice_name in ("4pc_all_draws", "4pc_single_root_10"):
+        measured = slices.get(slice_name, {}).get("measurement_method")
+        if measured != "measured":
+            fail("hyp_disk_measured_not_estimated", f"slices.{slice_name}.measurement_method={measured!r} must be 'measured' (actual on-disk bytes, not an estimate)")
+            return
+    pass_("hyp_disk_measured_not_estimated")
+    if data.get("disk_comparison_complete") is not True:
+        fail("hyp_disk_complete", f"disk_comparison_complete={data.get('disk_comparison_complete')!r} != true")
+        return
+    surfaced["disk_comparison_complete"] = data.get("disk_comparison_complete")
+    pass_("hyp_disk_complete")
+    check_lean_source_clean("hyp_disk_slice4pc_clean", ["lean/CheckersProofs/Slice4pc.lean"], root=root)
+
 
 def require_slice_report_json(name: str, rel_path: str, *, piece_count: int, min_all_draws: int, root: Path = root) -> bool:
     """Piece-count-parameterized slices_Npc.json validator shared by p13/p17."""
@@ -881,6 +1115,67 @@ def _build_p12_vacuous_witness(tmp: Path, *, ir_sha: str) -> None:
         "ir_sha256": ir_sha,
     })
 
+def _build_hyp_model_pixel_cnn(tmp: Path, *, ir_sha: str) -> None:
+    _symlink(tmp, "cpp")
+    _write_text(tmp / "baselines" / "ckr_bridge.py", "# fixture stub\n")
+    _write_text(tmp / "ml" / "train_az_sae.py",
+                 "import torch.nn as nn\nclass PixelResNet(nn.Module):\n    def __init__(self):\n        self.conv = nn.Conv2d(8, 64, 3)\n")
+    (tmp / "ml" / "train_4pc_checkpoint.npz").write_bytes(b"0" * 400000)
+    _write_json(tmp / "reports" / "train_4pc.json", {
+        "model_architecture": "pixel_resnet",
+        "checkpoint_bytes": 400000,
+        "val_wld_accuracy": 0.99,
+        "sae_eval_split": "validation",
+        "sae_reconstruction_mse_delta": -1.0,
+        "ir_sha256": ir_sha,
+    })
+
+def _build_hyp_distill_unstratified(tmp: Path, *, ir_sha: str) -> None:
+    _symlink(tmp, "cpp")
+    _write_text(tmp / "ml" / "distill_ir.py", "# fixture stub\n")
+    _write_json(tmp / "reports" / "distill_4pc.json", {
+        "strata": [{
+            "bm": 2, "bk": 0, "wm": 2, "wk": 0, "piece_count": 4,
+            "candidates": [{
+                "bitboard_expr": {}, "policy_expr": {}, "lean_validated": True, "legal_move_rate": 0.8,
+            }],
+        }],
+        "strata_count": 1,
+        "lean_validated": True,
+        "ir_sha256": ir_sha,
+    })
+
+def _build_hyp_cegar_bad_witness(tmp: Path, *, ir_sha: str) -> None:
+    (tmp / "cpp").mkdir(parents=True, exist_ok=True)
+    (tmp / "cpp" / "generated").symlink_to(root / "cpp" / "generated", target_is_directory=True)
+    _write_text(tmp / "cpp" / "cegar" / "cegar_close.cpp", "// firstLegalJump firstLegalMoveFrom orElse\n")
+    _write_json(tmp / "reports" / "cegar_4pc.json", {
+        "bottom_up_stratified": True,
+        "policy_combinators_supported": True,
+        "excluded_boards": 0,
+        "unclosed_exits": 0,
+        "closing_T_fully_verified": True,
+        "candidate_points": [{"candidate_id": "x", "policy_supported": False}],
+        "ir_sha256": ir_sha,
+    })
+    _write_json(tmp / "reports" / "witness_4pc.json", {"witness_piece_count": 3})
+
+def _build_hyp_disk_estimated(tmp: Path) -> None:
+    schema_src = (root / "contracts" / "hyp_schema.json").read_text(encoding="utf-8")
+    _write_text(tmp / "contracts" / "hyp_schema.json", schema_src)
+    _write_text(tmp / "lean" / "CheckersProofs" / "Slice4pc.lean", "-- #print axioms stub\ntheorem placeholder : True := trivial\n")
+    bad_slice = {
+        "measurement_method": "estimated",
+        "explicit_raw_bytes": 1000, "explicit_zstd_bytes": 100,
+        "cudd_bdd_bytes": 100, "abc_aig_bytes": 100,
+        "hand_crafted_plus_repair_bytes": 100, "hybrid_proof_plus_lrat_bytes": 100,
+        "bitwuzla_unsat_seconds": 1.0, "lrat_bytes": 100,
+    }
+    _write_json(tmp / "reports" / "disk_comparison_4pc.json", {
+        "disk_comparison_complete": True,
+        "slices": {"4pc_all_draws": dict(bad_slice), "4pc_single_root_10": dict(bad_slice)},
+    })
+
 # --- Always-on Stratum 0 checks ----------------------------------------------
 inv_path = root / ".exophial" / "invariants.ir.json"
 glossary_path = root / "glossary.md"
@@ -1098,6 +1393,14 @@ elif target == "arch-cegar":
     check_arch_cegar(root)
 elif target == "arch-cert":
     check_arch_cert(root)
+elif target == "hyp-model":
+    check_hyp_model(root)
+elif target == "hyp-distill":
+    check_hyp_distill(root)
+elif target == "hyp-cegar":
+    check_hyp_cegar(root)
+elif target == "hyp-disk":
+    check_hyp_disk(root)
 elif target == "arch-selfcheck":
     ir_sha = current_ir_sha256()
     if not ir_sha:
@@ -1126,6 +1429,24 @@ elif target == "gate-selfcheck":
         run_against_fixture("p10_checkpoint_mismatch", lambda t: _build_p10_checkpoint_mismatch(t, ir_sha=ir_sha), check_p10)
         run_against_fixture("p11_sampled_cegar", lambda t: _build_p11_sampled_cegar(t, ir_sha=ir_sha), check_p11)
         run_against_fixture("p12_vacuous_witness", lambda t: _build_p12_vacuous_witness(t, ir_sha=ir_sha), check_p12)
+elif target == "hyp-selfcheck":
+    schema_path = root / "contracts" / "hyp_schema.json"
+    if not schema_path.exists():
+        fail("hyp_selfcheck_schema_exists", "missing contracts/hyp_schema.json")
+    else:
+        try:
+            json.loads(schema_path.read_text(encoding="utf-8"))
+            pass_("hyp_selfcheck_schema_valid_json")
+        except Exception as e:
+            fail("hyp_selfcheck_schema_valid_json", f"invalid JSON in contracts/hyp_schema.json: {e}")
+    ir_sha = current_ir_sha256()
+    if not ir_sha:
+        fail("hyp_selfcheck_prereq", "cpp/generated/checkers_ir.cuh + .sha256 must be verified before hyp-selfcheck can run (P05)")
+    else:
+        run_against_fixture("hyp_model_pixel_cnn", lambda t: _build_hyp_model_pixel_cnn(t, ir_sha=ir_sha), check_hyp_model)
+        run_against_fixture("hyp_distill_unstratified", lambda t: _build_hyp_distill_unstratified(t, ir_sha=ir_sha), check_hyp_distill)
+        run_against_fixture("hyp_cegar_bad_witness", lambda t: _build_hyp_cegar_bad_witness(t, ir_sha=ir_sha), check_hyp_cegar)
+        run_against_fixture("hyp_disk_estimated_bytes", _build_hyp_disk_estimated, check_hyp_disk)
 elif target:
     fail("unknown_target", f"unknown --check target: {target}")
 
