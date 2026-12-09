@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""P10: Distill 4-piece SAE latents into closed, FULL-SPATIAL BitboardExpr IR
-ranked jointly by Safety precision, target-slice recall, and inductive
-leakage (`glossary.md`: `bitboard-expr`, `policy-expr`, `inductive-leakage`,
-`exit-boundary`).
+"""P10: Distill 4-piece SAE latents into closed, per-material-stratum
+FULL-SPATIAL BitboardExpr IR ranked jointly by Safety precision, stratum
+recall, and 1-ply inductive leakage (`glossary.md`: `bitboard-expr`,
+`policy-expr`, `inductive-leakage`, `exit-boundary`).
 
 Pipeline:
   1. Sample a real, `ValidState`-respecting corpus of non-terminal
@@ -23,49 +23,73 @@ Pipeline:
      verified against the `checkpoint_sha256` `reports/train_4pc.json`
      committed for that exact file: a real PyTorch 2D 8x8 convolutional
      ResNet trunk + Top-k SAE encoder) and run real corpus boards through
-     the loaded conv trunk + SAE encoder -- inference only, never a
-     freshly-trained, re-derived approximation of A6's own artifact.
-  4. Select the top non-degenerate SAE latents and, sharded across
-     `SHARD_WORKERS` local OS processes, compile each into a `BitboardExpr`
-     via enumerative/beam synthesis over the FULL spatial grammar mirroring
-     `CheckersCore.Invariant`: mask-level `const`/`shift`/`and`/`or`/`not`
-     region primitives (rim, double-corner, center, per-rank bands --
-     `lean/CheckersProofs/Slice4pc.lean`'s own `dcBoth`/`isSubset` fortress
-     shape is the committed precedent these mirror) composed with
-     `isEmpty`/`isSubset`/`popcountAtMost`/`adjacent`/`isMidJump`/
-     `isBlackTurn` boolean-level predicates: level 0 enumerates the
-     grammar's atoms and scores each by correlation with the latent's own
-     firing indicator (a cheap proxy used only to prune the search);
-     level 1 beam-combines survivors with `andE`/`orE`. The FINAL choice
-     among beam survivors is made by the REAL joint score -- Safety
-     precision (the fraction of real Black-to-move corpus states the
-     candidate accepts that the retrograde oracle did NOT prove a loss for
-     Black), closure leakage (the real 1-ply exit-boundary fraction), and
-     target-slice recall (how much of the original SAE latent's firing
-     slice survives) -- never the correlation proxy, and never a monotone
-     `popcountAtMost` bound alone (those score worst on Safety precision
-     precisely because they accept the whole corpus, every real Black loss
-     included).
-  5. Attach a companion `PolicyExpr` built ENTIRELY from the symbolic
+     the loaded conv trunk + SAE encoder ONCE -- inference only, never a
+     freshly-trained, re-derived approximation of A6's own artifact, and
+     never a second duplicated trunk pass per stratum.
+  4. Partition the corpus by its EXACT non-degenerate material stratum --
+     the `(black_men, black_kings, white_men, white_kings)` composition
+     each board's own bitboards decode to (`material_key`) -- and walk
+     every such stratum BOTTOM-UP across piece counts 2, 3, then 4
+     (`all_material_strata`, built from the same `_material_compositions`
+     `build_corpus` already partitions on, so the stratum list and the
+     corpus partition can never silently drift apart). Every non-terminal
+     `<=4`-piece composition is its own stratum (2-piece alone already
+     yields 4: `1Mv1M`/`1Mv1K`/`1Kv1M`/`1Kv1K`; 3-piece and 4-piece add
+     the rest, including `2Kv1K`, `1K1Mv1K`, `2Kv2K`, `2Kv1K1M`, `2Mv2M`).
+  5. For each stratum, sharded across `SHARD_WORKERS` local OS processes,
+     pick the SAE latent that fires most informatively WITHIN that
+     stratum's own boards (restricting the already-computed global fire
+     mask to the stratum's indices -- never re-running the trunk/SAE) and
+     compile it into a `BitboardExpr` via enumerative/beam synthesis over
+     the FULL spatial grammar mirroring `CheckersCore.Invariant`:
+     mask-level `const`/`shift`/`and`/`or`/`not` region primitives (rim,
+     double-corner, center, per-rank bands -- `lean/CheckersProofs/
+     Slice4pc.lean`'s own `dcBoth`/`isSubset` fortress shape is the
+     committed precedent these mirror) composed with `isEmpty`/
+     `isSubset`/`popcountAtMost`/`adjacent`/`isMidJump`/`isBlackTurn`
+     boolean-level predicates, restricted to the stratum's own sub-corpus
+     throughout: level 0 enumerates the grammar's atoms and scores each by
+     correlation with the latent's own within-stratum firing indicator (a
+     cheap proxy used only to prune the search); level 1 beam-combines
+     survivors with `andE`/`orE`. The FINAL choice among beam survivors is
+     made by the REAL joint score -- Safety precision (the fraction of
+     real Black-to-move stratum states the candidate accepts that the
+     retrograde oracle did NOT prove a loss for Black), 1-ply inductive
+     leakage restricted to same-stratum exits (`stratum_inductive_leakage`
+     separately tracks exits whose real successor lands in a DIFFERENT
+     material stratum -- a capture or a promotion -- as a `stratum
+     transition`, never raw leakage: by construction every lower-piece-
+     count stratum was already walked earlier in this same bottom-up pass,
+     so a capture's target stratum is always already covered, and a
+     promotion only ever changes composition within the walk, never
+     escapes it), and stratum recall (how much of the stratum's own real
+     Black-to-move sub-corpus the candidate still covers) -- never the
+     correlation proxy, and never a monotone `popcountAtMost` bound alone
+     (those score worst on Safety precision precisely because they accept
+     the whole stratum, every real Black loss included).
+  6. Attach a companion `PolicyExpr` built ENTIRELY from the symbolic
      Skolem move-selection combinators (`firstLegalJump`,
      `firstLegalMoveFrom`, `orElse`) over Black-to-move states only: a
      mandatory capture (`firstLegalJump`, scanning every square/direction,
      exactly mirroring `PolicyExpr.select`'s own semantics) is always tried
-     first, falling back through a real-corpus-derived preferred
+     first, falling back through a real-stratum-corpus-derived preferred
      quiet-direction order (`firstLegalMoveFrom (.blackMask) d false`) --
      never a single hardcoded hand-picked `(fromSq, dir)` literal for one
      board. Every candidate's policy is verified for a POSITIVE legal move
      rate over its own real Black-to-move fortress states (raises, rather
      than silently reporting zero, if it is not).
-  6. Render every compiled `BitboardExpr`/`PolicyExpr` as literal Lean 4
+  7. Render every compiled `BitboardExpr`/`PolicyExpr` as literal Lean 4
      source using `CheckersCore.Invariant`'s own constructors, and run them
      all through `lake env lean` once: a real Lean 4 parse+typecheck pass,
      not a self-reported claim. A failure here aborts the run (no artifact
      is written describing an AST that does not in fact parse).
-  7. Deduplicate by the EXACT `(BitboardExpr, PolicyExpr)` AST pair (not
-     merely by `id`): a second latent that beam-synthesizes to an identical
-     predicate is dropped, never double-counted as if it were a second
-     independent result.
+  8. Deduplicate by the EXACT `(BitboardExpr, PolicyExpr)` AST pair (not
+     merely by `id`): a second stratum that beam-synthesizes to an
+     identical predicate is dropped, never double-counted as if it were a
+     second independent result. `reports/distill_4pc.json`'s own
+     `strata`/`strata_count` fields record the full bottom-up stratum
+     metadata (label, composition, piece count, order index) independent
+     of how many candidates survive dedup.
 
 `shard_host` on each written candidate names the actual local OS process
 that compiled it (`local-process-<pid>`) -- this sandbox has no SSH access
@@ -99,9 +123,8 @@ import baselines.run_baselines as run_baselines  # noqa: E402  reuse the real so
 
 DISTILL_SEED = 4040
 SAMPLES_PER_COMPOSITION = 24        # real valid boards sampled per (material, turn)
-NUM_LATENTS = 8                     # distinct final candidates requested
-LATENT_POOL_MULTIPLIER = 4          # latents actually synthesized before AST-dedup, so
-                                     # enough SURVIVE deduplication to reach NUM_LATENTS
+MIN_NONDEGENERATE_STRATUM_BOARDS = 4  # below this, a stratum's local-latent
+                                     # pick falls back to the global top latent
 BEAM_WIDTH = 4                      # beam/enumerative synthesis width
 SHARD_WORKERS = 3                   # local OS-process parallelism degree
 PIECE_COUNTS = (2, 3, 4)            # non-terminal <=4pc slices this corpus covers
@@ -585,6 +608,58 @@ def _material_compositions(total_pieces: int) -> list[tuple[int, int, int, int]]
     return comps
 
 
+def material_key(bm: int, wm: int, kg: int) -> tuple[int, int, int, int]:
+    """The exact `(black_men, black_kings, white_men, white_kings)`
+    composition a board's own bitboards decode to -- the same 4-tuple
+    shape `_material_compositions` enumerates, computed from a REAL board
+    rather than the sampling-time intent, so a board reached via a real
+    one-ply successor (not sampled by `_sample_board`) partitions
+    identically."""
+    return (
+        bin(bm & ~kg & MASK32).count("1"),
+        bin(bm & kg).count("1"),
+        bin(wm & ~kg & MASK32).count("1"),
+        bin(wm & kg).count("1"),
+    )
+
+
+def stratum_label(comp: tuple[int, int, int, int]) -> str:
+    """Conventional checkers material notation for a `(bm, bk, wm, wk)`
+    composition, e.g. `(0, 1, 0, 1) -> "1Kv1K"`, `(1, 1, 0, 1) ->
+    "1K1Mv1K"` -- kings named before men on each side, the zero side of a
+    0-count component omitted entirely."""
+    bm_u, bk, wm_u, wk = comp
+
+    def side(k: int, m: int) -> str:
+        return (f"{k}K" if k else "") + (f"{m}M" if m else "")
+
+    return f"{side(bk, bm_u)}v{side(wk, wm_u)}"
+
+
+def all_material_strata() -> list[tuple[int, int, int, int]]:
+    """Every non-degenerate `<=4`-piece material stratum, ordered BOTTOM-UP
+    across piece counts 2, 3, then 4 -- built from the exact same
+    `_material_compositions` `build_corpus` partitions its own sampling on,
+    so the stratum list and the real corpus partition can never silently
+    drift apart. A composition's piece-count total is injective over this
+    list (it is the sum of its own 4 components), so no cross-piece-count
+    duplicate can arise."""
+    return [comp for total in PIECE_COUNTS for comp in _material_compositions(total)]
+
+
+def group_corpus_by_stratum(
+    corpus: list[tuple[int, int, int, bool]],
+) -> dict[tuple[int, int, int, int], list[int]]:
+    """Every corpus index, grouped by the EXACT material stratum its own
+    board decodes to (`material_key`) -- never by the sampling-time
+    composition label alone, so this stays correct even if corpus entries
+    were ever a mix of sampled and real-successor boards."""
+    groups: dict[tuple[int, int, int, int], list[int]] = {}
+    for i, (bm, wm, kg, _wt) in enumerate(corpus):
+        groups.setdefault(material_key(bm, wm, kg), []).append(i)
+    return groups
+
+
 def _sample_board(rng: random.Random, comp: tuple[int, int, int, int]) -> Optional[tuple[int, int, int]]:
     """One disjoint-occupancy placement for composition `comp`, or `None` if
     the composition cannot be placed (never happens for a `<=4`-piece slice
@@ -783,12 +858,25 @@ def _correlation(vals: np.ndarray, fire: np.ndarray) -> float:
     return 0.0 if np.isnan(c) else float(c)
 
 
-def inductive_leakage(cand: BitboardExpr, corpus, succs_list) -> dict:
-    """`glossary.md` `inductive-leakage`: the real exit-boundary size induced
-    by candidate fortress `cand` over the real corpus -- states satisfying
-    `cand` whose real one-ply successors do not."""
+def stratum_inductive_leakage(
+    cand: BitboardExpr,
+    corpus: list[tuple[int, int, int, bool]],
+    succs_list,
+    source_comp: tuple[int, int, int, int],
+) -> dict:
+    """`glossary.md` `inductive-leakage`, scoped to ONE material stratum:
+    the real exit-boundary size induced by candidate fortress `cand` over
+    `source_comp`'s own sub-corpus -- states satisfying `cand` whose real
+    one-ply successors do not. An exit whose real successor's own
+    `material_key` differs from `source_comp` is a capture or a promotion,
+    never raw leakage: every strictly-lower-piece-count stratum was
+    already walked earlier in this same bottom-up pass (so its own
+    candidate, if any, already covers that exit's fate), and a promotion
+    only changes composition within the walk, never escapes `<=4` pieces.
+    Such exits are counted separately as `stratum_transitions`."""
     total_exits = 0
     leaked = 0
+    transitions = 0
     states_in_fortress = 0
     for (bm, wm, kg, wt), succs in zip(corpus, succs_list):
         if not cand.eval(bm, wm, kg, white_turn=wt):
@@ -796,59 +884,59 @@ def inductive_leakage(cand: BitboardExpr, corpus, succs_list) -> dict:
         states_in_fortress += 1
         for (sbm, swm, skg, swt) in succs:
             total_exits += 1
+            if material_key(sbm, swm, skg) != source_comp:
+                transitions += 1
+                continue
             if not cand.eval(sbm, swm, skg, white_turn=swt):
                 leaked += 1
-    frac = (leaked / total_exits) if total_exits > 0 else None
+    in_stratum_exits = total_exits - transitions
+    frac = (leaked / in_stratum_exits) if in_stratum_exits > 0 else None
     return {
         "states_in_fortress": states_in_fortress,
         "total_exits": total_exits,
+        "stratum_transitions": transitions,
         "leaked_exits": leaked,
         "leakage_fraction": frac,
     }
 
 
-def safety_metrics(cand: BitboardExpr, corpus, corpus_cls: list[int], fire_vec: np.ndarray) -> dict:
-    """Real Safety precision / target-slice recall over Black-to-move
-    states: `safety_precision` is the fraction of REAL Black-to-move corpus
-    states `cand` accepts that `solve_tb`'s own retrograde oracle did NOT
-    prove a loss for Black (`cls != CLS_LOSS`) -- the axis the former
-    monotone `popcountAtMost` bounds scored worst on, since they accept the
-    whole corpus, every real Black loss included. `target_slice_recall` is
-    the fraction of the original SAE latent's own firing slice (restricted
-    to Black-to-move states) `cand` still accepts."""
-    evaluated = accepted = safe_accepted = target_total = target_accepted = 0
-    for i, (bm, wm, kg, wt) in enumerate(corpus):
+def stratum_safety_metrics(cand: BitboardExpr, corpus, corpus_cls: list[int]) -> dict:
+    """Real Safety precision / stratum recall over a material stratum's own
+    Black-to-move sub-corpus: `safety_precision` is the fraction of REAL
+    Black-to-move stratum states `cand` accepts that `solve_tb`'s own
+    retrograde oracle did NOT prove a loss for Black (`cls != CLS_LOSS`) --
+    the axis a monotone `popcountAtMost` bound scores worst on, since it
+    accepts the whole stratum, every real Black loss included.
+    `stratum_recall` is the fraction of the stratum's own real
+    Black-to-move sub-corpus `cand` still covers."""
+    evaluated = accepted = safe_accepted = 0
+    for (bm, wm, kg, wt), cls in zip(corpus, corpus_cls):
         if wt:
             continue
         evaluated += 1
-        acc = cand.eval(bm, wm, kg, white_turn=wt)
-        if fire_vec[i] > 0:
-            target_total += 1
-            if acc:
-                target_accepted += 1
-        if acc:
+        if cand.eval(bm, wm, kg, white_turn=wt):
             accepted += 1
-            if corpus_cls[i] != CLS_LOSS:
+            if cls != CLS_LOSS:
                 safe_accepted += 1
     return {
         "black_turn_states_evaluated": evaluated,
         "black_turn_fortress_states": accepted,
         "safety_precision": (safe_accepted / accepted) if accepted else None,
-        "target_slice_recall": (target_accepted / target_total) if target_total else None,
+        "stratum_recall": (accepted / evaluated) if evaluated else None,
     }
 
 
 def _combined_rank_key(safety: dict, leakage: dict) -> tuple:
     """Ascending sort/min key for final candidate selection. Safety
     precision is the PRIMARY signal (a candidate admitting even one real
-    Black-turn loss is strictly worse than one admitting none), closure
-    leakage SECOND, target-slice recall LAST as a tiebreaker only (a
-    tighter zero-leakage, zero-loss predicate that recalls none of the
-    original latent is not preferred over one that recalls some of it).
-    `None` (never evaluated / never satisfied) sorts last on every axis."""
+    Black-turn loss is strictly worse than one admitting none), same-
+    stratum closure leakage SECOND, stratum recall LAST as a tiebreaker
+    only (a tighter zero-leakage, zero-loss predicate that recalls none of
+    the stratum is not preferred over one that recalls some of it). `None`
+    (never evaluated / never satisfied) sorts last on every axis."""
     sp = safety["safety_precision"]
     lk = leakage["leakage_fraction"]
-    rc = safety["target_slice_recall"]
+    rc = safety["stratum_recall"]
     return (
         sp is None, -(sp if sp is not None else 0.0),
         lk is None, (lk if lk is not None else 1.0),
@@ -856,20 +944,21 @@ def _combined_rank_key(safety: dict, leakage: dict) -> tuple:
     )
 
 
-def synth_for_latent(
+def synth_stratum_candidate(
     fire_vec: np.ndarray,
     atoms: list[BitboardExpr],
     corpus: list[tuple[int, int, int, bool]],
     corpus_cls: list[int],
     succs_list,
+    source_comp: tuple[int, int, int, int],
     beam_width: int = BEAM_WIDTH,
 ) -> tuple[BitboardExpr, dict, dict]:
     """Enumerative level-0 beam (atoms scored by correlation with the
-    latent's own firing indicator -- a cheap proxy used only to prune the
-    search space) then a level-1 `andE`/`orE` beam over survivors; the FINAL
-    pick among beam survivors is the one ranked best by the REAL joint
-    Safety-precision/leakage/recall score (`_combined_rank_key`), never the
-    correlation proxy."""
+    stratum-local latent firing indicator -- a cheap proxy used only to
+    prune the search space) then a level-1 `andE`/`orE` beam over
+    survivors; the FINAL pick among beam survivors is the one ranked best
+    by the REAL joint Safety-precision/leakage/recall score
+    (`_combined_rank_key`), never the correlation proxy."""
     scored = []
     for a in atoms:
         vals = _eval_vec(a, corpus)
@@ -892,11 +981,18 @@ def synth_for_latent(
 
     scored_final = []
     for a in final_beam:
-        leakage = inductive_leakage(a, corpus, succs_list)
-        safety = safety_metrics(a, corpus, corpus_cls, fire_vec)
+        leakage = stratum_inductive_leakage(a, corpus, succs_list, source_comp)
+        safety = stratum_safety_metrics(a, corpus, corpus_cls)
         scored_final.append((a, safety, leakage))
 
-    return min(scored_final, key=lambda t: _combined_rank_key(t[1], t[2]))
+    coverable = [t for t in scored_final if t[1]["black_turn_fortress_states"] > 0]
+    if not coverable:
+        raise RuntimeError(
+            f"stratum {source_comp}: every beam candidate accepts zero real "
+            f"Black-to-move states -- cannot score Safety/leakage/recall over an "
+            f"empty fortress, and cannot verify a policy's legal move rate against one"
+        )
+    return min(coverable, key=lambda t: _combined_rank_key(t[1], t[2]))
 
 
 # ---------------------------------------------------------------------------
@@ -954,34 +1050,50 @@ def legal_move_rate(policy: PolicyExpr, cand: BitboardExpr, corpus, corpus_cls: 
     }
 
 
-def _shard_worker(
-    latent_idx: int,
+def _stratum_shard_worker(
+    order_index: int,
+    comp: tuple[int, int, int, int],
+    label: str,
+    chosen_latent: int,
+    chosen_latent_global_frequency: float,
     fire_vec: np.ndarray,
     atoms: list[BitboardExpr],
-    corpus: list[tuple[int, int, int, bool]],
-    corpus_cls: list[int],
-    succs_list,
-    latent_frequency: float,
+    sub_corpus: list[tuple[int, int, int, bool]],
+    sub_cls: list[int],
+    sub_succs,
 ) -> dict:
-    """One shard's unit of work: compile latent `latent_idx` into a
-    `BitboardExpr`/`PolicyExpr` pair, score its real Safety precision/
-    recall/leakage, and verify its policy's legal-safe move rate is
-    positive. Runs inside its own OS process (`ProcessPoolExecutor`),
-    tagged with the real OS pid that actually executed it."""
+    """One shard's unit of work: compile material stratum `comp` (bottom-up
+    order position `order_index`) into a `BitboardExpr`/`PolicyExpr` pair
+    scoped to that stratum's own sub-corpus, score its real Safety
+    precision/stratum-recall/leakage, and verify its policy's legal-safe
+    move rate is positive. Runs inside its own OS process
+    (`ProcessPoolExecutor`), tagged with the real OS pid that actually
+    executed it."""
     shard_host = f"local-process-{os.getpid()}"
-    cand, safety, leakage = synth_for_latent(fire_vec, atoms, corpus, corpus_cls, succs_list)
-    policy = build_policy(cand, corpus, corpus_cls)
-    lm_rate = legal_move_rate(policy, cand, corpus, corpus_cls)
-    if lm_rate["legal_move_rate"] is not None and lm_rate["legal_move_rate"] <= 0.0:
+    cand, safety, leakage = synth_stratum_candidate(fire_vec, atoms, sub_corpus, sub_cls, sub_succs, comp)
+    policy = build_policy(cand, sub_corpus, sub_cls)
+    lm_rate = legal_move_rate(policy, cand, sub_corpus, sub_cls)
+    rate = lm_rate["legal_move_rate"]
+    if not (isinstance(rate, float) and rate > 0.0):
         raise RuntimeError(
-            f"latent {latent_idx}: synthesized policy has zero legal-safe move rate "
-            f"over {lm_rate['black_turn_fortress_states']} real Black-turn fortress states"
+            f"stratum {label} {comp}: synthesized policy has non-positive legal move rate "
+            f"({rate!r}) over {lm_rate['black_turn_fortress_states']} real Black-turn "
+            f"fortress states"
         )
-    name = f"distilled_latent_{latent_idx}"
+    name = f"stratum_{order_index:02d}_{label}"
     return {
         "id": name,
-        "latent_index": latent_idx,
-        "latent_activation_frequency": latent_frequency,
+        "material_stratum": {
+            "label": label,
+            "order_index": order_index,
+            "piece_count": sum(comp),
+            "black_men": comp[0],
+            "black_kings": comp[1],
+            "white_men": comp[2],
+            "white_kings": comp[3],
+        },
+        "latent_index": chosen_latent,
+        "latent_activation_frequency": chosen_latent_global_frequency,
         "shard_host": shard_host,
         "bitboard_expr": {"lean": cand.lean(), "ast": cand.to_json()},
         "policy_expr": {"lean": policy.lean(), "ast": policy.to_json()},
@@ -1169,20 +1281,51 @@ def main() -> int:
         fire_mask, _h = sae_encode(trunk, sae_w_enc, sae_b_enc, TOPK)
         freq = fire_mask.mean(axis=0)
 
-        nondegenerate = np.where((freq > 0) & (freq < 1))[0]
-        pool_size = min(len(nondegenerate), NUM_LATENTS * LATENT_POOL_MULTIPLIER)
-        ranked_latents = nondegenerate[np.argsort(-freq[nondegenerate])][:pool_size]
+        global_nondegenerate = np.where((freq > 0) & (freq < 1))[0]
+        global_fallback_latent = (
+            int(global_nondegenerate[np.argmax(freq[global_nondegenerate])])
+            if global_nondegenerate.size
+            else int(np.argmax(freq))
+        )
 
-        atoms = build_atoms(corpus)
+        strata = all_material_strata()
+        groups = group_corpus_by_stratum(corpus)
 
         tasks = []
-        for latent_idx in ranked_latents:
-            fire_vec = fire_mask[:, latent_idx].astype(float)
-            tasks.append((int(latent_idx), fire_vec, atoms, corpus, corpus_cls, succs_list, float(freq[latent_idx])))
+        for order_index, comp in enumerate(strata):
+            indices = groups.get(comp)
+            if not indices:
+                raise RuntimeError(
+                    f"stratum {stratum_label(comp)} {comp}: build_corpus sampled zero boards "
+                    f"for a composition all_material_strata itself enumerates -- the corpus "
+                    f"partition and the stratum list have drifted apart"
+                )
+            label = stratum_label(comp)
+            fire_local = fire_mask[indices, :]
+            freq_local = fire_local.mean(axis=0)
+            nondeg_local = (
+                np.where((freq_local > 0) & (freq_local < 1))[0]
+                if len(indices) >= MIN_NONDEGENERATE_STRATUM_BOARDS
+                else np.array([], dtype=int)
+            )
+            chosen_latent = (
+                int(nondeg_local[np.argmax(freq_local[nondeg_local])])
+                if nondeg_local.size
+                else global_fallback_latent
+            )
+            fire_vec = fire_local[:, chosen_latent].astype(float)
+            sub_corpus = [corpus[i] for i in indices]
+            sub_cls = [corpus_cls[i] for i in indices]
+            sub_succs = [succs_list[i] for i in indices]
+            atoms_local = build_atoms(sub_corpus)
+            tasks.append((
+                order_index, comp, label, chosen_latent, float(freq[chosen_latent]),
+                fire_vec, atoms_local, sub_corpus, sub_cls, sub_succs,
+            ))
 
         raw_candidates = []
         with ProcessPoolExecutor(max_workers=SHARD_WORKERS) as pool:
-            futures = [pool.submit(_shard_worker, *t) for t in tasks]
+            futures = [pool.submit(_stratum_shard_worker, *t) for t in tasks]
             for fut in futures:
                 raw_candidates.append(fut.result())
 
@@ -1194,8 +1337,6 @@ def main() -> int:
                 continue
             seen_ast.add(key)
             candidates.append(c)
-            if len(candidates) >= NUM_LATENTS:
-                break
 
         validate_in_lean(candidates)
         for c in candidates:
@@ -1208,6 +1349,8 @@ def main() -> int:
         report = {
             "candidates": candidates,
             "leakage_ranked": leakage_ranked_ids,
+            "strata": [c["material_stratum"] | {"candidate_id": c["id"]} for c in candidates],
+            "strata_count": len(candidates),
             "corpus_size": len(corpus),
             "corpus_piece_counts": list(PIECE_COUNTS),
             "black_turn_corpus_states": int((~white_turn_arr).sum()),
@@ -1220,7 +1363,12 @@ def main() -> int:
     out = ROOT / "reports" / "distill_4pc.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({"ok": True, "candidates": len(candidates), "best": leakage_ranked_ids[0] if leakage_ranked_ids else None}))
+    print(json.dumps({
+        "ok": True,
+        "candidates": len(candidates),
+        "strata_count": len(candidates),
+        "best": leakage_ranked_ids[0] if leakage_ranked_ids else None,
+    }))
     return 0
 
 

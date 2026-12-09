@@ -3,7 +3,7 @@
 # Emits one flat JSON object on stdout and exits non-zero on any failure.
 # Usage:
 #   bash scripts/gate.sh               # default commit-boundary checks
-#   bash scripts/gate.sh --check p01   # per-pebble red-before-green acceptance check (p01..p22, arch-core..arch-cert)
+#   bash scripts/gate.sh --check p01   # per-pebble red-before-green acceptance check (p01..p22, arch-core..arch-cert, hyp-distill)
 #   bash scripts/gate.sh --check arch-selfcheck  # proves arch-core..arch-cert reject cheesed fixtures
 set -euo pipefail
 
@@ -256,6 +256,67 @@ def check_p10(root: Path) -> None:
         fail("p10_distill_hardened", "; ".join(problems))
         return
     pass_("p10_distill_hardened")
+
+REQUIRED_HYP_DISTILL_STRATA = {"1Kv1K", "2Kv1K", "1K1Mv1K", "2Kv2K", "2Kv1K1M", "2Mv2M"}
+
+def check_hyp_distill(root: Path) -> None:
+    """H2: `reports/distill_4pc.json` must carry per-material-stratum
+    candidates, ordered bottom-up across piece counts 2/3/4, with
+    `strata_count >= 4` and bottom-up strata metadata -- never just P10's
+    flat per-latent candidate list."""
+    if not require_files("hyp_distill_files", ["ml/distill_ir.py", "reports/distill_4pc.json"], root=root):
+        return
+    if not require_json_keys(
+        "hyp_distill_json", "reports/distill_4pc.json",
+        ["candidates", "leakage_ranked", "strata", "strata_count", "checkpoint_sha256", "ir_sha256"],
+        require_ir_sha=True, min_int={"strata_count": 4}, root=root,
+    ):
+        return
+    distill = json.loads((root / "reports/distill_4pc.json").read_text(encoding="utf-8"))
+    train_path = root / "reports" / "train_4pc.json"
+    train_checkpoint = json.loads(train_path.read_text(encoding="utf-8")).get("checkpoint_sha256") if train_path.exists() else None
+    distill_checkpoint = distill.get("checkpoint_sha256")
+    candidates = distill.get("candidates")
+    strata = distill.get("strata")
+    strata_count = distill.get("strata_count")
+    surfaced["strata_count"] = strata_count
+    problems = []
+    if not train_path.exists():
+        problems.append("missing reports/train_4pc.json for checkpoint cross-check")
+    elif train_checkpoint is None or distill_checkpoint != train_checkpoint:
+        problems.append(f"checkpoint_sha256={distill_checkpoint!r} != reports/train_4pc.json checkpoint_sha256={train_checkpoint!r}")
+    if not isinstance(candidates, list) or not candidates:
+        problems.append("missing/empty candidates")
+    else:
+        if not all(isinstance(c, dict) and c.get("lean_validated") is True for c in candidates):
+            problems.append("not every candidate has lean_validated == true")
+        ids = [c.get("id") for c in candidates]
+        if not ids or len(set(ids)) != len(ids):
+            problems.append(f"candidates must be deduplicated by id, got: {ids}")
+        rates = [c.get("legal_move_rate", {}).get("legal_move_rate") for c in candidates]
+        if not all(isinstance(r, (int, float)) and r > 0 for r in rates):
+            problems.append(f"every candidate legal_move_rate must be > 0, got: {rates}")
+        missing_stratum_field = [c["id"] for c in candidates if not isinstance(c.get("material_stratum"), dict)]
+        if missing_stratum_field:
+            problems.append(f"candidates missing material_stratum metadata: {missing_stratum_field}")
+    if not isinstance(strata, list) or not strata:
+        problems.append("missing/empty strata (bottom-up material-stratum metadata)")
+    else:
+        piece_counts = [s.get("piece_count") for s in strata]
+        if any(not isinstance(p, (int, float)) for p in piece_counts) or piece_counts != sorted(piece_counts):
+            problems.append(f"strata must be ordered bottom-up by ascending piece_count, got: {piece_counts}")
+        labels = {s.get("label") for s in strata}
+        missing_labels = REQUIRED_HYP_DISTILL_STRATA - labels
+        if missing_labels:
+            problems.append(f"strata missing required material strata: {sorted(missing_labels)}")
+    strata_len = len(strata) if isinstance(strata, list) else None
+    if not isinstance(strata_count, (int, float)) or (strata_len is not None and strata_count != strata_len):
+        problems.append(f"strata_count={strata_count!r} must equal len(strata)={strata_len!r}")
+    if problems:
+        fail("hyp_distill_hardened", "; ".join(problems))
+        return
+    pass_("hyp_distill_hardened")
+
 
 def check_p11(root: Path) -> None:
     if not require_files("p11_hybrid_cegar", ["cegar/hybrid_cegar.py", "reports/cegar_4pc.json"], root=root):
@@ -1330,6 +1391,8 @@ elif target == "p09":
     check_p09(root)
 elif target == "p10":
     check_p10(root)
+elif target == "hyp-distill":
+    check_hyp_distill(root)
 elif target == "p11":
     check_p11(root)
 elif target == "p12":
