@@ -1,0 +1,119 @@
+{
+  "id": "derived-chk-06a",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a neural-model distills a bitboard-expr then the neural-model reports a benchmark-report.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check sfe-distill exits 1 with unknown target, and reports/distill_4pc.json lacks nn_policy_distilled, nn_extracted_masks_count, and nn_policy_agreement.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check sfe-distill; it exits 1 today and exits 0 with ok=true, nn_policy_distilled=true, nn_extracted_masks_count>0, nn_policy_agreement>0, and lean_validated=true once satisfied.\nWhat constraints apply? State them in plain prose. In ml/train_az_sae.py: unify _readout(h, g, nm), add forward_with_features returning (value_logits, policy_logits, node_emb, glob_emb, trunk), update load_piece_hypergraph_checkpoint to load both PieceHypergraphAZ and full TopKSAE (including sae.dec.*), add batched_infer and compute_node_sae_attribution (exact chain-rule node gradient + unit-norm SAE decoder alignment, run in parent process before fork). In ml/distill_ir.py: DELETE RANK_MASKS, COL0_MASK, COL3_MASK, RIM_MASK, DOUBLE_CORNER_MASK, CENTER_MASK, REGIONS, preferred_direction_order, duplicated NumPy sae_encode, and IsBlackTurn/IsMidJump fortress atoms. Implement (1) extract_nn_spatial_masks using safety-aligned SAE latents + per-square enrichment + compute_node_sae_attribution + value-head saliency (zero hardcoded regions), combined with pure rule-algebraic relational atoms (MShift 3-body capture threats, MDiagRay, PopcountOdd, Adjacent, king subsets) over turn-invariant F; (2) build_nn_policy querying PieceHypergraphAZ 128-dim policy logits via ROTATE_SQ/DIR_FLIP canonicalization to synthesize bounded-depth (<=2) PolicyExpr.ite + relational-fromMask trees (including NN directional-field masks) with NN softmax-mass fallback chain, recording nn_policy_agreement; (3) sample_root_trajectories running 16 NN policy rollouts x 24 plies from all 10 canonical single-root openings in reports/slices_4pc.json merged with stratified corpus. Record nn_policy_distilled=true, nn_extracted_masks_count>0, and mean nn_policy_agreement>0 at top level of reports/distill_4pc.json (all candidates Lean-validated). Add --check sfe-distill to scripts/gate.sh (and enforce the same checks inside check_hyp_distill + contracts/hyp_schema.json + hyp-selfcheck negative fixture rejecting hardcoded REGIONS or preferred_direction_order), surfacing nn_policy_distilled, nn_extracted_masks_count, nn_policy_agreement, and lean_validated. Keep p10, arch-distill, hyp-distill, and hyp-selfcheck passing.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) ml/train_az_sae.py, ml/distill_ir.py, reports/distill_4pc.json, contracts/hyp_schema.json, scripts/gate.sh\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary already fixed\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Closed Lean core types already landed\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariants already landed\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Codegen already landed\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability already proved\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential checks already landed\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Implement real NN/SAE spatial mask and policy-head PolicyExpr.ite distillation, regenerate reports/distill_4pc.json, and add sfe-distill plus hardened hyp-distill and hyp-selfcheck gates",
+  "restatement": "If a neural-model X1 distills a bitboard-expr then the neural-model X1 reports a benchmark-report.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a neural-model X1 distills a bitboard-expr then the neural-model X1 reports a benchmark-report."
+    }
+  ],
+  "goal": "If a neural-model X1 distills a bitboard-expr then the neural-model X1 reports a benchmark-report.",
+  "acceptance_criteria": [
+    "If a neural-model X1 distills a bitboard-expr then the neural-model X1 reports a benchmark-report. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a neural-model X1 distills a bitboard-expr then the neural-model X1 reports a benchmark-report. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a neural-model X1 distills a bitboard-expr then the neural-model X1 reports a benchmark-report. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a neural-model X1 distills a bitboard-expr then the neural-model X1 reports a benchmark-report. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "nn_policy_distilled",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "nn_extracted_masks_count",
+          "observe": "stdout_json",
+          "op": "gt",
+          "value": 0
+        },
+        {
+          "field": "nn_policy_agreement",
+          "observe": "stdout_json",
+          "op": "gt",
+          "value": 0
+        },
+        {
+          "field": "lean_validated",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 600,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "sfe-distill"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary already fixed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Closed Lean core types already landed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariants already landed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Codegen already landed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability already proved"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential checks already landed"
+    },
+    {
+      "acceptance": "Implement real NN/SAE spatial mask and policy-head PolicyExpr.ite distillation, regenerate reports/distill_4pc.json, and add sfe-distill plus hardened hyp-distill and hyp-selfcheck gates",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}
