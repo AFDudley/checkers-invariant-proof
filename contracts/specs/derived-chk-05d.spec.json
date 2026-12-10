@@ -1,0 +1,74 @@
+{
+  "id": "derived-chk-05d",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a checkers-core compiles a bitboard-expr then the checkers-core preserves valid-state.\nWhat holds now? Describe the current, observed state. MaskExpr in lean/CheckersCore/Invariant.lean lacks diagRay and BitboardExpr lacks popcountOdd.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run lake build and lake exe codegen_cli --check in lean/, run bash scripts/gate.sh --check arch-core --check arch-codegen --check p05 --check p12, and check scalar vs vectorized evaluation of MDiagRay and PopcountOdd in ml/distill_ir.py and cegar/hybrid_cegar.py.\nWhat constraints apply? State them in plain prose. Extend existing MaskExpr with diagRay (d : Diagonal) (e : MaskExpr) (7-step OR of d.shift) and BitboardExpr with popcountOdd (e : MaskExpr) (popcount32 % 2 == 1) in lean/CheckersCore/Invariant.lean without importing Transition.lean and without adding any new top-level inductive/structure (preserving arch_core_glossary_coverage). Prove ground lemmas diagRay_zero and popcountOdd_zero with zero sorry and zero native_decide. In lean/CheckersCore/Codegen.lean: emit define-fun helpers in obligationPreamble for diagRay (avoiding 2^7 expansion) and popcountOdd (31-gate bvxor parity), wire toSmtB, toCuda (using existing checkers_popcount32 for popcountOdd and a GNU statement-expression loop for diagRay so cpp/generated/checkers_ir.cuh stays 100% byte-identical with zero ir_sha256 churn), and decodeMaskExpr/decodeBitboardExpr. Update the 4 exhaustive match sites in lean/CheckersProofs/Slice4pc.lean (maskEval_irrel_jumperSq, eval_irrel_jumperSq, MaskExpr.astSize, BitboardExpr.astSize). Mirror MDiagRay and PopcountOdd in ml/distill_ir.py (Diagonal.diag_ray, MDiagRay, PopcountOdd, mask_from_json, bexpr_from_json) and cegar/hybrid_cegar.py (_diagonal_ray_vec, eval_mask_vec, eval_bexpr_vec). Zero parallel HypergraphExpr AST.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) lean/CheckersCore/Invariant.lean, lean/CheckersCore/Codegen.lean, lean/CheckersProofs/Slice4pc.lean, ml/distill_ir.py, cegar/hybrid_cegar.py\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: No new top-level glossary types; extends existing MaskExpr and BitboardExpr constructors\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Add MaskExpr.diagRay and BitboardExpr.popcountOdd constructors and evaluators in Invariant.lean\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariant.lean stays independent of Transition.lean\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Wire diagRay and popcountOdd into Codegen.lean SMT/CUDA/JSON emitters while keeping checkers_ir.cuh byte-identical\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability theorems already landed\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential and perft proofs already landed\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Update Slice4pc.lean exhaustive matches and ml/distill_ir.py + cegar/hybrid_cegar.py mirrors",
+  "restatement": "If a checkers-core X1 compiles a bitboard-expr then the checkers-core X1 preserves a valid-state.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a checkers-core X1 compiles a bitboard-expr then the checkers-core X1 preserves a valid-state."
+    }
+  ],
+  "goal": "If a checkers-core X1 compiles a bitboard-expr then the checkers-core X1 preserves a valid-state.",
+  "acceptance_criteria": [
+    "If a checkers-core X1 compiles a bitboard-expr then the checkers-core X1 preserves a valid-state. (lean #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a checkers-core X1 compiles a bitboard-expr then the checkers-core X1 preserves a valid-state. (lean #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a checkers-core X1 compiles a bitboard-expr then the checkers-core X1 preserves a valid-state. (lean #1)",
+      "proves": "If a checkers-core X1 compiles a bitboard-expr then the checkers-core X1 preserves a valid-state. via lean theorem check #1",
+      "restatement_clause_id": "g0",
+      "spec_entries": [
+        "CheckersCore.Spec.diagRay_zero",
+        "CheckersCore.Spec.popcountOdd_zero"
+      ],
+      "type": "lean",
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "No new top-level glossary types; extends existing MaskExpr and BitboardExpr constructors"
+    },
+    {
+      "acceptance": "Add MaskExpr.diagRay and BitboardExpr.popcountOdd constructors and evaluators in Invariant.lean",
+      "form": "work",
+      "phase": "stratum_1"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariant.lean stays independent of Transition.lean"
+    },
+    {
+      "acceptance": "Wire diagRay and popcountOdd into Codegen.lean SMT/CUDA/JSON emitters while keeping checkers_ir.cuh byte-identical",
+      "form": "work",
+      "phase": "stratum_3"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability theorems already landed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential and perft proofs already landed"
+    },
+    {
+      "acceptance": "Update Slice4pc.lean exhaustive matches and ml/distill_ir.py + cegar/hybrid_cegar.py mirrors",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-001"
+  ]
+}
