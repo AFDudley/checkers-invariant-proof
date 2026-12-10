@@ -2,6 +2,7 @@
  "policy_ast_size": 123,
  "obligation_name": "closure_kings_eq_occ_of_valid_and_subsets",
  "lrat_bytes": 6321,
+ "hybrid_proof_bytes": 9320,
  "fortress_ast_size": 71,
  "bitwuzla_unsat": true,
- "bitwuzla_millis": 12}
+ "bitwuzla_millis": 129}

@@ -52,6 +52,8 @@ def main() -> int:
         "bitwuzla_obligation": lean_facts["obligation_name"],
         "bitwuzla_seconds": round(lean_facts["bitwuzla_millis"] / 1000.0, 3),
         "lrat_bytes": lean_facts["lrat_bytes"],
+        "hybrid_proof_bytes": lean_facts["hybrid_proof_bytes"],
+        "hybrid_proof_plus_lrat_bytes": lean_facts["hybrid_proof_bytes"] + lean_facts["lrat_bytes"],
         "proof_size": lean_proof_size,
         "lean_witness": {
             "description": (
@@ -67,7 +69,7 @@ def main() -> int:
             "fortress_ast_size": lean_facts["fortress_ast_size"],
             "policy_ast_size": lean_facts["policy_ast_size"],
             "tablebase_size": lean_facts["tablebase_size"],
-            "proof_size": lean_proof_size,
+            "hybrid_proof_bytes": lean_facts["hybrid_proof_bytes"],
             "fortress_coverage_of_all_draws": chosen.get("fortress_coverage"),
         },
         "p11_pareto_frontier_reference": {

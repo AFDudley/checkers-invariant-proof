@@ -22,6 +22,7 @@
     "all_draws": {
       "state_count": 3457538,
       "bdd_node_count": 342454,
+      "bdd_dump_bytes": 13872566,
       "sifting": true,
       "num_address_vars": 24
     },
@@ -40,8 +41,9 @@
       "state_count": 3457538,
       "pre_synthesis_gate_count": 775692,
       "aig_gate_count": 597979,
+      "aig_bytes": 2335594,
       "dc2_minimized": true,
-      "aig_sha256": "ee04e0ad594333d4c152d5b43b03b102d4681fcbc4c4ebf5f7919c7f770d5d7f",
+      "aig_sha256": "710032ee411a5e4a2315a54f2831a176f79427e0c93580e8f84d7dbcc799a12a",
       "tb_dump_sha256": "3905f87107d46ea4014e639141eff65846f57b1bf0ea25d86de3d64b05850f84"
     },
     "single_root": {

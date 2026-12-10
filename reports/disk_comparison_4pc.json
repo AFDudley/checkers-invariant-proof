@@ -1,0 +1,35 @@
+{
+  "disk_comparison_complete": true,
+  "ir_sha256": "ab7aa2899441c12549f1512f28f6b81524396b3afcaaa997e87554cfc5247b91",
+  "slices": {
+    "4pc_all_draws": {
+      "measurement_method": "measured",
+      "explicit_raw_bytes": 12817672,
+      "explicit_zstd_bytes": 319566,
+      "cudd_bdd_bytes": 13872566,
+      "abc_aig_bytes": 2335594,
+      "hand_crafted_plus_repair_bytes": 5346342,
+      "hybrid_proof_plus_lrat_bytes": 15641,
+      "bitwuzla_unsat_seconds": 0.129,
+      "lrat_bytes": 6321,
+      "state_count": 12817672,
+      "hand_crafted_tree_bytes": 794,
+      "hand_crafted_repair_entries": 1069108
+    },
+    "4pc_single_root_10": {
+      "measurement_method": "measured",
+      "explicit_raw_bytes": 1184561,
+      "explicit_zstd_bytes": 49060,
+      "cudd_bdd_bytes": 3902859,
+      "abc_aig_bytes": 681365,
+      "hand_crafted_plus_repair_bytes": 332647,
+      "hybrid_proof_plus_lrat_bytes": 15641,
+      "bitwuzla_unsat_seconds": 0.129,
+      "lrat_bytes": 6321,
+      "state_count": 1184561,
+      "hand_crafted_tree_bytes": 794,
+      "hand_crafted_repair_entries": 66369
+    }
+  },
+  "note": "hybrid_proof_plus_lrat_bytes and bitwuzla_unsat_seconds are identical across both slices: this repo certifies ONE committed Lean HybridProof witness (CheckersProofs.Slice4pc.slice4pcHybridProof, from reports/cert_4pc.json) and runs ONE real Bitwuzla process -- not a separately re-derived witness per slice population -- the same apples-to-oranges caveat reports/cert_4pc.json's baselines_4pc_comparison already states for the all_draws population."
+}

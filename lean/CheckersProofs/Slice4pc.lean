@@ -780,12 +780,18 @@ directory, matching `Codegen.lean`'s `cuhPath`/`shaPath` convention). -/
 def smtObligationPath : System.FilePath := "CheckersProofs/generated/closure_kings_eq_occ.smt2"
 def lratCertPath : System.FilePath := "CheckersProofs/generated/closure_kings_eq_occ.lrat"
 def leanFactsPath : System.FilePath := "CheckersProofs/generated/lean_facts.json"
+def hybridProofReprPath : System.FilePath := "CheckersProofs/generated/hybrid_proof_4pc.repr"
 def writeCertScriptPath : System.FilePath := "../scripts/write_cert_4pc.py"
 
 /-- Writes the QF_BV obligation, runs a real Bitwuzla process against it,
 reads the committed LRAT certificate's real byte size, computes the real
 `BitboardExpr`/`PolicyExpr` AST sizes off the committed non-vacuous
-`slice4pcHybridProof`, writes the Lean-side facts as JSON, and shells out to
+`slice4pcHybridProof`, serializes the FULL closed `HybridProof (F, pi, T)`
+term (every constituent type -- `Diagonal`/`MaskExpr`/`BitboardExpr`/
+`PolicyExpr`/`AtomicMove`/`BoardState`/`Side` -- derives `Repr`, so this is
+a real, total, inspectable rendering of the committed term, not an AST-node
+estimate) to `hybridProofReprPath` and reads back its real on-disk byte
+size, writes the Lean-side facts as JSON, and shells out to
 `scripts/write_cert_4pc.py` to assemble `reports/cert_4pc.json` from those
 facts plus the already-committed P08/P11 reports -- the same "codegen pass
 writes the hash-pinned artifact" shape `Codegen.lean`'s `regenerate`
@@ -803,6 +809,14 @@ def regenerateCert4pc : IO Unit := do
     throw <| IO.userError s!"bitwuzla failed: exit={bw.exitCode} stdout={bw.stdout} stderr={bw.stderr}"
   let lratContents ← IO.FS.readBinFile lratCertPath
   let lratBytes := lratContents.size
+  let hybridProofRepr :=
+    "-- slice4pcHybridProof.fortress\n" ++ toString (repr slice4pcHybridProof.fortress) ++ "\n" ++
+    "-- slice4pcHybridProof.policy\n" ++ toString (repr slice4pcHybridProof.policy) ++ "\n" ++
+    "-- slice4pcHybridProof.tablebase\n" ++ toString (repr slice4pcHybridProof.tablebase) ++ "\n" ++
+    "-- slice4pcHybridProof.tablebasePolicy\n" ++ toString (repr slice4pcHybridProof.tablebasePolicy) ++ "\n"
+  IO.FS.writeFile hybridProofReprPath hybridProofRepr
+  let hybridProofContents ← IO.FS.readBinFile hybridProofReprPath
+  let hybridProofBytes := hybridProofContents.size
   let facts := Lean.Json.mkObj
     [ ("bitwuzla_unsat", Lean.Json.bool unsat)
     , ("bitwuzla_millis", Lean.Json.num (Lean.JsonNumber.fromNat (endMs - startMs)))
@@ -811,6 +825,7 @@ def regenerateCert4pc : IO Unit := do
     , ("fortress_ast_size", Lean.Json.num (Lean.JsonNumber.fromNat (BitboardExpr.astSize slice4pcHybridProof.fortress)))
     , ("policy_ast_size", Lean.Json.num (Lean.JsonNumber.fromNat (PolicyExpr.astSize slice4pcHybridProof.policy)))
     , ("tablebase_size", Lean.Json.num (Lean.JsonNumber.fromNat slice4pcHybridProof.tablebaseSize))
+    , ("hybrid_proof_bytes", Lean.Json.num (Lean.JsonNumber.fromNat hybridProofBytes))
     ]
   IO.FS.writeFile leanFactsPath facts.pretty
   let py ← IO.Process.output { cmd := "python3", args := #[writeCertScriptPath.toString] }

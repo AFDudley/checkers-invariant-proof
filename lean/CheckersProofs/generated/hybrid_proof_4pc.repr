@@ -1,0 +1,166 @@
+-- slice4pcHybridProof.fortress
+CheckersCore.BitboardExpr.orE
+  (CheckersCore.BitboardExpr.andE
+    (CheckersCore.BitboardExpr.notE (CheckersCore.BitboardExpr.isMidJump))
+    (CheckersCore.BitboardExpr.andE
+      (CheckersCore.BitboardExpr.popcountAtMost 0x01#6 (CheckersCore.MaskExpr.whiteMask))
+      (CheckersCore.BitboardExpr.andE
+        (CheckersCore.BitboardExpr.isSubset (CheckersCore.MaskExpr.whiteMask) (CheckersCore.MaskExpr.kingsMask))
+        (CheckersCore.BitboardExpr.andE
+          (CheckersCore.BitboardExpr.isSubset (CheckersCore.MaskExpr.blackMask) (CheckersCore.MaskExpr.kingsMask))
+          (CheckersCore.BitboardExpr.andE
+            (CheckersCore.BitboardExpr.isSubset
+              (CheckersCore.MaskExpr.blackMask)
+              (CheckersCore.MaskExpr.const 0x88000011#32))
+            (CheckersCore.BitboardExpr.andE
+              (CheckersCore.BitboardExpr.popcountAtMost 0x02#6 (CheckersCore.MaskExpr.blackMask))
+              (CheckersCore.BitboardExpr.andE
+                (CheckersCore.BitboardExpr.notE
+                  (CheckersCore.BitboardExpr.isEmpty
+                    (CheckersCore.MaskExpr.and
+                      (CheckersCore.MaskExpr.blackMask)
+                      (CheckersCore.MaskExpr.const 0x00000011#32))))
+                (CheckersCore.BitboardExpr.notE
+                  (CheckersCore.BitboardExpr.isEmpty
+                    (CheckersCore.MaskExpr.and
+                      (CheckersCore.MaskExpr.blackMask)
+                      (CheckersCore.MaskExpr.const 0x88000000#32)))))))))))
+  (CheckersCore.BitboardExpr.andE
+    (CheckersCore.BitboardExpr.notE (CheckersCore.BitboardExpr.isMidJump))
+    (CheckersCore.BitboardExpr.andE
+      (CheckersCore.BitboardExpr.isEmpty (CheckersCore.MaskExpr.whiteMask))
+      (CheckersCore.BitboardExpr.andE
+        (CheckersCore.BitboardExpr.isSubset (CheckersCore.MaskExpr.blackMask) (CheckersCore.MaskExpr.kingsMask))
+        (CheckersCore.BitboardExpr.andE
+          (CheckersCore.BitboardExpr.isSubset
+            (CheckersCore.MaskExpr.blackMask)
+            (CheckersCore.MaskExpr.const 0x88442211#32))
+          (CheckersCore.BitboardExpr.andE
+            (CheckersCore.BitboardExpr.popcountAtMost 0x02#6 (CheckersCore.MaskExpr.blackMask))
+            (CheckersCore.BitboardExpr.andE
+              (CheckersCore.BitboardExpr.popcountAtMost
+                0x01#6
+                (CheckersCore.MaskExpr.and
+                  (CheckersCore.MaskExpr.blackMask)
+                  (CheckersCore.MaskExpr.const 0x00000011#32)))
+              (CheckersCore.BitboardExpr.andE
+                (CheckersCore.BitboardExpr.popcountAtMost
+                  0x01#6
+                  (CheckersCore.MaskExpr.and
+                    (CheckersCore.MaskExpr.blackMask)
+                    (CheckersCore.MaskExpr.const 0x88000000#32)))
+                (CheckersCore.BitboardExpr.orE
+                  (CheckersCore.BitboardExpr.notE
+                    (CheckersCore.BitboardExpr.isEmpty
+                      (CheckersCore.MaskExpr.and
+                        (CheckersCore.MaskExpr.blackMask)
+                        (CheckersCore.MaskExpr.const 0x00000011#32))))
+                  (CheckersCore.BitboardExpr.notE
+                    (CheckersCore.BitboardExpr.isEmpty
+                      (CheckersCore.MaskExpr.and
+                        (CheckersCore.MaskExpr.blackMask)
+                        (CheckersCore.MaskExpr.const 0x88000000#32))))))))))))
+-- slice4pcHybridProof.policy
+CheckersCore.PolicyExpr.ite
+  (CheckersCore.BitboardExpr.andE
+    (CheckersCore.BitboardExpr.notE
+      (CheckersCore.BitboardExpr.isEmpty
+        (CheckersCore.MaskExpr.and (CheckersCore.MaskExpr.blackMask) (CheckersCore.MaskExpr.const 0x00000001#32))))
+    (CheckersCore.BitboardExpr.andE
+      (CheckersCore.BitboardExpr.notE
+        (CheckersCore.BitboardExpr.isEmpty
+          (CheckersCore.MaskExpr.and (CheckersCore.MaskExpr.whiteMask) (CheckersCore.MaskExpr.const 0x00000020#32))))
+      (CheckersCore.BitboardExpr.isEmpty
+        (CheckersCore.MaskExpr.and
+          (CheckersCore.MaskExpr.or (CheckersCore.MaskExpr.blackMask) (CheckersCore.MaskExpr.whiteMask))
+          (CheckersCore.MaskExpr.const 0x00000200#32)))))
+  (CheckersCore.PolicyExpr.choose { fromSq := 0x00#5, dir := 0x1#2, isJump := true })
+  (CheckersCore.PolicyExpr.ite
+    (CheckersCore.BitboardExpr.andE
+      (CheckersCore.BitboardExpr.notE
+        (CheckersCore.BitboardExpr.isEmpty
+          (CheckersCore.MaskExpr.and (CheckersCore.MaskExpr.blackMask) (CheckersCore.MaskExpr.const 0x00000010#32))))
+      (CheckersCore.BitboardExpr.andE
+        (CheckersCore.BitboardExpr.notE
+          (CheckersCore.BitboardExpr.isEmpty
+            (CheckersCore.MaskExpr.and (CheckersCore.MaskExpr.whiteMask) (CheckersCore.MaskExpr.const 0x00000100#32))))
+        (CheckersCore.BitboardExpr.isEmpty
+          (CheckersCore.MaskExpr.and
+            (CheckersCore.MaskExpr.or (CheckersCore.MaskExpr.blackMask) (CheckersCore.MaskExpr.whiteMask))
+            (CheckersCore.MaskExpr.const 0x00002000#32)))))
+    (CheckersCore.PolicyExpr.choose { fromSq := 0x04#5, dir := 0x1#2, isJump := true })
+    (CheckersCore.PolicyExpr.ite
+      (CheckersCore.BitboardExpr.andE
+        (CheckersCore.BitboardExpr.notE
+          (CheckersCore.BitboardExpr.isEmpty
+            (CheckersCore.MaskExpr.and (CheckersCore.MaskExpr.blackMask) (CheckersCore.MaskExpr.const 0x08000000#32))))
+        (CheckersCore.BitboardExpr.andE
+          (CheckersCore.BitboardExpr.notE
+            (CheckersCore.BitboardExpr.isEmpty
+              (CheckersCore.MaskExpr.and
+                (CheckersCore.MaskExpr.whiteMask)
+                (CheckersCore.MaskExpr.const 0x00800000#32))))
+          (CheckersCore.BitboardExpr.isEmpty
+            (CheckersCore.MaskExpr.and
+              (CheckersCore.MaskExpr.or (CheckersCore.MaskExpr.blackMask) (CheckersCore.MaskExpr.whiteMask))
+              (CheckersCore.MaskExpr.const 0x00040000#32)))))
+      (CheckersCore.PolicyExpr.choose { fromSq := 0x1b#5, dir := 0x2#2, isJump := true })
+      (CheckersCore.PolicyExpr.ite
+        (CheckersCore.BitboardExpr.andE
+          (CheckersCore.BitboardExpr.notE
+            (CheckersCore.BitboardExpr.isEmpty
+              (CheckersCore.MaskExpr.and
+                (CheckersCore.MaskExpr.blackMask)
+                (CheckersCore.MaskExpr.const 0x80000000#32))))
+          (CheckersCore.BitboardExpr.andE
+            (CheckersCore.BitboardExpr.notE
+              (CheckersCore.BitboardExpr.isEmpty
+                (CheckersCore.MaskExpr.and
+                  (CheckersCore.MaskExpr.whiteMask)
+                  (CheckersCore.MaskExpr.const 0x04000000#32))))
+            (CheckersCore.BitboardExpr.isEmpty
+              (CheckersCore.MaskExpr.and
+                (CheckersCore.MaskExpr.or (CheckersCore.MaskExpr.blackMask) (CheckersCore.MaskExpr.whiteMask))
+                (CheckersCore.MaskExpr.const 0x00400000#32)))))
+        (CheckersCore.PolicyExpr.choose { fromSq := 0x1f#5, dir := 0x2#2, isJump := true })
+        (CheckersCore.PolicyExpr.ite
+          (CheckersCore.BitboardExpr.andE
+            (CheckersCore.BitboardExpr.notE
+              (CheckersCore.BitboardExpr.isEmpty
+                (CheckersCore.MaskExpr.and
+                  (CheckersCore.MaskExpr.blackMask)
+                  (CheckersCore.MaskExpr.const 0x00000001#32))))
+            (CheckersCore.BitboardExpr.isEmpty
+              (CheckersCore.MaskExpr.and
+                (CheckersCore.MaskExpr.or (CheckersCore.MaskExpr.blackMask) (CheckersCore.MaskExpr.whiteMask))
+                (CheckersCore.MaskExpr.const 0x00000010#32))))
+          (CheckersCore.PolicyExpr.choose { fromSq := 0x00#5, dir := 0x0#2, isJump := false })
+          (CheckersCore.PolicyExpr.ite
+            (CheckersCore.BitboardExpr.andE
+              (CheckersCore.BitboardExpr.notE
+                (CheckersCore.BitboardExpr.isEmpty
+                  (CheckersCore.MaskExpr.and
+                    (CheckersCore.MaskExpr.blackMask)
+                    (CheckersCore.MaskExpr.const 0x00000010#32))))
+              (CheckersCore.BitboardExpr.isEmpty
+                (CheckersCore.MaskExpr.and
+                  (CheckersCore.MaskExpr.or (CheckersCore.MaskExpr.blackMask) (CheckersCore.MaskExpr.whiteMask))
+                  (CheckersCore.MaskExpr.const 0x00000001#32))))
+            (CheckersCore.PolicyExpr.choose { fromSq := 0x04#5, dir := 0x3#2, isJump := false })
+            (CheckersCore.PolicyExpr.ite
+              (CheckersCore.BitboardExpr.andE
+                (CheckersCore.BitboardExpr.notE
+                  (CheckersCore.BitboardExpr.isEmpty
+                    (CheckersCore.MaskExpr.and
+                      (CheckersCore.MaskExpr.blackMask)
+                      (CheckersCore.MaskExpr.const 0x08000000#32))))
+                (CheckersCore.BitboardExpr.isEmpty
+                  (CheckersCore.MaskExpr.and
+                    (CheckersCore.MaskExpr.or (CheckersCore.MaskExpr.blackMask) (CheckersCore.MaskExpr.whiteMask))
+                    (CheckersCore.MaskExpr.const 0x80000000#32))))
+              (CheckersCore.PolicyExpr.choose { fromSq := 0x1b#5, dir := 0x0#2, isJump := false })
+              (CheckersCore.PolicyExpr.choose { fromSq := 0x1f#5, dir := 0x3#2, isJump := false })))))))
+-- slice4pcHybridProof.tablebase
+[]
+-- slice4pcHybridProof.tablebasePolicy
+[]
