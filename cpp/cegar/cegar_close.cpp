@@ -101,7 +101,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <set>
 #include <string>
+#include <tuple>
 #include <vector>
 
 using u32 = uint32_t;
@@ -240,6 +242,14 @@ static void writeBlackLegalBitset(const TbDump &d, const TaggedCsr &csr, const s
 // Per-candidate exhaustive F union T closure.
 // ---------------------------------------------------------------------
 
+struct MidJumpMember {
+  uint32_t bm;
+  uint32_t wm;
+  uint32_t kg;
+  bool whiteTurn;
+  uint8_t jumperSq;
+};
+
 struct CandidateResult {
   i64 boardsInF = 0;
   i64 trueLossBoards = 0;  // caller-precondition violations (see header comment); must be 0
@@ -251,8 +261,9 @@ struct CandidateResult {
   i64 exitBoundaryStatesExamined = 0;
   i64 lowerStratumHits = 0;
   bool converged = false;
-  std::vector<std::pair<i64, int>> tMembers;  // (board rank, turn: 0=black,1=white) -- the exact finite T the witness serializes
-  std::vector<i64> leakingFBoards;            // subset of F that can reach an unresolved exit under pi (CEGIS feedback)
+  std::vector<std::pair<i64, int>> tMembers;      // full-turn-start (board rank, turn) states in T
+  std::vector<MidJumpMember> tMidJumpMembers;     // atomic midJump=true intermediate states in T
+  std::vector<i64> leakingFBoards;                // subset of F that can reach an unresolved exit under pi (CEGIS feedback)
 };
 
 static CandidateResult closeCandidate(const TbDump &d, const TaggedCsr &csr, const uint8_t *F,
@@ -411,6 +422,86 @@ static CandidateResult closeCandidate(const TbDump &d, const TaggedCsr &csr, con
     }
   }
   r.converged = (r.unresolvedExits == 0);
+
+  // Atomic single-hop midJump=true closure: `buildTaggedEdges` collapses multi-jump
+  // chains into full-turn edges for O(1) board-rank indexing, whereas Lean/SMT's
+  // `CheckersCore.Transition.apply` executes one atomic hop at a time and leaves
+  // `midJump = true, jumperSq = landSq` between hops. Expand every covered state's
+  // multi-jump intermediates directly via Lean-generated `checkers_is_legal` and
+  // `checkers_apply`, admitting every reachable `midJump = true` 6-tuple into
+  // `r.tMidJumpMembers` and verifying every terminal hop lands inside `F union T`
+  // (or `whiteMen == 0` winning terminal on Black's turn).
+  if (r.converged) {
+    using MjKey = std::tuple<uint32_t, uint32_t, uint32_t, bool, uint8_t>;
+    std::set<MjKey> seenMj;
+    std::vector<CheckersBoardState> mjQueue;
+    auto admitMj = [&](const CheckersBoardState &nxt) {
+      if (!nxt.midJump) return;
+      MjKey k{nxt.blackMen, nxt.whiteMen, nxt.kings, nxt.whiteTurn, nxt.jumperSq};
+      if (seenMj.insert(k).second) {
+        mjQueue.push_back(nxt);
+        if (!collectFeedback) {
+          r.tMidJumpMembers.push_back({nxt.blackMen, nxt.whiteMen, nxt.kings,
+                                       nxt.whiteTurn, nxt.jumperSq});
+        }
+      }
+    };
+    auto checkBlackLanding = [&](const CheckersBoardState &nxt) {
+      if (nxt.whiteMen == 0u) return;  // wonTerminal in F
+      uint64_t enc = encodeFull(nxt.blackMen, nxt.whiteMen, nxt.kings, true);
+      uint64_t rnk = enc >> 1;
+      if (rnk >= (uint64_t)numBoards) { r.unresolvedExits++; return; }
+      if (!F[rnk] && !inT[(i64)rnk * 2 + 1]) r.unresolvedExits++;
+    };
+    for (i64 b = 0; b < numBoards; ++b) {
+      if (F[b] || inT[b * 2 + 1]) {
+        CheckersBoardState sw{d.bm[b], d.wm[b], d.kg[b], true, false, 0u};
+        for (uint8_t sq = 0; sq < 32; ++sq) {
+          for (uint8_t dir = 0; dir < 4; ++dir) {
+            CheckersAtomicMove m{sq, dir, true};
+            if (!checkers_is_legal(sw, m)) continue;
+            admitMj(checkers_apply(sw, m));
+          }
+        }
+      }
+      if (F[b] || inT[b * 2 + 0]) {
+        uint8_t cf = chosenFrom[b], cdir = chosenDir[b], cj = chosenIsJump[b];
+        if (cj) {
+          CheckersBoardState sb{d.bm[b], d.wm[b], d.kg[b], false, false, 0u};
+          CheckersAtomicMove m{cf, cdir, true};
+          if (checkers_is_legal(sb, m)) {
+            admitMj(checkers_apply(sb, m));
+          }
+        }
+      }
+    }
+    for (size_t qi = 0; qi < mjQueue.size(); ++qi) {
+      CheckersBoardState cur = mjQueue[qi];
+      if (cur.whiteTurn) {
+        for (uint8_t dir = 0; dir < 4; ++dir) {
+          CheckersAtomicMove m{cur.jumperSq, dir, true};
+          if (!checkers_is_legal(cur, m)) continue;
+          admitMj(checkers_apply(cur, m));
+        }
+      } else {
+        // PolicyExpr always prioritizes `firstLegalJump` (ascending dir 0..3
+        // from the pinned `cur.jumperSq`) on `midJump = true` states.
+        bool took = false;
+        for (uint8_t dir = 0; dir < 4; ++dir) {
+          CheckersAtomicMove m{cur.jumperSq, dir, true};
+          if (!checkers_is_legal(cur, m)) continue;
+          CheckersBoardState nxt = checkers_apply(cur, m);
+          if (nxt.midJump) admitMj(nxt);
+          else checkBlackLanding(nxt);
+          took = true;
+          break;
+        }
+        if (!took) r.unresolvedExits++;
+      }
+    }
+    r.closingTStates += (i64)seenMj.size();
+    r.converged = (r.unresolvedExits == 0);
+  }
 
   // Reverse-BFS from blunderStates back to F for closed-loop CEGIS feedback.
   if (collectFeedback && !r.converged && !blunderStates.empty()) {
@@ -587,16 +678,22 @@ int main(int argc, char **argv) {
             (long long)r.exitBoundaryStatesExamined, (long long)r.lowerStratumHits,
             r.converged ? "true" : "false");
     fprintf(of, "\"closing_T\": [");
+    bool firstT = true;
     for (size_t k = 0; k < r.tMembers.size(); ++k) {
       i64 board = r.tMembers[k].first;
       int turn = r.tMembers[k].second;
-      // Every member this board-rank-indexed closure ever admits is, by
-      // construction, a real full-turn-START state -- `midJump`/`jumperSq`
-      // are explicit fields here (never left to `decodeBoardState`'s
-      // absent-key default) precisely because they are always `false`/`0`.
       fprintf(of, "%s{\"blackMen\": %u, \"whiteMen\": %u, \"kings\": %u, \"turn\": \"%s\", "
                   "\"midJump\": false, \"jumperSq\": 0}",
-              k ? ", " : "", d.bm[board], d.wm[board], d.kg[board], turn ? "white" : "black");
+              firstT ? "" : ", ", d.bm[board], d.wm[board], d.kg[board], turn ? "white" : "black");
+      firstT = false;
+    }
+    for (size_t k = 0; k < r.tMidJumpMembers.size(); ++k) {
+      const MidJumpMember &mj = r.tMidJumpMembers[k];
+      fprintf(of, "%s{\"blackMen\": %u, \"whiteMen\": %u, \"kings\": %u, \"turn\": \"%s\", "
+                  "\"midJump\": true, \"jumperSq\": %u}",
+              firstT ? "" : ", ", mj.bm, mj.wm, mj.kg, mj.whiteTurn ? "white" : "black",
+              (unsigned)mj.jumperSq);
+      firstT = false;
     }
     fprintf(of, "]}%s\n", i + 1 < results.size() ? "," : "");
   }
