@@ -1,0 +1,119 @@
+{
+  "id": "derived-chk-e51",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a hybrid-proof certifies a lrat-certificate then the hybrid-proof satisfies alternating-closure.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check generic-sfe exits non-zero, and reports/distill_4pc.json lacks generic_sfe=true, held_out_evaluated=true, grounding_mean_f1, and held-out tactical blunder metrics.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check generic-sfe; it exits 0 with ok=true, generic_sfe_isolated=true, generic_sfe_distilled=true, cegar_heuristics_deleted=true, and reverse_bfs_fixpoint=true.\nWhat constraints apply? State them in plain prose. Keep lean/ files untouched (GenericSFE and CheckersSynth are already landed at 1be21a1; ir_sha256 unchanged). Do not retrain ml/train_4pc_checkpoint.npz and do not modify ml/train_az_sae.py or cpp/generated/checkers_ir.cuh. (1) In ml/distill_ir.py: sample a balanced corpus across all 41 2/3/4-piece material strata with at least 160 Black-turn boards (balanced across safe and losing WLD classes whenever both exist in the stratum, plus tactical boards) and at least 40 White-turn boards per composition, with an explicit deterministic 70/30 isHeldOut boolean tag on every sample; attach exact solve_tb oracle isSafe to every legal actionsQ entry (safe iff at least one full-turn continuation leaves White with zero pieces or cls_array != CLS_WIN); export per-piece final-step sparse transcoder activations directly from batched_export_distill sae_top_idx[:, -1] and sae_top_val[:, -1] (top-8 positive latents per active piece slot as entityLatents: [{entityIdx: physSq, latentIdx, activation}]); use CUDA if available else CPU; run lake exe synth_cli --distill (including DAgger rounds, keeping DAgger boards marked isHeldOut=False so held-out stays strictly disjoint!) to regenerate reports/distill_4pc.json with generic_sfe=true, held_out_evaluated=true, grounding_mean_f1 > 0, held_out_blunder_rate, nn_held_out_blunder_rate, held_out_tactical_blunder_rate, nn_held_out_tactical_blunder_rate, and non-empty grounded_concepts. (2) In cegar/hybrid_cegar.py: DELETE dc_shuttle_orElse, dc_shuttle_rev_orElse, dc_guarded_ite, rim_pref_orElse, kings_pref_orElse and all references to dc_shuttle/dc_guarded_ite/rim_pref/kings_pref in build_policy_variants; accept optional grounded_concepts from the candidate record and derive policy variants strictly from distilled_base, raw 4-direction fallbacks over blackMask, and single-concept firstLegalMoveFrom(and(blackMask, concept_mask), d) wrappers over distilled_base. (3) In cpp/cegar/cegar_close.cpp: replace the 32-hop loop (for (int hop = 0; hop < 32; ++hop)) with an exact CSR queue reverse-BFS over exploredEdges to full fixpoint (zero arbitrary hop cap). (4) In scripts/gate.sh: add --check generic-sfe implementing check_generic_sfe(root) that verifies: zero occurrences of CheckersCore, CheckersProofs, or CheckersSynth in lean/GenericSFE/*.lean (generic_sfe_isolated=true); lake build GenericSFE CheckersSynth synth_cli and lake exe synth_cli --self-test pass; zero occurrences of dc_shuttle, dc_guarded_ite, rim_pref, or kings_pref in cegar/hybrid_cegar.py (cegar_heuristics_deleted=true); zero hop < 32 cap in cpp/cegar/cegar_close.cpp (reverse_bfs_fixpoint=true); reports/distill_4pc.json has generic_sfe==true, held_out_evaluated==true, grounding_mean_f1 > 0, numeric held_out_blunder_rate, nn_held_out_blunder_rate, held_out_tactical_blunder_rate, nn_held_out_tactical_blunder_rate, and non-empty grounded_concepts on candidates (generic_sfe_distilled=true); plus runs check_synth_viper and check_recurrent_sae and surfaces top-level booleans generic_sfe_isolated, generic_sfe_distilled, cegar_heuristics_deleted, reverse_bfs_fixpoint. Verify default, generic-sfe, synth-viper, recurrent-sae, hyp-distill, sfe-distill, p10, and hyp-selfcheck all exit 0.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) ml/distill_ir.py,cegar/hybrid_cegar.py,cpp/cegar/cegar_close.cpp,reports/distill_4pc.json,scripts/gate.sh\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary already fixed\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Closed CheckersCore, GenericSFE, and CheckersSynth types already landed at 1be21a1\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariant definitions unchanged\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Transition rules and checkers_ir.cuh unchanged\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability proofs unchanged\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential checks already landed\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Wire GenericSFE per-piece transcoder export and balanced held-out evaluation in ml/distill_ir.py, delete hardcoded checkers policy variants in cegar/hybrid_cegar.py, replace 32-hop reverse-BFS cap in cpp/cegar/cegar_close.cpp with exact CSR fixpoint, regenerate reports/distill_4pc.json, and verify --check generic-sfe, synth-viper, recurrent-sae, hyp-distill, sfe-distill, p10, and default all exit 0",
+  "restatement": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure."
+    }
+  ],
+  "goal": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "acceptance_criteria": [
+    "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "generic_sfe_isolated",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "generic_sfe_distilled",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "cegar_heuristics_deleted",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "reverse_bfs_fixpoint",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 1800,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "generic-sfe"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary already fixed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Closed CheckersCore, GenericSFE, and CheckersSynth types already landed at 1be21a1"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariant definitions unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Transition rules and checkers_ir.cuh unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability proofs unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential checks already landed"
+    },
+    {
+      "acceptance": "Wire GenericSFE per-piece transcoder export and balanced held-out evaluation in ml/distill_ir.py, delete hardcoded checkers policy variants in cegar/hybrid_cegar.py, replace 32-hop reverse-BFS cap in cpp/cegar/cegar_close.cpp with exact CSR fixpoint, regenerate reports/distill_4pc.json, and verify --check generic-sfe, synth-viper, recurrent-sae, hyp-distill, sfe-distill, p10, and default all exit 0",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}
