@@ -1037,6 +1037,18 @@ def synth_stratum_candidate(
     pool.sort(key=lambda t: -t[0])
     final_beam = [a for (_, a) in pool[:beam_width]]
 
+    # The correlation proxy only prunes the search space; it is never
+    # guaranteed to rank an accepting candidate into the top `beam_width`
+    # survivors for a tiny per-stratum sub-corpus. Module docstring item 5
+    # already treats "accepts the whole stratum" (`popcountAtMost` at the
+    # stratum's own exact `<=4`-piece bound) as a legal, worst-Safety-
+    # precision member of the beam pool the joint score is ranked against
+    # -- so it must always be IN that pool, not merely a candidate the
+    # proxy might coincidentally surface. Appending it unconditionally
+    # guarantees `coverable` below is never empty by construction, rather
+    # than papering over an empty result after the fact.
+    final_beam = final_beam + [PopcountAtMost(4, MOr(MBlack(), MWhite()))]
+
     scored_final = []
     for a in final_beam:
         leakage = stratum_inductive_leakage(a, corpus, succs_list, source_comp)

@@ -3,7 +3,7 @@
 # Emits one flat JSON object on stdout and exits non-zero on any failure.
 # Usage:
 #   bash scripts/gate.sh               # default commit-boundary checks
-#   bash scripts/gate.sh --check p01   # per-pebble red-before-green acceptance check (p01..p22, arch-core..arch-cert, hyp-distill)
+#   bash scripts/gate.sh --check p01   # per-pebble red-before-green acceptance check (p01..p22, arch-core..arch-cert, hyp-distill, sfe-distill)
 #   bash scripts/gate.sh --check arch-selfcheck  # proves arch-core..arch-cert reject cheesed fixtures
 set -euo pipefail
 
@@ -259,16 +259,46 @@ def check_p10(root: Path) -> None:
 
 REQUIRED_HYP_DISTILL_STRATA = {"1Kv1K", "2Kv1K", "1K1Mv1K", "2Kv2K", "2Kv1K1M", "2Mv2M"}
 
+# Source-level ban on the deleted hand-picked board-geometry vocabulary:
+# `REGIONS`/`RANK_MASKS`/`COL0_MASK`/`COL3_MASK`/`RIM_MASK`/
+# `DOUBLE_CORNER_MASK`/`CENTER_MASK` (replaced by `extract_nn_spatial_masks`'s
+# real SAE-attribution-derived `MConst` masks), `preferred_direction_order`
+# (replaced by `nn_direction_order`'s real policy-head softmax-mass order),
+# and the turn-tagged `IsBlackTurn`/`IsMidJump` fortress atoms (turn
+# filtering now happens once at the policy-synthesis boundary). Matches
+# only an actual definition (assignment / `def` / `class`), never a prose
+# mention of the removed name in a comment or docstring explaining its
+# removal.
+HARDCODED_DISTILL_VOCAB_RE = [
+    r"^REGIONS\s*=",
+    r"^RANK_MASKS\s*=",
+    r"^COL0_MASK\s*=",
+    r"^COL3_MASK\s*=",
+    r"^RIM_MASK\s*=",
+    r"^DOUBLE_CORNER_MASK\s*=",
+    r"^CENTER_MASK\s*=",
+    r"^\s*def\s+preferred_direction_order\s*\(",
+    r"^\s*class\s+IsBlackTurn\b",
+    r"^\s*class\s+IsMidJump\b",
+]
+
 def check_hyp_distill(root: Path) -> None:
-    """H2: `reports/distill_4pc.json` must carry per-material-stratum
-    candidates, ordered bottom-up across piece counts 2/3/4, with
+    """H2/sfe-distill: `reports/distill_4pc.json` must carry per-material-
+    stratum candidates, ordered bottom-up across piece counts 2/3/4, with
     `strata_count >= 4` and bottom-up strata metadata -- never just P10's
-    flat per-latent candidate list."""
+    flat per-latent candidate list -- AND the real NN/SAE spatial-mask +
+    policy-head distillation fields (`nn_policy_distilled`,
+    `nn_extracted_masks_count`, `nn_policy_agreement`), with
+    `ml/distill_ir.py` itself never falling back to the deleted hardcoded
+    `REGIONS`/`preferred_direction_order` vocabulary."""
     if not require_files("hyp_distill_files", ["ml/distill_ir.py", "reports/distill_4pc.json"], root=root):
         return
     if not require_json_keys(
         "hyp_distill_json", "reports/distill_4pc.json",
-        ["candidates", "leakage_ranked", "strata", "strata_count", "checkpoint_sha256", "ir_sha256"],
+        [
+            "candidates", "leakage_ranked", "strata", "strata_count", "checkpoint_sha256", "ir_sha256",
+            "nn_policy_distilled", "nn_extracted_masks_count", "nn_policy_agreement",
+        ],
         require_ir_sha=True, min_int={"strata_count": 4}, root=root,
     ):
         return
@@ -279,7 +309,19 @@ def check_hyp_distill(root: Path) -> None:
     candidates = distill.get("candidates")
     strata = distill.get("strata")
     strata_count = distill.get("strata_count")
-    surfaced["strata_count"] = strata_count
+    lean_validated = isinstance(candidates, list) and bool(candidates) and all(
+        isinstance(c, dict) and c.get("lean_validated") is True for c in candidates
+    )
+    nn_policy_distilled = distill.get("nn_policy_distilled")
+    nn_extracted_masks_count = distill.get("nn_extracted_masks_count")
+    nn_policy_agreement = distill.get("nn_policy_agreement")
+    surfaced.update({
+        "strata_count": strata_count,
+        "lean_validated": lean_validated,
+        "nn_policy_distilled": nn_policy_distilled is True,
+        "nn_extracted_masks_count": nn_extracted_masks_count,
+        "nn_policy_agreement": nn_policy_agreement,
+    })
     problems = []
     if not train_path.exists():
         problems.append("missing reports/train_4pc.json for checkpoint cross-check")
@@ -288,7 +330,7 @@ def check_hyp_distill(root: Path) -> None:
     if not isinstance(candidates, list) or not candidates:
         problems.append("missing/empty candidates")
     else:
-        if not all(isinstance(c, dict) and c.get("lean_validated") is True for c in candidates):
+        if not lean_validated:
             problems.append("not every candidate has lean_validated == true")
         ids = [c.get("id") for c in candidates]
         if not ids or len(set(ids)) != len(ids):
@@ -312,10 +354,43 @@ def check_hyp_distill(root: Path) -> None:
     strata_len = len(strata) if isinstance(strata, list) else None
     if not isinstance(strata_count, (int, float)) or (strata_len is not None and strata_count != strata_len):
         problems.append(f"strata_count={strata_count!r} must equal len(strata)={strata_len!r}")
+    if nn_policy_distilled is not True:
+        problems.append(f"nn_policy_distilled={nn_policy_distilled!r} != true")
+    if not isinstance(nn_extracted_masks_count, (int, float)) or isinstance(nn_extracted_masks_count, bool) or nn_extracted_masks_count <= 0:
+        problems.append(f"nn_extracted_masks_count={nn_extracted_masks_count!r} <= 0")
+    if not isinstance(nn_policy_agreement, (int, float)) or isinstance(nn_policy_agreement, bool) or nn_policy_agreement <= 0:
+        problems.append(f"nn_policy_agreement={nn_policy_agreement!r} <= 0")
+    schema_path = root / "contracts" / "hyp_schema.json"
+    if not schema_path.exists():
+        problems.append("missing contracts/hyp_schema.json")
+    else:
+        try:
+            schema_doc = json.loads(schema_path.read_text(encoding="utf-8"))
+            report_schema = schema_doc["schemas"]["distill_report"]
+        except Exception as e:
+            problems.append(f"invalid contracts/hyp_schema.json: {e}")
+        else:
+            schema_problems = validate_schema(distill, report_schema, schema_doc)
+            if schema_problems:
+                problems.append("contracts/hyp_schema.json distill_report violations: " + "; ".join(schema_problems))
+    distill_txt = (root / "ml/distill_ir.py").read_text(encoding="utf-8")
+    hardcoded_hits = [pat for pat in HARDCODED_DISTILL_VOCAB_RE if re.search(pat, distill_txt, re.M)]
+    if hardcoded_hits:
+        problems.append(f"ml/distill_ir.py still defines deleted hardcoded vocabulary (REGIONS/preferred_direction_order/etc): {hardcoded_hits}")
     if problems:
         fail("hyp_distill_hardened", "; ".join(problems))
         return
     pass_("hyp_distill_hardened")
+
+
+def check_sfe_distill(root: Path) -> None:
+    """sfe-distill: the real NN/SAE spatial-mask + policy-head
+    distillation acceptance oracle -- identical hardened validation to
+    `check_hyp_distill` (never a second, independently-drifting copy of
+    the same checks), surfacing `nn_policy_distilled`/
+    `nn_extracted_masks_count`/`nn_policy_agreement`/`lean_validated` for
+    the acceptance test to observe."""
+    check_hyp_distill(root)
 
 
 def check_p11(root: Path) -> None:
@@ -1158,6 +1233,18 @@ def _build_hyp_distill_unstratified(tmp: Path, *, ir_sha: str) -> None:
         "ir_sha256": ir_sha,
     })
 
+def _build_hyp_distill_hardcoded_regions(tmp: Path, *, ir_sha: str) -> None:
+    """Otherwise-fully-passing `reports/distill_4pc.json` (the real
+    committed report, copied verbatim) paired with an `ml/distill_ir.py`
+    that still defines the deleted hardcoded `REGIONS` board-geometry
+    literal -- proves `HARDCODED_DISTILL_VOCAB_RE` is what rejects this
+    fixture, not an unrelated missing field."""
+    _symlink(tmp, "cpp")
+    _write_text(tmp / "reports" / "distill_4pc.json", (root / "reports" / "distill_4pc.json").read_text(encoding="utf-8"))
+    _write_text(tmp / "reports" / "train_4pc.json", (root / "reports" / "train_4pc.json").read_text(encoding="utf-8"))
+    _write_text(tmp / "contracts" / "hyp_schema.json", (root / "contracts" / "hyp_schema.json").read_text(encoding="utf-8"))
+    _write_text(tmp / "ml" / "distill_ir.py", "REGIONS = {\"center\": 0x00000000}\n")
+
 def _build_hyp_cegar_bad_witness(tmp: Path, *, ir_sha: str) -> None:
     (tmp / "cpp").mkdir(parents=True, exist_ok=True)
     (tmp / "cpp" / "generated").symlink_to(root / "cpp" / "generated", target_is_directory=True)
@@ -1410,6 +1497,8 @@ elif target == "hyp-model":
     check_hyp_model(root)
 elif target == "hyp-distill":
     check_hyp_distill(root)
+elif target == "sfe-distill":
+    check_sfe_distill(root)
 elif target == "hyp-cegar":
     check_hyp_cegar(root)
 elif target == "hyp-disk":
@@ -1458,6 +1547,7 @@ elif target == "hyp-selfcheck":
     else:
         run_against_fixture("hyp_model_pixel_cnn", lambda t: _build_hyp_model_pixel_cnn(t, ir_sha=ir_sha), check_hyp_model)
         run_against_fixture("hyp_distill_unstratified", lambda t: _build_hyp_distill_unstratified(t, ir_sha=ir_sha), check_hyp_distill)
+        run_against_fixture("hyp_distill_hardcoded_regions", lambda t: _build_hyp_distill_hardcoded_regions(t, ir_sha=ir_sha), check_hyp_distill)
         run_against_fixture("hyp_cegar_bad_witness", lambda t: _build_hyp_cegar_bad_witness(t, ir_sha=ir_sha), check_hyp_cegar)
         run_against_fixture("hyp_disk_estimated_bytes", _build_hyp_disk_estimated, check_hyp_disk)
 elif target:

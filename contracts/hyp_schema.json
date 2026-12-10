@@ -21,30 +21,40 @@
     },
     "distill_candidate": {
       "type": "object",
-      "required": ["bitboard_expr", "policy_expr", "lean_validated", "legal_move_rate"],
+      "required": ["id", "material_stratum", "bitboard_expr", "policy_expr", "lean_validated", "legal_move_rate", "nn_policy_agreement"],
       "properties": {
+        "id": { "type": "string" },
+        "material_stratum": { "$ref": "#/schemas/distill_stratum" },
         "lean_validated": { "type": "boolean" },
-        "legal_move_rate": { "type": "number" }
+        "legal_move_rate": { "type": "object", "required": ["legal_move_rate"], "properties": { "legal_move_rate": { "type": "number" } } },
+        "nn_policy_agreement": { "type": "number" }
       }
     },
     "distill_stratum": {
       "type": "object",
-      "required": ["bm", "bk", "wm", "wk", "piece_count", "candidates"],
+      "required": ["label", "piece_count", "black_men", "black_kings", "white_men", "white_kings"],
       "properties": {
-        "bm": { "type": "integer" },
-        "bk": { "type": "integer" },
-        "wm": { "type": "integer" },
-        "wk": { "type": "integer" },
+        "label": { "type": "string" },
         "piece_count": { "type": "integer" },
-        "candidates": { "type": "array", "items": { "$ref": "#/schemas/distill_candidate" } }
+        "black_men": { "type": "integer" },
+        "black_kings": { "type": "integer" },
+        "white_men": { "type": "integer" },
+        "white_kings": { "type": "integer" }
       }
     },
     "distill_report": {
       "type": "object",
-      "required": ["strata", "strata_count", "lean_validated"],
+      "required": [
+        "candidates", "strata", "strata_count", "lean_validated",
+        "nn_policy_distilled", "nn_extracted_masks_count", "nn_policy_agreement"
+      ],
       "properties": {
         "strata_count": { "type": "integer" },
         "lean_validated": { "type": "boolean" },
+        "nn_policy_distilled": { "type": "boolean" },
+        "nn_extracted_masks_count": { "type": "integer" },
+        "nn_policy_agreement": { "type": "number" },
+        "candidates": { "type": "array", "items": { "$ref": "#/schemas/distill_candidate" } },
         "strata": { "type": "array", "items": { "$ref": "#/schemas/distill_stratum" } }
       }
     },
