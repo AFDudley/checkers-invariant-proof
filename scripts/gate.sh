@@ -3,7 +3,7 @@
 # Emits one flat JSON object on stdout and exits non-zero on any failure.
 # Usage:
 #   bash scripts/gate.sh               # default commit-boundary checks
-#   bash scripts/gate.sh --check p01   # per-pebble red-before-green acceptance check (p01..p22, arch-core..arch-cert, hyp-distill, sfe-distill, hyp-cegar, sfe-cegar)
+#   bash scripts/gate.sh --check p01   # per-pebble red-before-green acceptance check (p01..p22, arch-core..arch-cert, hyp-distill, sfe-distill, hyp-cegar, sfe-cegar, hyp-disk, full-4pc-cert)
 #   bash scripts/gate.sh --check arch-selfcheck  # proves arch-core..arch-cert reject cheesed fixtures
 set -euo pipefail
 
@@ -1340,6 +1340,72 @@ def _build_hyp_disk_partial_coverage(tmp: Path) -> None:
         "slices": {"4pc_all_draws": dict(partial_slice), "4pc_single_root_10": dict(partial_slice)},
     })
 
+# --- chk-550 full-4pc-cert validator (reports/full_4pc_lean_cert.json:
+# 41/41 material strata + 10/10 sr10 openings, zero sorryAx/native_decide,
+# hybrid_coverage_fraction == 1.0 on both slices, ir_sha256 lock) -----------
+def check_full_4pc_cert(root: Path) -> None:
+    if not require_files("full_4pc_cert_files", [
+        "reports/full_4pc_lean_cert.json",
+        "lean/CheckersProofs/Full4pcCore.lean",
+        "lean/CheckersProofs/SingleRoot10.lean",
+        "lean/CheckersProofs/Slice4pc.lean",
+    ], root=root):
+        return
+    try:
+        data = json.loads((root / "reports" / "full_4pc_lean_cert.json").read_text(encoding="utf-8"))
+    except Exception as e:
+        fail("full_4pc_cert_json", f"invalid JSON in reports/full_4pc_lean_cert.json: {e}")
+        return
+    pass_("full_4pc_cert_json")
+    ir_sha = current_ir_sha256(root)
+    slices = data.get("slices", {})
+    s_all = slices.get("4pc_all_draws", {})
+    s_sr10 = slices.get("4pc_single_root_10", {})
+    problems = []
+    if not ir_sha or data.get("ir_sha256") != ir_sha:
+        problems.append(f"ir_sha256={data.get('ir_sha256')!r} does not match locked cpp/generated/checkers_ir.sha256 ({ir_sha!r})")
+    if data.get("axioms_clean") is not True:
+        problems.append(f"axioms_clean={data.get('axioms_clean')!r} != true")
+    if data.get("zero_sorryAx") is not True:
+        problems.append(f"zero_sorryAx={data.get('zero_sorryAx')!r} != true")
+    if data.get("zero_native_decide") is not True:
+        problems.append(f"zero_native_decide={data.get('zero_native_decide')!r} != true")
+    if s_all.get("strata_covered") != 41 or s_all.get("strata_total") != 41:
+        problems.append(f"4pc_all_draws strata_covered/strata_total={s_all.get('strata_covered')!r}/{s_all.get('strata_total')!r} != 41/41")
+    if s_sr10.get("roots_covered") != 10 or s_sr10.get("roots_total") != 10:
+        problems.append(f"4pc_single_root_10 roots_covered/roots_total={s_sr10.get('roots_covered')!r}/{s_sr10.get('roots_total')!r} != 10/10")
+    covs: dict[str, object] = {}
+    for slice_name, s in (("4pc_all_draws", s_all), ("4pc_single_root_10", s_sr10)):
+        cov = s.get("hybrid_coverage_fraction")
+        covs[slice_name] = cov
+        if not (isinstance(cov, (int, float)) and not isinstance(cov, bool) and cov == 1.0):
+            problems.append(f"slices.{slice_name}.hybrid_coverage_fraction={cov!r} != 1.0")
+    if problems:
+        fail("full_4pc_cert_manifest", "; ".join(problems))
+        return
+    pass_("full_4pc_cert_manifest")
+    if not check_lean_source_clean("full_4pc_cert_lean_clean", [
+        "lean/CheckersProofs/Full4pcCore.lean",
+        "lean/CheckersProofs/SingleRoot10.lean",
+        "lean/CheckersProofs/Slice4pc.lean",
+    ], root=root):
+        return
+    check_hyp_disk(root)
+    if not ok:
+        return
+    check_p12(root)
+    if not ok:
+        return
+    run_against_fixture("hyp_disk_partial_coverage", _build_hyp_disk_partial_coverage, check_hyp_disk)
+    partial_coverage_rejected = bool(checks.get("gate_selfcheck_hyp_disk_partial_coverage", {}).get("ok"))
+    if not partial_coverage_rejected:
+        return
+    surfaced.update({
+        "hybrid_coverage_fraction": min(float(covs["4pc_all_draws"]), float(covs["4pc_single_root_10"])),
+        "hyp_disk_partial_coverage": partial_coverage_rejected,
+    })
+
+
 # --- Always-on Stratum 0 checks ----------------------------------------------
 inv_path = root / ".exophial" / "invariants.ir.json"
 glossary_path = root / "glossary.md"
@@ -1569,6 +1635,8 @@ elif target == "sfe-cegar":
     check_sfe_cegar(root)
 elif target == "hyp-disk":
     check_hyp_disk(root)
+elif target == "full-4pc-cert":
+    check_full_4pc_cert(root)
 elif target == "arch-selfcheck":
     ir_sha = current_ir_sha256()
     if not ir_sha:
