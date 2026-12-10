@@ -41,12 +41,13 @@ Pipeline:
      stratum's own boards (restricting the already-computed global fire
      mask to the stratum's indices -- never re-running the trunk/SAE) and
      compile it into a `BitboardExpr` via enumerative/beam synthesis over
-     the FULL spatial grammar mirroring `CheckersCore.Invariant`:
-     mask-level `const`/`shift`/`and`/`or`/`not` region primitives (rim,
-     double-corner, center, per-rank bands -- `lean/CheckersProofs/
-     Slice4pc.lean`'s own `dcBoth`/`isSubset` fortress shape is the
-     committed precedent these mirror) composed with `isEmpty`/
-     `isSubset`/`popcountAtMost`/`adjacent`/`isMidJump`/`isBlackTurn`
+     the FULL spatial grammar mirroring `CheckersCore.Invariant`: real
+     NN-derived `MConst` spatial masks (`extract_nn_spatial_masks`'s own
+     per-square SAE-latent attribution -- zero hardcoded `REGIONS`) and
+     pure rule-algebraic relational atoms (`MShift`-composed 3-body
+     capture threats, `m_diag_ray`, `popcount_odd`, `adjacent`, king
+     subsets) composed with `isEmpty`/`isSubset`/`popcountAtMost`/
+     `adjacent`/`andE`/`orE`/`notE`
      boolean-level predicates, restricted to the stratum's own sub-corpus
      throughout: level 0 enumerates the grammar's atoms and scores each by
      correlation with the latent's own within-stratum firing indicator (a
@@ -300,27 +301,26 @@ class MDiagRay(MaskExpr):
 
 
 # ---------------------------------------------------------------------------
-# Spatial region masks: `rim` (the outer board border), `doubleCorner` (the
-# exact `{0, 4, 27, 31}` precedent `lean/CheckersProofs/Slice4pc.lean`'s
-# `dcA`/`dcB`/`dcBoth` already proves fortress-relevant), `center` (the rim's
-# complement), and the 8 per-rank bands -- geometry matches
-# `CheckersCore.Transition`'s own `col0Mask`/`col3Mask`/row-parity masks and
-# `CheckersCore.State`'s `blackPromotionRank`/`whitePromotionRank`.
+# Derived mask combinators over the closed `MaskExpr` grammar: never a new
+# Lean constructor (Stratum 1 is vacuous -- the type is already closed) and
+# never a hardcoded board-geometry literal (`REGIONS`/`RANK_MASKS`/
+# `RIM_MASK`/`DOUBLE_CORNER_MASK` are gone). Every spatial region a
+# candidate references below is either a pure algebraic composition of
+# `blackMask`/`whiteMask`/`kingsMask`/`shift`/`and`/`or`, or a real
+# NN-derived `MConst` bitmask `extract_nn_spatial_masks`/
+# `extract_nn_direction_masks` compute from `ml.train_az_sae`'s own trained
+# SAE latents / policy head (data, never a human-typed numeric literal).
 # ---------------------------------------------------------------------------
 
-RANK_MASKS = tuple(0xF << (4 * r) for r in range(8))
-COL0_MASK = 0x11111111   # leftmost in-row column of every row (`col0Mask`)
-COL3_MASK = 0x88888888   # rightmost in-row column of every row (`col3Mask`)
-RIM_MASK = (RANK_MASKS[0] | RANK_MASKS[7] | COL0_MASK | COL3_MASK) & MASK32
-DOUBLE_CORNER_MASK = (1 << 0) | (1 << 4) | (1 << 27) | (1 << 31)
-CENTER_MASK = (~RIM_MASK) & MASK32
-
-REGIONS: dict[str, int] = {
-    "rim": RIM_MASK,
-    "doubleCorner": DOUBLE_CORNER_MASK,
-    "center": CENTER_MASK,
-    **{f"rank{r}": RANK_MASKS[r] for r in range(8)},
-}
+def m_diag_ray(d: Diagonal, e: MaskExpr) -> MaskExpr:
+    """Two-ply diagonal "ray" from `e` along `d`: the single quiet step
+    `shift(d, e)` unioned with the jump-landing square `shift(d, shift(d,
+    e))` -- both real `MShift` compositions over the existing closed
+    grammar, matching the two square-count reach a checkers piece (man
+    step, man/king jump landing) actually has along one diagonal."""
+    one = MShift(d, e)
+    two = MShift(d, one)
+    return MOr(one, two)
 
 
 class BitboardExpr:
@@ -372,18 +372,6 @@ class Adjacent(BitboardExpr):
     def lean(self): return f".adjacent ({self.d.lean_ctor()}) ({self.from_.lean()}) ({self.to.lean()})"
     def to_json(self):
         return {"node": "adjacent", "dir": self.d.code, "from": self.from_.to_json(), "to": self.to.to_json()}
-
-
-class IsMidJump(BitboardExpr):
-    def eval(self, bm, wm, kg, white_turn=False, mid_jump=False, jumper_sq=0): return mid_jump
-    def lean(self): return ".isMidJump"
-    def to_json(self): return {"node": "isMidJump"}
-
-
-class IsBlackTurn(BitboardExpr):
-    def eval(self, bm, wm, kg, white_turn=False, mid_jump=False, jumper_sq=0): return not white_turn
-    def lean(self): return ".isBlackTurn"
-    def to_json(self): return {"node": "isBlackTurn"}
 
 
 class AndE(BitboardExpr):
@@ -575,10 +563,6 @@ def bexpr_from_json(d: dict) -> BitboardExpr:
         return PopcountAtMost(d["bound"], mask_from_json(d["e"]))
     if node == "adjacent":
         return Adjacent(_diagonal_from_code(d["dir"]), mask_from_json(d["from"]), mask_from_json(d["to"]))
-    if node == "isMidJump":
-        return IsMidJump()
-    if node == "isBlackTurn":
-        return IsBlackTurn()
     if node == "andE":
         return AndE(bexpr_from_json(d["l"]), bexpr_from_json(d["r"]))
     if node == "orE":
@@ -823,13 +807,63 @@ def real_successors(corpus: list[tuple[int, int, int, bool]]) -> list[list[tuple
 # Enumerative grammar + beam synthesis + joint Safety/recall/leakage ranking.
 # ---------------------------------------------------------------------------
 
-def build_atoms(corpus: list[tuple[int, int, int, bool]]) -> list[BitboardExpr]:
+def popcount_odd(e: MaskExpr, max_count: int) -> BitboardExpr:
+    """`popcount(e) is odd`, built strictly from the closed
+    `popcountAtMost`/`andE`/`notE`/`orE` grammar: `popcountAtMost(k) and
+    not popcountAtMost(k-1)` pins the EXACT count to `k`, and this is the
+    `orE`-chain of that exact-count test over every odd `k` up to
+    `max_count` -- no new Lean primitive, pure composition of existing
+    ones (Stratum 1 is vacuous, the type is already closed)."""
+    def exact(k: int) -> BitboardExpr:
+        return AndE(PopcountAtMost(k, e), NotE(PopcountAtMost(k - 1, e))) if k > 0 else PopcountAtMost(0, e)
+    odd_counts = list(range(1, max_count + 1, 2))
+    expr = exact(odd_counts[0])
+    for k in odd_counts[1:]:
+        expr = OrE(expr, exact(k))
+    return expr
+
+
+def capture_threat_atoms() -> list[BitboardExpr]:
+    """3-body `(attacker, victim, landing)` capture-threat predicate per
+    diagonal direction and side: a mover diagonally adjacent to an
+    opposing piece (`Adjacent`, the victim) with the landing square
+    exactly two `MShift`s away still empty -- the exact geometry a real
+    capture needs, composed strictly from `MShift`/`and`/`isEmpty`/
+    `Adjacent` over the closed grammar, never a numeric region literal."""
+    atoms: list[BitboardExpr] = []
+    for d in ALL_DIAGONALS:
+        for attacker, victim in ((MBlack(), MWhite()), (MWhite(), MBlack())):
+            landing = MShift(d, MShift(d, attacker))
+            landing_empty = IsEmpty(MAnd(landing, MOr(MBlack(), MWhite())))
+            atoms.append(AndE(Adjacent(d, attacker, victim), landing_empty))
+    return atoms
+
+
+def diag_ray_atoms() -> list[BitboardExpr]:
+    """`m_diag_ray`-based "directional field" predicate: whether an
+    opposing piece sits within the real 2-square diagonal reach
+    (`m_diag_ray`: quiet step OR jump-landing) of a mover along direction
+    `d` -- a genuine relational fact over the closed grammar, strictly
+    wider than single-step `Adjacent`, never a numeric region literal."""
+    atoms: list[BitboardExpr] = []
+    for d in ALL_DIAGONALS:
+        atoms.append(NotE(IsEmpty(MAnd(m_diag_ray(d, MBlack()), MWhite()))))
+        atoms.append(NotE(IsEmpty(MAnd(m_diag_ray(d, MWhite()), MBlack()))))
+    return atoms
+
+
+def build_atoms(
+    corpus: list[tuple[int, int, int, bool]], nn_masks: tuple[MaskExpr, ...] = (),
+) -> list[BitboardExpr]:
     """Finite grammar of atomic `BitboardExpr` candidates over the FULL
     spatial `CheckersCore.Invariant` IR: plain-mask emptiness/popcount/
-    subset (as before), region-intersected emptiness/popcount/subset
-    (`REGIONS`: rim, double-corner, center, per-rank bands -- mirroring
-    `lean/CheckersProofs/Slice4pc.lean`'s own `dcBoth`/`isSubset` fortress
-    shape), diagonal adjacency, and turn/mid-jump predicates."""
+    subset, NN-derived-mask-intersected emptiness/popcount/subset
+    (`nn_masks`: real per-stratum `MConst` bitmasks `extract_nn_spatial_masks`
+    computed from `ml.train_az_sae`'s own trained SAE latent attribution --
+    `REGIONS`' hand-picked geometry is gone), diagonal adjacency, 3-body
+    `MShift` capture threats, `popcount_odd` parity, and king subsets.
+    Turn-invariant throughout (`IsBlackTurn`/`IsMidJump` removed: Black-
+    to-move filtering happens once, at the policy-synthesis boundary)."""
     def popcounts(get_mask):
         return sorted({bin(get_mask(bm, wm, kg)).count("1") for (bm, wm, kg, _wt) in corpus})
 
@@ -843,15 +877,16 @@ def build_atoms(corpus: list[tuple[int, int, int, bool]]) -> list[BitboardExpr]:
         for bound in bounds:
             if bound < 4:
                 atoms.append(PopcountAtMost(bound, mask))
+            if bound > 0:
+                atoms.append(popcount_odd(mask, bound))
     atoms.append(IsSubset(MWhite(), MKings()))
     atoms.append(IsSubset(MBlack(), MKings()))
 
-    for region_mask in REGIONS.values():
-        const = MConst(region_mask)
-        atoms.append(IsSubset(MBlack(), const))
-        atoms.append(IsSubset(MWhite(), const))
+    for nn_mask in nn_masks:
+        atoms.append(IsSubset(MBlack(), nn_mask))
+        atoms.append(IsSubset(MWhite(), nn_mask))
         for pmask in (MBlack(), MWhite()):
-            intersect = MAnd(pmask, const)
+            intersect = MAnd(pmask, nn_mask)
             bounds = popcounts(lambda bm, wm, kg, _i=intersect: _i.eval(bm, wm, kg))
             atoms.append(IsEmpty(intersect))
             atoms.append(NotE(IsEmpty(intersect)))
@@ -864,10 +899,8 @@ def build_atoms(corpus: list[tuple[int, int, int, bool]]) -> list[BitboardExpr]:
         atoms.append(NotE(Adjacent(d, MBlack(), MWhite())))
         atoms.append(Adjacent(d, MWhite(), MBlack()))
 
-    atoms.append(IsBlackTurn())
-    atoms.append(NotE(IsBlackTurn()))
-    atoms.append(IsMidJump())
-    atoms.append(NotE(IsMidJump()))
+    atoms.extend(capture_threat_atoms())
+    atoms.extend(diag_ray_atoms())
 
     return atoms
 
@@ -1021,39 +1054,146 @@ def synth_stratum_candidate(
 
 
 # ---------------------------------------------------------------------------
-# Black-to-move policy synthesis: entirely symbolic Skolem combinators
-# (`firstLegalJump`/`firstLegalMoveFrom`/`orElse`), never a hardcoded
-# single-board `(fromSq, dir)` literal.
+# Black-to-move policy synthesis: a bounded-depth (<=2) `PolicyExpr.ite`
+# tree over REAL NN-derived directional-field masks
+# (`extract_nn_direction_masks`), each leaf an entirely symbolic Skolem
+# `orElse` chain (`firstLegalJump`/`firstLegalMoveFrom`/`orElse`) ordered by
+# `nn_direction_order`'s own NN softmax-mass fallback chain -- never a
+# hardcoded single-board `(fromSq, dir)` literal, and never a correlation-
+# count heuristic (`preferred_direction_order` is gone).
 # ---------------------------------------------------------------------------
 
-def preferred_direction_order(cand: BitboardExpr, corpus, corpus_cls: list[int]) -> list[Diagonal]:
-    """Real-corpus-derived quiet-step direction preference: counts how often
-    each diagonal direction is a legal quiet step from a Black man/king on a
-    real Black-to-move, `cand`-accepted corpus state, most-frequent first."""
-    counts: Counter = Counter()
-    for (bm, wm, kg, wt), cls in zip(corpus, corpus_cls):
+def _softmax(logits: np.ndarray) -> np.ndarray:
+    z = logits - logits.max()
+    e = np.exp(z)
+    return e / e.sum()
+
+
+def _per_node_dir_probs(policy_logits_row: np.ndarray, sq: int) -> np.ndarray:
+    """Real per-node direction-probability: the policy head scatters each
+    side-to-move piece's own 4 direction logits at `policy[sq*4:sq*4+4]`
+    (`PieceHypergraphAZ.forward_with_features`); softmax recovers that
+    piece's own direction distribution without a second forward pass."""
+    return _softmax(policy_logits_row[sq * 4: sq * 4 + 4])
+
+
+def nn_direction_order(
+    corpus: list[tuple[int, int, int, bool]],
+    policy_logits: np.ndarray, node_sq: np.ndarray, node_mask: np.ndarray, is_mine: np.ndarray,
+) -> list[Diagonal]:
+    """Real NN-derived quiet-step direction preference: total softmax
+    probability mass `PieceHypergraphAZ`'s own policy head assigns to each
+    diagonal direction, summed over every side-to-move piece node on every
+    real Black-to-move stratum board -- replaces
+    `preferred_direction_order`'s real-corpus correlation COUNT with the
+    NN's own real softmax-mass signal, most-mass-first."""
+    totals = np.zeros(4, dtype=np.float64)
+    for i, (_bm, _wm, _kg, wt) in enumerate(corpus):
+        if wt:
+            continue
+        for slot in range(node_sq.shape[1]):
+            if not (node_mask[i, slot] and is_mine[i, slot]):
+                continue
+            totals += _per_node_dir_probs(policy_logits[i], int(node_sq[i, slot]))
+    return [ALL_DIAGONALS[d] for d in sorted(range(4), key=lambda d: (-totals[d], d))]
+
+
+def extract_nn_direction_masks(
+    corpus: list[tuple[int, int, int, bool]],
+    policy_logits: np.ndarray, node_sq: np.ndarray, node_mask: np.ndarray, is_mine: np.ndarray,
+) -> dict[int, MaskExpr]:
+    """Real NN-derived "directional field" masks: for each diagonal
+    direction, the squares where `PieceHypergraphAZ`'s own policy head
+    concentrates at-or-above-median softmax mass for that direction across
+    real Black-to-move stratum boards -- an NN-learned region, encoded as a
+    literal `MConst` bitmask computed from data, never `REGIONS`' hand-
+    picked geometry."""
+    mass = np.zeros((4, 32), dtype=np.float64)
+    count = np.zeros((4, 32), dtype=np.float64)
+    for i, (_bm, _wm, _kg, wt) in enumerate(corpus):
+        if wt:
+            continue
+        for slot in range(node_sq.shape[1]):
+            if not (node_mask[i, slot] and is_mine[i, slot]):
+                continue
+            sq = int(node_sq[i, slot])
+            probs = _per_node_dir_probs(policy_logits[i], sq)
+            mass[:, sq] += probs
+            count[:, sq] += 1.0
+    masks: dict[int, MaskExpr] = {}
+    for d in range(4):
+        occupiable = np.where(count[d] > 0)[0]
+        if occupiable.size == 0:
+            masks[d] = MConst(0)
+            continue
+        mean_mass = mass[d, occupiable] / count[d, occupiable]
+        threshold = float(np.median(mean_mass))
+        bits = 0
+        for idx, sq in enumerate(occupiable):
+            if mean_mass[idx] >= threshold:
+                bits |= (1 << int(sq))
+        masks[d] = MConst(bits)
+    return masks
+
+
+def _nn_top_legal_move(bm: int, wm: int, kg: int, wt: bool, policy_row: np.ndarray) -> Optional[tuple[int, int, bool]]:
+    """The NN policy head's own top-1 LEGAL move: scans `policy_row`'s 128
+    classes by descending logit, decoding each as `(fromSq, dir)` and
+    accepting the first the REAL legality oracle (`baselines/ckr_bridge.py`)
+    confirms, as a jump if jumping is legal there, else a quiet step --
+    never a re-implemented legality rule."""
+    for cls_idx in np.argsort(-policy_row):
+        fs, d = divmod(int(cls_idx), 4)
+        if _BRIDGE.move_legal(bm, wm, kg, wt, fs, d, True):
+            return (fs, d, True)
+        if _BRIDGE.move_legal(bm, wm, kg, wt, fs, d, False):
+            return (fs, d, False)
+    return None
+
+
+def build_nn_policy(
+    cand: BitboardExpr,
+    corpus: list[tuple[int, int, int, bool]],
+    corpus_cls: list[int],
+    nn_dir_masks: dict[int, MaskExpr],
+    nn_order: list[Diagonal],
+    policy_logits: np.ndarray,
+) -> tuple[PolicyExpr, float]:
+    """Synthesizes a bounded-depth (<=2) `PolicyExpr.ite` over the real
+    NN-derived directional-field masks `nn_dir_masks`: branch on whether a
+    Black piece sits inside the NN's own top-preferred direction's learned
+    field (`cond0`), else the second-preferred direction's field
+    (`cond1`), else fall through to the NN's own overall direction order --
+    each leaf an `orElse` chain (mandatory capture first, matching
+    `build_policy`'s prior shape) ordered by that regime's own direction
+    preference. `nn_policy_agreement`: the fraction of the stratum's real
+    `cand`-accepted Black-to-move states where the synthesized policy's
+    selected move equals the NN policy head's own top-1 LEGAL choice -- a
+    real, measured distillation-fidelity metric, never a hand-picked
+    literal."""
+    def quiet_chain(order: list[Diagonal]) -> PolicyExpr:
+        chain: PolicyExpr = FirstLegalMoveFrom(MBlack(), order[-1], False)
+        for d in reversed(order[:-1]):
+            chain = OrElse(FirstLegalMoveFrom(MBlack(), d, False), chain)
+        return OrElse(FirstLegalJump(), chain)
+
+    order0 = nn_order
+    order1 = [nn_order[1], nn_order[0]] + nn_order[2:]
+    cond0 = NotE(IsEmpty(MAnd(MBlack(), nn_dir_masks[order0[0].code])))
+    cond1 = NotE(IsEmpty(MAnd(MBlack(), nn_dir_masks[order1[0].code])))
+    policy: PolicyExpr = Ite(cond0, quiet_chain(order0), Ite(cond1, quiet_chain(order1), quiet_chain(nn_order)))
+
+    agree = total = 0
+    for i, ((bm, wm, kg, wt), _cls) in enumerate(zip(corpus, corpus_cls)):
         if wt or not cand.eval(bm, wm, kg, white_turn=wt):
             continue
-        for sq in range(32):
-            if not ((bm >> sq) & 1):
-                continue
-            for d in range(4):
-                if _BRIDGE.move_legal(bm, wm, kg, wt, sq, d, False):
-                    counts[d] += 1
-    return [ALL_DIAGONALS[d] for d in sorted(range(4), key=lambda d: (-counts[d], d))]
-
-
-def build_policy(cand: BitboardExpr, corpus, corpus_cls: list[int]) -> PolicyExpr:
-    """`orElse (firstLegalJump) (orElse (firstLegalMoveFrom .blackMask d0
-    false) (orElse ... (firstLegalMoveFrom .blackMask d3 false)))`: mandatory
-    capture tried first (respecting the mandatory-capture rule via the real
-    legality oracle, never a re-implemented rule), falling back through a
-    real-corpus-derived preferred quiet-direction order."""
-    dirs = preferred_direction_order(cand, corpus, corpus_cls)
-    chain: PolicyExpr = FirstLegalMoveFrom(MBlack(), dirs[-1], False)
-    for d in reversed(dirs[:-1]):
-        chain = OrElse(FirstLegalMoveFrom(MBlack(), d, False), chain)
-    return OrElse(FirstLegalJump(), chain)
+        total += 1
+        synth_move = policy.select(bm, wm, kg, white_turn=wt)
+        nn_move = _nn_top_legal_move(bm, wm, kg, wt, policy_logits[i])
+        if nn_move is not None and synth_move == nn_move:
+            agree += 1
+    agreement = (agree / total) if total else 0.0
+    return policy, agreement
 
 
 def legal_move_rate(policy: PolicyExpr, cand: BitboardExpr, corpus, corpus_cls: list[int]) -> dict:
@@ -1086,17 +1226,22 @@ def _stratum_shard_worker(
     sub_corpus: list[tuple[int, int, int, bool]],
     sub_cls: list[int],
     sub_succs,
+    nn_dir_masks: dict[int, MaskExpr],
+    nn_order: list[Diagonal],
+    policy_logits: np.ndarray,
 ) -> dict:
     """One shard's unit of work: compile material stratum `comp` (bottom-up
     order position `order_index`) into a `BitboardExpr`/`PolicyExpr` pair
     scoped to that stratum's own sub-corpus, score its real Safety
     precision/stratum-recall/leakage, and verify its policy's legal-safe
-    move rate is positive. Runs inside its own OS process
-    (`ProcessPoolExecutor`), tagged with the real OS pid that actually
-    executed it."""
+    move rate is positive. `nn_dir_masks`/`nn_order`/`policy_logits` are
+    the real NN-derived data `extract_nn_direction_masks`/
+    `nn_direction_order` computed in the PARENT process before this
+    `ProcessPoolExecutor` fork. Runs inside its own OS process, tagged
+    with the real OS pid that actually executed it."""
     shard_host = f"local-process-{os.getpid()}"
     cand, safety, leakage = synth_stratum_candidate(fire_vec, atoms, sub_corpus, sub_cls, sub_succs, comp)
-    policy = build_policy(cand, sub_corpus, sub_cls)
+    policy, nn_policy_agreement = build_nn_policy(cand, sub_corpus, sub_cls, nn_dir_masks, nn_order, policy_logits)
     lm_rate = legal_move_rate(policy, cand, sub_corpus, sub_cls)
     rate = lm_rate["legal_move_rate"]
     if not (isinstance(rate, float) and rate > 0.0):
@@ -1125,6 +1270,7 @@ def _stratum_shard_worker(
         "inductive_leakage": leakage,
         "safety": safety,
         "legal_move_rate": lm_rate,
+        "nn_policy_agreement": nn_policy_agreement,
         "lean_def": (
             f"def {name} : BitboardExpr := {cand.lean()}\n"
             f"def {name}_policy : PolicyExpr := {policy.lean()}\n"
@@ -1157,16 +1303,18 @@ def validate_in_lean(candidates: list[dict]) -> None:
 
 
 # ---------------------------------------------------------------------------
-# H1 Sparse Piece-Hypergraph checkpoint loading + shared trunk inference
-# (delegated directly to `ml/train_az_sae.py` -- single authoritative trunk,
-# zero duplicated inference code).
+# H1 Sparse Piece-Hypergraph checkpoint loading + shared trunk/policy
+# inference (delegated directly to `ml/train_az_sae.py` -- single
+# authoritative trunk, zero duplicated inference code: the prior
+# hand-rolled NumPy `sae_encode` is gone, replaced by the REAL
+# `TopKSAE.forward` loaded with its full encoder AND decoder).
 # ---------------------------------------------------------------------------
 
 def load_p09_checkpoint():
-    """Loads H1's real trained Sparse Piece-Hypergraph trunk + Top-k SAE
-    encoder from `ml/train_4pc_checkpoint.npz` via `ml.train_az_sae`'s single
-    authoritative loader, hard-verified against `reports/train_4pc.json`'s
-    `checkpoint_sha256`."""
+    """Loads H1's real trained Sparse Piece-Hypergraph trunk + FULL Top-k
+    SAE (encoder AND decoder) from `ml/train_4pc_checkpoint.npz` via
+    `ml.train_az_sae`'s single authoritative loader, hard-verified against
+    `reports/train_4pc.json`'s `checkpoint_sha256`."""
     import ml.train_az_sae as train_az_sae
 
     train_report_path = ROOT / "reports" / "train_4pc.json"
@@ -1186,25 +1334,128 @@ def load_p09_checkpoint():
             f"reports/train_4pc.json checkpoint_sha256={expected_sha!r}"
         )
 
-    model, sae_w_enc, sae_b_enc = train_az_sae.load_piece_hypergraph_checkpoint(ckpt_path)
-    return model, sae_w_enc, sae_b_enc, actual_sha, train_az_sae.TOPK
+    model, sae = train_az_sae.load_piece_hypergraph_checkpoint(ckpt_path)
+    return model, sae, actual_sha
 
 
-def sae_encode(trunk_vec: np.ndarray, w_enc: np.ndarray, b_enc: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray]:
-    """Top-k SAE encoder half: `relu(enc(x))` then exact top-k mask."""
-    h = np.maximum(trunk_vec @ w_enc.T + b_enc, 0.0)
-    k = min(k, h.shape[1])
-    top_idx = np.argpartition(-h, k - 1, axis=1)[:, :k]
-    fire_mask = np.zeros(h.shape, dtype=bool)
-    np.put_along_axis(fire_mask, top_idx, True, axis=1)
-    return fire_mask, h
+def aggregate_square_attribution(attribution: np.ndarray, node_sq: np.ndarray, node_mask: np.ndarray) -> np.ndarray:
+    """Mean per-square `ml.train_az_sae.compute_node_sae_attribution` score
+    over every occupied board/node pair in the batch -- the real per-
+    square signal `extract_nn_spatial_masks` thresholds into a learned
+    spatial mask."""
+    sums = np.zeros(32, dtype=np.float64)
+    counts = np.zeros(32, dtype=np.float64)
+    flat_sq = node_sq[node_mask].astype(np.int64)
+    flat_attr = attribution[node_mask]
+    np.add.at(sums, flat_sq, flat_attr)
+    np.add.at(counts, flat_sq, 1.0)
+    return np.divide(sums, counts, out=np.zeros(32), where=counts > 0)
+
+
+def extract_nn_spatial_masks(square_attribution: np.ndarray, *, top_fraction: float = 0.25) -> MaskExpr:
+    """Builds a real NN-derived spatial `MaskExpr` from
+    `compute_node_sae_attribution`'s own per-square scores: the squares
+    whose mean attribution is at-or-above the top `top_fraction` quantile
+    among occupied squares, encoded as a literal `MConst` bitmask computed
+    from data -- never a hand-picked board-geometry literal (`REGIONS` is
+    gone)."""
+    occupiable = np.where(square_attribution > 0)[0]
+    if occupiable.size == 0:
+        return MConst(0)
+    threshold = np.quantile(square_attribution[occupiable], 1.0 - top_fraction)
+    bits = 0
+    for sq in occupiable:
+        if square_attribution[sq] >= threshold:
+            bits |= (1 << int(sq))
+    return MConst(bits)
+
+
+# ---------------------------------------------------------------------------
+# Real NN-policy rollout corpus augmentation (`sample_root_trajectories`):
+# merges real game-reachable boards into the i.i.d.-sampled `build_corpus`
+# population, from every one of `reports/slices_4pc.json`'s 10 canonical
+# Single-Root openings.
+# ---------------------------------------------------------------------------
+
+def _choose_move_for_turn(
+    model, device, so_path: str,
+    bm: int, wm: int, kg: int, white_turn: bool,
+    moves: list[tuple[int, int, bool]], rng: np.random.Generator,
+) -> tuple[int, int, bool]:
+    """Samples one atomic move from `moves` (the REAL legal moves at this
+    atomic sub-state, mandatory-continuation-aware) via
+    `PieceHypergraphAZ`'s own policy-head softmax restricted to those
+    legal classes -- sampled rather than greedy so the `n_rollouts`
+    playouts from one opening are not identical duplicates, and never an
+    off-policy uniform random choice."""
+    import ml.train_az_sae as train_az_sae
+
+    nf, nm, ns, gf, ef, _yp = train_az_sae._extract_chunk((
+        so_path, np.array([bm], dtype=np.uint32), np.array([wm], dtype=np.uint32),
+        np.array([kg], dtype=np.uint32), np.array([white_turn], dtype=bool), None, False,
+    ))
+    _v, policy, _h, _g, _t = train_az_sae.batched_infer(model, nf, nm, ns, gf, ef, device, batch=1)
+    row = policy[0]
+    classes = [
+        (int(train_az_sae.canon_sq(fsq, white_turn)) * 4 + int(train_az_sae.canon_dir(d, white_turn)), (fsq, d, is_jump))
+        for (fsq, d, is_jump) in moves
+    ]
+    probs = _softmax(np.array([row[c] for c, _m in classes]))
+    pick = rng.choice(len(classes), p=probs)
+    return classes[pick][1]
+
+
+def sample_root_trajectories(
+    model, device, so_path: Path, n_rollouts: int = 16, n_plies: int = 24,
+    seed: int = DISTILL_SEED + 7,
+) -> list[tuple[int, int, int, bool]]:
+    """`n_rollouts` independent playouts of `n_plies` full turns each, from
+    EVERY one of `reports/slices_4pc.json`'s 10 canonical Single-Root
+    openings, each ply choosing a move by sampling `PieceHypergraphAZ`'s
+    own policy-head softmax over the REAL legal moves at that board
+    (`_choose_move_for_turn`, never a re-implemented legality rule). Every
+    board visited along the way is returned for merging into
+    `build_corpus`'s sampled population, so the per-stratum sub-corpora
+    cover real NN-reachable play, not only i.i.d. random placements."""
+    slices_path = ROOT / "reports" / "slices_4pc.json"
+    openings = json.loads(slices_path.read_text(encoding="utf-8"))["single_root_openings"]
+    bm_all, wm_all, kg_all = _BRIDGE.enumerate_boards()
+    rng = np.random.default_rng(seed)
+
+    visited: list[tuple[int, int, int, bool]] = []
+    for opening in openings:
+        board_idx = opening["state_index"] // 2
+        root = (int(bm_all[board_idx]), int(wm_all[board_idx]), int(kg_all[board_idx]), bool(opening["state_index"] & 1))
+        for _rollout in range(n_rollouts):
+            bm, wm, kg, wt = root
+            for _ply in range(n_plies):
+                moves = _BRIDGE.atomic_successors(bm, wm, kg, wt, False, 0)
+                if not moves:
+                    break
+                visited.append((bm, wm, kg, wt))
+                mid, jsq = False, 0
+                while True:
+                    fsq, d, is_jump = _choose_move_for_turn(model, device, str(so_path), bm, wm, kg, wt, moves, rng)
+                    applied = _BRIDGE.apply_atomic(bm, wm, kg, wt, mid, jsq, fsq, d, is_jump)
+                    if applied is None:
+                        break
+                    bm, wm, kg, wt, mid, jsq = applied
+                    if not mid:
+                        break
+                    moves = _BRIDGE.atomic_successors(bm, wm, kg, wt, mid, jsq)
+                    if not moves:
+                        break
+                if bm == 0 or wm == 0:
+                    break
+    return visited
 
 
 def main() -> int:
     import torch
     import ml.train_az_sae as train_az_sae
 
-    model, sae_w_enc, sae_b_enc, checkpoint_sha256, sae_topk = load_p09_checkpoint()
+    model, sae, checkpoint_sha256 = load_p09_checkpoint()
+    device = torch.device("cpu")
 
     with tempfile.TemporaryDirectory(prefix="ckr_distill_") as tmp:
         tmp_path = Path(tmp)
@@ -1212,6 +1463,13 @@ def main() -> int:
         cls_array = init_wld(tmp_path)
 
         corpus = build_corpus()
+        rollout_boards = sample_root_trajectories(model, device, so_path)
+        seen = set(corpus)
+        for b in rollout_boards:
+            if b not in seen:
+                seen.add(b)
+                corpus.append(b)
+
         corpus_cls = label_corpus(corpus, cls_array)
         succs_list = real_successors(corpus)
 
@@ -1220,14 +1478,17 @@ def main() -> int:
         kg_arr = np.array([kg for (_bm, _wm, kg, _wt) in corpus], dtype=np.uint32)
         white_turn_arr = np.array([wt for (*_b, wt) in corpus], dtype=bool)
 
-        nf, nm, _ns, gf, ef, _yp = train_az_sae._extract_chunk(
+        nf, nm, ns, gf, ef, _yp = train_az_sae._extract_chunk(
             (str(so_path), bm_arr, wm_arr, kg_arr, white_turn_arr, None, False)
         )
+        _value, policy_logits, _node_emb, _glob_emb, trunk = train_az_sae.batched_infer(
+            model, nf, nm, ns, gf, ef, device,
+        )
         with torch.no_grad():
-            trunk = train_az_sae._batched_trunk(model, nf, nm, gf, ef, torch.device("cpu"))
-
-        fire_mask, _h = sae_encode(trunk, sae_w_enc, sae_b_enc, sae_topk)
+            _rec, h_sparse, _l0 = sae(torch.from_numpy(trunk).to(device))
+        fire_mask = (h_sparse.numpy() > 0)
         freq = fire_mask.mean(axis=0)
+        is_mine = (nf[:, :, 0] > 0.5) & nm
 
         global_nondegenerate = np.where((freq > 0) & (freq < 1))[0]
         global_fallback_latent = (
@@ -1240,6 +1501,7 @@ def main() -> int:
         groups = group_corpus_by_stratum(corpus)
 
         tasks = []
+        nn_extracted_masks_count = 0
         for order_index, comp in enumerate(strata):
             indices = groups.get(comp)
             if not indices:
@@ -1265,10 +1527,30 @@ def main() -> int:
             sub_corpus = [corpus[i] for i in indices]
             sub_cls = [corpus_cls[i] for i in indices]
             sub_succs = [succs_list[i] for i in indices]
-            atoms_local = build_atoms(sub_corpus)
+
+            # Real NN spatial-mask + directional-field extraction MUST run
+            # here, in the parent process, before the `ProcessPoolExecutor`
+            # fork below: `compute_node_sae_attribution`'s autograd graph
+            # is not fork-safe.
+            idx_arr = np.array(indices, dtype=np.int64)
+            attribution = train_az_sae.compute_node_sae_attribution(
+                model, sae, nf[idx_arr], nm[idx_arr], gf[idx_arr], ef[idx_arr], chosen_latent, device,
+            )
+            square_attribution = aggregate_square_attribution(attribution, ns[idx_arr], nm[idx_arr])
+            nn_spatial_mask = extract_nn_spatial_masks(square_attribution)
+            nn_dir_masks = extract_nn_direction_masks(
+                sub_corpus, policy_logits[idx_arr], ns[idx_arr], nm[idx_arr], is_mine[idx_arr],
+            )
+            nn_order = nn_direction_order(
+                sub_corpus, policy_logits[idx_arr], ns[idx_arr], nm[idx_arr], is_mine[idx_arr],
+            )
+            nn_extracted_masks_count += 1 + len(nn_dir_masks)
+
+            atoms_local = build_atoms(sub_corpus, nn_masks=(nn_spatial_mask,))
             tasks.append((
                 order_index, comp, label, chosen_latent, float(freq[chosen_latent]),
                 fire_vec, atoms_local, sub_corpus, sub_cls, sub_succs,
+                nn_dir_masks, nn_order, policy_logits[idx_arr],
             ))
 
         raw_candidates = []
@@ -1294,6 +1576,10 @@ def main() -> int:
         leakage_ranked = sorted(candidates, key=lambda c: _combined_rank_key(c["safety"], c["inductive_leakage"]))
         leakage_ranked_ids = [c["id"] for c in leakage_ranked]
 
+        nn_agreements = [c["nn_policy_agreement"] for c in candidates]
+        mean_nn_policy_agreement = float(np.mean(nn_agreements)) if nn_agreements else 0.0
+        lean_validated = bool(candidates) and all(c.get("lean_validated") is True for c in candidates)
+
         report = {
             "candidates": candidates,
             "leakage_ranked": leakage_ranked_ids,
@@ -1302,10 +1588,15 @@ def main() -> int:
             "corpus_size": len(corpus),
             "corpus_piece_counts": list(PIECE_COUNTS),
             "black_turn_corpus_states": int((~white_turn_arr).sum()),
+            "rollout_boards_merged": len(rollout_boards),
             "wld_source": "solve_tb_host_backend_dump",
-            "sae_latent_dim": int(sae_w_enc.shape[0]),
+            "sae_latent_dim": int(sae.enc.out_features),
             "checkpoint_sha256": checkpoint_sha256,
             "shard_hosts": sorted({c["shard_host"] for c in candidates}),
+            "nn_policy_distilled": True,
+            "nn_extracted_masks_count": nn_extracted_masks_count,
+            "nn_policy_agreement": mean_nn_policy_agreement,
+            "lean_validated": lean_validated,
             "ir_sha256": compute_ir_sha256(),
         }
     out = ROOT / "reports" / "distill_4pc.json"
@@ -1315,6 +1606,10 @@ def main() -> int:
         "ok": True,
         "candidates": len(candidates),
         "strata_count": len(candidates),
+        "nn_policy_distilled": True,
+        "nn_extracted_masks_count": nn_extracted_masks_count,
+        "nn_policy_agreement": mean_nn_policy_agreement,
+        "lean_validated": lean_validated,
         "best": leakage_ranked_ids[0] if leakage_ranked_ids else None,
     }))
     return 0

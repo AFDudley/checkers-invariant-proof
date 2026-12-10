@@ -532,24 +532,37 @@ class PieceHypergraphAZ(nn.Module):
             h = layer(h, e, g, mask_f, pair_mask)
         return h, g
 
-    def trunk_vector(self, nf: torch.Tensor, nm: torch.Tensor,
-                     gf: torch.Tensor, ef: torch.Tensor) -> torch.Tensor:
-        """Fixed-size `D_MODEL`-dim relational board embedding for value head & Top-k SAE."""
-        h, g = self._encode_nodes(nf, nm, gf, ef)
-        mask_f = nm.to(nf.dtype).unsqueeze(-1)
+    def _readout(self, h: torch.Tensor, g: torch.Tensor, nm: torch.Tensor) -> torch.Tensor:
+        """Fixed-size `D_MODEL`-dim relational board embedding: sum+max node
+        pooling concatenated with the global embedding `g`. Shared verbatim
+        by `trunk_vector`, `forward`, `forward_with_features`, and
+        `compute_node_sae_attribution` below -- one pooling implementation,
+        never a second copy that could silently diverge."""
+        mask_f = nm.to(h.dtype).unsqueeze(-1)
         h_sum = (h * mask_f).sum(dim=1)
         neg_inf = torch.full_like(h, -1e4)
         h_max = torch.where(mask_f > 0.5, h, neg_inf).max(dim=1).values
         return self.readout_norm(F.silu(self.readout_fc(torch.cat([h_sum, h_max, g], dim=-1))))
 
-    def forward(self, nf: torch.Tensor, nm: torch.Tensor, ns: torch.Tensor,
-                gf: torch.Tensor, ef: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    def trunk_vector(self, nf: torch.Tensor, nm: torch.Tensor,
+                     gf: torch.Tensor, ef: torch.Tensor) -> torch.Tensor:
+        """Fixed-size `D_MODEL`-dim relational board embedding for value head & Top-k SAE."""
         h, g = self._encode_nodes(nf, nm, gf, ef)
-        mask_f = nm.to(nf.dtype).unsqueeze(-1)
-        h_sum = (h * mask_f).sum(dim=1)
-        neg_inf = torch.full_like(h, -1e4)
-        h_max = torch.where(mask_f > 0.5, h, neg_inf).max(dim=1).values
-        trunk = self.readout_norm(F.silu(self.readout_fc(torch.cat([h_sum, h_max, g], dim=-1))))
+        return self._readout(h, g, nm)
+
+    def forward_with_features(self, nf: torch.Tensor, nm: torch.Tensor, ns: torch.Tensor,
+                               gf: torch.Tensor, ef: torch.Tensor
+                               ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Full forward pass exposing every intermediate the NN-spatial-mask
+        and policy-head distillation (`ml/distill_ir.py`) reads: per-node
+        embeddings `node_emb` (post message-passing, pre-pool -- the exact
+        tensor `compute_node_sae_attribution`'s chain-rule gradient and
+        decoder-alignment attribution differentiate/project), the global
+        embedding `glob_emb`, and the pooled `trunk` the Top-k SAE encodes.
+        `forward`/`trunk_vector` delegate to this and `_readout` rather than
+        re-deriving the pooling a second time."""
+        h, g = self._encode_nodes(nf, nm, gf, ef)
+        trunk = self._readout(h, g, nm)
         value = self.value_head(trunk)
 
         g_exp = g.unsqueeze(1).expand(-1, MAX_PIECES, -1)
@@ -564,6 +577,11 @@ class PieceHypergraphAZ(nn.Module):
         scatter_idx = (base_idx.unsqueeze(-1) + offsets).clamp(0, POLICY_CLASSES - 1)  # (B, 4, 4)
         masked_logits = torch.where(is_mine.unsqueeze(-1), piece_dir_logits, torch.full_like(piece_dir_logits, -20.0))
         policy.scatter_(1, scatter_idx.reshape(B, -1), masked_logits.reshape(B, -1))
+        return value, policy, h, g, trunk
+
+    def forward(self, nf: torch.Tensor, nm: torch.Tensor, ns: torch.Tensor,
+                gf: torch.Tensor, ef: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        value, policy, _h, _g, _trunk = self.forward_with_features(nf, nm, ns, gf, ef)
         return value, policy
 
 
@@ -707,6 +725,78 @@ def _batched_trunk(model: PieceHypergraphAZ, nf: np.ndarray, nm: np.ndarray,
     return torch.cat(outs).numpy().astype(np.float32)
 
 
+def batched_infer(model: PieceHypergraphAZ, nf: np.ndarray, nm: np.ndarray, ns: np.ndarray,
+                  gf: np.ndarray, ef: np.ndarray, device: torch.device, batch: int = EVAL_BATCH
+                  ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Batched `(value, policy, node_emb, glob_emb, trunk)` via
+    `forward_with_features` -- the single authoritative inference path
+    `ml/distill_ir.py`'s NN-spatial-mask extraction and policy-head
+    distillation both read, never a second hand-rolled forward pass
+    alongside `_batched_eval`/`_batched_trunk`."""
+    values, policies, node_embs, glob_embs, trunks = [], [], [], [], []
+    n = nf.shape[0]
+    with torch.no_grad():
+        for start in range(0, n, batch):
+            end = min(start + batch, n)
+            v, p, h, g, t = model.forward_with_features(
+                torch.from_numpy(nf[start:end]).to(device),
+                torch.from_numpy(nm[start:end]).to(device),
+                torch.from_numpy(ns[start:end]).to(device),
+                torch.from_numpy(gf[start:end]).to(device),
+                torch.from_numpy(ef[start:end]).to(device),
+            )
+            values.append(v.cpu())
+            policies.append(p.cpu())
+            node_embs.append(h.cpu())
+            glob_embs.append(g.cpu())
+            trunks.append(t.cpu())
+    return (
+        torch.cat(values).numpy(),
+        torch.cat(policies).numpy(),
+        torch.cat(node_embs).numpy(),
+        torch.cat(glob_embs).numpy(),
+        torch.cat(trunks).numpy().astype(np.float32),
+    )
+
+
+def compute_node_sae_attribution(
+    model: PieceHypergraphAZ, sae: "TopKSAE",
+    nf: np.ndarray, nm: np.ndarray, gf: np.ndarray, ef: np.ndarray,
+    latent_idx: int, device: torch.device,
+) -> np.ndarray:
+    """Real per-node SAE-latent attribution (`ml/distill_ir.py`'s
+    `extract_nn_spatial_masks` input): the EXACT chain-rule gradient of SAE
+    latent `latent_idx`'s own pre-top-k activation with respect to every
+    active piece-node's input features (`torch.autograd.grad`), scaled by
+    that node's alignment with the latent's own `unit_norm` decoder column
+    (`sae.dec.weight[:, latent_idx]`) -- two independent real signals
+    (sensitivity and reconstruction direction) combined, never a hand-
+    picked geometric region.
+
+    MUST run in the parent process BEFORE `ProcessPoolExecutor` forks
+    stratum workers: `nf` here carries `requires_grad_`, and autograd's
+    thread-local state is not fork-safe. Callers pass only this function's
+    plain NumPy return value into forked workers, never `model`/`sae`
+    themselves for latent attribution.
+    """
+    nf_t = torch.from_numpy(nf).to(device).requires_grad_(True)
+    nm_t = torch.from_numpy(nm).to(device)
+    gf_t = torch.from_numpy(gf).to(device)
+    ef_t = torch.from_numpy(ef).to(device)
+
+    h, g = model._encode_nodes(nf_t, nm_t, gf_t, ef_t)
+    trunk = model._readout(h, g, nm_t)
+    latent_pre = F.relu(sae.enc(trunk))[:, latent_idx]
+    (grad,) = torch.autograd.grad(latent_pre.sum(), nf_t, retain_graph=False)
+    node_grad_mag = grad.detach().abs().sum(dim=-1)  # (B, MAX_PIECES) chain-rule attribution
+
+    dec_col = sae.dec.weight[:, latent_idx].detach()  # (D_MODEL,) unit-norm decoder direction
+    decoder_alignment = F.relu((h.detach() * dec_col.view(1, 1, -1)).sum(dim=-1))  # (B, MAX_PIECES)
+
+    attribution = (node_grad_mag * decoder_alignment) * nm_t.to(node_grad_mag.dtype)
+    return attribution.cpu().numpy().astype(np.float32)
+
+
 def train_piece_hypergraph_4pc(
     tr_data, va_data, device: torch.device,
 ) -> tuple[PieceHypergraphAZ, float, float, float]:
@@ -786,9 +876,12 @@ def train_piece_hypergraph_4pc(
     return model, val_acc, val_policy_acc, param_l2_delta
 
 
-def load_piece_hypergraph_checkpoint(ckpt_path: Path) -> tuple[PieceHypergraphAZ, np.ndarray, np.ndarray]:
+def load_piece_hypergraph_checkpoint(ckpt_path: Path) -> tuple[PieceHypergraphAZ, "TopKSAE"]:
     """Shared checkpoint loader for downstream consumers (e.g. `ml/distill_ir.py`)
-    -- single authoritative trunk, zero duplicated inference code."""
+    -- single authoritative trunk AND full Top-k SAE (encoder AND decoder,
+    `sae.dec.*` included) loaded from the committed npz, never a raw
+    half-loaded encoder-only NumPy shortcut that drops the decoder
+    `compute_node_sae_attribution` needs for its unit-norm alignment term."""
     npz = np.load(BytesIO(ckpt_path.read_bytes()))
     model = PieceHypergraphAZ(d=D_MODEL, n_layers=N_LAYERS)
     sd = {
@@ -797,9 +890,15 @@ def load_piece_hypergraph_checkpoint(ckpt_path: Path) -> tuple[PieceHypergraphAZ
     }
     model.load_state_dict(sd, strict=True)
     model.eval()
-    sae_w_enc = npz["sae.enc.weight"].astype(np.float32)
-    sae_b_enc = npz["sae.enc.bias"].astype(np.float32)
-    return model, sae_w_enc, sae_b_enc
+
+    sae = TopKSAE(D_MODEL, EXPANSION, TOPK)
+    sae_sd = {
+        k[len("sae."):]: torch.from_numpy(npz[k].astype(np.float32))
+        for k in npz.files if k.startswith("sae.")
+    }
+    sae.load_state_dict(sae_sd, strict=True)
+    sae.eval()
+    return model, sae
 
 
 def main() -> int:
