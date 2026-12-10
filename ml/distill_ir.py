@@ -11,29 +11,41 @@ edge atom scoring, VIPER advantage-weighted policy synthesis, and DAgger
 rollouts -- directly over `CheckersCore`'s real transition relation, never
 a second Python mirror of any of it. This module's ONLY job is the
 GPU-to-Lean boundary:
-  1. Sample a real, `ValidState`-respecting corpus of non-terminal
+  1. Sample a real, exact-oracle BALANCED corpus of non-terminal
      `<=4`-piece boards (every `(black_men, black_kings, white_men,
-     white_kings)` composition with BOTH sides holding a piece, covering
-     the 2/3/4-piece slices, both turns), and label every board's EXACT
-     Win/Loss/Draw class via `cpp/retrograde/solve_tb.cu`'s real
-     host-backend retrograde solve (`init_wld`) -- never a heuristic.
+     white_kings)` composition with BOTH sides holding a piece, all 41
+     2/3/4-piece material strata, both turns) directly from
+     `ckr_bridge.enumerate_boards()`'s real enumeration -- >=160
+     Black-to-move boards per composition, balanced 50/50 between the
+     exact retrograde oracle's safe and losing WLD classes whenever both
+     exist, plus >=40 White-to-move boards per composition -- labeling
+     every board's EXACT Win/Loss/Draw class via `cpp/retrograde/
+     solve_tb.cu`'s real host-backend retrograde solve (`init_wld`) --
+     never a heuristic -- and tagging every board with a deterministic
+     70/30 `isHeldOut` split (`build_corpus`).
   2. Load H1's real trained Sparse Piece-Hypergraph trunk + full Top-k SAE
      (`ml/train_4pc_checkpoint.npz`, hard-verified against
      `reports/train_4pc.json`'s own `checkpoint_sha256`) and run every
      corpus board through `ml.train_az_sae.batched_export_distill` --
      value/policy heads, per-layer attention-edge gates/message norms,
-     sparse SAE top-k activations, and forward-only per-node SAE-decoder
-     alignment, all from ONE authoritative GPU inference path.
+     sparse SAE top-k activations, this SAME in-layer transcoder's own
+     per-piece FINAL-step positive activations re-exposed as
+     `entityLatents` (`GenericSFE.Grounding`'s per-latent concept-grounding
+     input), and forward-only per-node SAE-decoder alignment, all from
+     ONE authoritative GPU inference path.
   3. For every Black-to-move board, compute the exact 1-ply value-head
      lookahead `Q(s, a) = -V(s')` for every legal top-level atomic move
      `a` (`Q = +1.0` when the resulting full-turn-settled state leaves
      White with zero pieces -- an immediate win no value head has to
      score), maximizing over branches when a mandatory multi-jump
      continuation itself has more than one legal completion (the mover
-     keeps choosing through their own capture chain). The true VIPER
-     `advantageWeight = max_a Q - min_a Q` and the model's own top-1
-     LEGAL move (`nnTopLegalMove`, from the policy head) are attached to
-     every Black-to-move `BoardSample`.
+     keeps choosing through their own capture chain). Every action also
+     carries the EXACT retrograde-oracle `isSafe` verdict (safe iff at
+     least one full-turn continuation leaves White with zero pieces or
+     is not an exhaustively proven White win), never the NN value head's
+     own heuristic. The true VIPER `advantageWeight = max_a Q - min_a Q`
+     and the model's own top-1 LEGAL move (`nnTopLegalMove`, from the
+     policy head) are attached to every Black-to-move `BoardSample`.
   4. Assemble every board into a `CheckersSynth.Types.BoardSample` JSON
      object and invoke `lake exe synth_cli --distill` (`run_synth_cli`),
      which writes `reports/distill_4pc.json` directly -- 41-stratum
@@ -50,7 +62,6 @@ GPU-to-Lean boundary:
 from __future__ import annotations
 
 import json
-import random
 import subprocess
 import sys
 import tempfile
@@ -69,8 +80,8 @@ import baselines.run_baselines as run_baselines  # noqa: E402  reuse the real so
 
 LEAN_DIR = ROOT / "lean"
 
-DISTILL_SEED = 4040
-SAMPLES_PER_COMPOSITION = 24        # real valid boards sampled per (material, turn)
+BLACK_TARGET_PER_COMPOSITION = 160  # >=160 Black-turn boards per composition, balanced safe/losing WLD classes
+WHITE_TARGET_PER_COMPOSITION = 40   # >=40 White-turn boards per composition
 PIECE_COUNTS = (2, 3, 4)            # non-terminal <=4pc slices this corpus covers
 DAGGER_ROUNDS = 3                   # total --distill invocations (1 base + 2 DAgger re-runs)
 DAGGER_MAX_PLIES = 24               # synth_cli --dagger-rollout's own rollout depth bound
@@ -79,9 +90,8 @@ CLS_UNKNOWN, CLS_WIN, CLS_LOSS = 0, 1, 2   # matches `cpp/retrograde/solve_tb.cu
 # `CheckersSynth.Types.WldClass.fromNat` uses the SAME 0=draw/1=win/2=loss
 # encoding, so a corpus label needs zero translation when exported.
 
-BLACK_PROMO_SQS = frozenset(range(28, 32))
-WHITE_PROMO_SQS = frozenset(range(0, 4))
 MASK32 = 0xFFFFFFFF
+TOP_ENTITY_LATENTS_PER_PIECE = 8    # top-8 positive final-step transcoder latents per active piece slot
 
 
 def compute_ir_sha256() -> str:
@@ -127,31 +137,14 @@ def run_synth_cli(mode: str, request: dict, *, out_path: Optional[Path] = None) 
 
 
 # ---------------------------------------------------------------------------
-# Real board corpus: every non-terminal `<=4`-piece material composition
-# (`black_total >= 1 AND white_total >= 1`, covering the 2/3/4-piece
-# slices), both turns, sampled as `ValidState`-respecting placements
-# (disjoint occupancy, no unpromoted man on its own promotion rank, kings a
-# subset of occupancy).
+# Real board corpus: exact-oracle balanced sample over every non-terminal
+# `<=4`-piece material composition (`black_total >= 1 AND white_total >= 1`),
+# both turns, drawn directly from `ckr_bridge.enumerate_boards()`'s REAL
+# enumeration of every valid board (never a synthetic/rejection-sampled
+# placement) -- `CKR_MAX_PIECES=4` already bounds it to exactly the 2/3/4-
+# piece slices this corpus covers, so grouping by `material_key` alone
+# recovers all 41 compositions with zero separate enumeration logic.
 # ---------------------------------------------------------------------------
-
-def _material_compositions(total_pieces: int) -> list[tuple[int, int, int, int]]:
-    """Every `(black_men, black_kings, white_men, white_kings)` composition
-    of non-negative integers summing to `total_pieces` with BOTH sides
-    holding at least one piece. `solve_tb.cu` itself "excludes every
-    degenerate 0-piece/1-sided material class" from its WLD dump, so a
-    composition with an empty side would have no real label to attach."""
-    comps = []
-    for black_total in range(1, total_pieces):
-        white_total = total_pieces - black_total
-        if white_total < 1:
-            continue
-        for bk in range(black_total + 1):
-            bm_u = black_total - bk
-            for wk in range(white_total + 1):
-                wm_u = white_total - wk
-                comps.append((bm_u, bk, wm_u, wk))
-    return comps
-
 
 def material_key(bm: int, wm: int, kg: int) -> tuple[int, int, int, int]:
     """The exact `(black_men, black_kings, white_men, white_kings)`
@@ -164,67 +157,76 @@ def material_key(bm: int, wm: int, kg: int) -> tuple[int, int, int, int]:
     )
 
 
-def _sample_board(rng: random.Random, comp: tuple[int, int, int, int]) -> Optional[tuple[int, int, int]]:
-    """One disjoint-occupancy placement for composition `comp`, or `None` if
-    the composition cannot be placed (never happens for a `<=4`-piece slice
-    over 32 squares, kept for robustness)."""
-    bm_u, bk, wm_u, wk = comp
-    avail = set(range(32))
-    bm = wm = kg = 0
-
-    pool = sorted(avail - BLACK_PROMO_SQS)
-    if len(pool) < bm_u:
-        return None
-    for sq in rng.sample(pool, bm_u):
-        bm |= 1 << sq
-        avail.discard(sq)
-
-    pool = sorted(avail)
-    if len(pool) < bk:
-        return None
-    for sq in rng.sample(pool, bk):
-        bm |= 1 << sq
-        kg |= 1 << sq
-        avail.discard(sq)
-
-    pool = sorted(avail - WHITE_PROMO_SQS)
-    if len(pool) < wm_u:
-        return None
-    for sq in rng.sample(pool, wm_u):
-        wm |= 1 << sq
-        avail.discard(sq)
-
-    pool = sorted(avail)
-    if len(pool) < wk:
-        return None
-    for sq in rng.sample(pool, wk):
-        wm |= 1 << sq
-        kg |= 1 << sq
-        avail.discard(sq)
-
-    return bm, wm, kg
+def _stride_pick(items: list[int], n: int) -> list[int]:
+    """Deterministic, evenly-spaced selection of up to `n` elements from
+    `items` (never randomized, so re-running the pipeline is exactly
+    reproducible) -- identity when `items` already fits within `n`."""
+    if len(items) <= n or n <= 0:
+        return list(items)
+    step = len(items) / n
+    return [items[int(i * step)] for i in range(n)]
 
 
-def build_corpus(seed: int = DISTILL_SEED, samples_per: int = SAMPLES_PER_COMPOSITION
-                  ) -> list[tuple[int, int, int, bool]]:
-    """Real `<=4`-piece `(blackMen, whiteMen, kings, white_turn)` corpus
-    covering every non-terminal 2/3/4-piece material composition and both
-    turns."""
-    rng = random.Random(seed)
-    corpus: list[tuple[int, int, int, bool]] = []
-    for total_pieces in PIECE_COUNTS:
-        for comp in _material_compositions(total_pieces):
-            for white_turn in (False, True):
-                got = 0
-                tries = 0
-                while got < samples_per and tries < samples_per * 4:
-                    tries += 1
-                    board = _sample_board(rng, comp)
-                    if board is None:
-                        break
-                    corpus.append((board[0], board[1], board[2], white_turn))
-                    got += 1
-    return corpus
+def build_corpus(
+    bridge: "ckr_bridge.CkrBridge", cls_array: np.ndarray, *,
+    black_target: int = BLACK_TARGET_PER_COMPOSITION, white_target: int = WHITE_TARGET_PER_COMPOSITION,
+) -> tuple[list[tuple[int, int, int, bool]], list[int], list[bool]]:
+    """Exact-oracle balanced `<=4`-piece corpus: groups every real board
+    `bridge.enumerate_boards()` returns by its exact material composition,
+    then per composition selects up to `black_target` Black-turn boards --
+    balanced 50/50 between the exact retrograde oracle's safe
+    (draw/win-for-Black, `cls != CLS_LOSS`) and losing (`cls == CLS_LOSS`)
+    WLD classes whenever BOTH exist in that composition, else every
+    available board from whichever single class exists -- plus up to
+    `white_target` White-turn boards. Every board gets a deterministic
+    70/30 `isHeldOut` tag by stride position within its own selected
+    bucket (the SAME boundary `CheckersSynth.Emit.splitTrainHeldOut`'s own
+    index-based fallback uses, made explicit here instead of relying on
+    its silent default). Returns `(boards, wld_labels, is_held_out)`
+    aligned 1:1 by index."""
+    bm_all, wm_all, kg_all = bridge.enumerate_boards()
+    by_comp: dict[tuple[int, int, int, int], list[int]] = {}
+    for rank in range(bm_all.shape[0]):
+        bm, wm, kg = int(bm_all[rank]), int(wm_all[rank]), int(kg_all[rank])
+        key = material_key(bm, wm, kg)
+        if sum(key) not in PIECE_COUNTS:
+            continue
+        by_comp.setdefault(key, []).append(rank)
+
+    boards: list[tuple[int, int, int, bool]] = []
+    labels: list[int] = []
+    is_held_out: list[bool] = []
+
+    def add_bucket(idxs: list[int], bm_c: list[int], wm_c: list[int], kg_c: list[int],
+                    cls_c: list[int], white_turn: bool) -> None:
+        for pos, i in enumerate(idxs):
+            boards.append((bm_c[i], wm_c[i], kg_c[i], white_turn))
+            labels.append(cls_c[i])
+            is_held_out.append((pos % 10) >= 7)
+
+    for comp in sorted(by_comp.keys()):
+        ranks = by_comp[comp]
+        bm_c = [int(bm_all[r]) for r in ranks]
+        wm_c = [int(wm_all[r]) for r in ranks]
+        kg_c = [int(kg_all[r]) for r in ranks]
+
+        black_cls = [int(cls_array[bridge.encode_full(bm_c[i], wm_c[i], kg_c[i], False)]) for i in range(len(ranks))]
+        safe_idx = [i for i, c in enumerate(black_cls) if c != CLS_LOSS]
+        lose_idx = [i for i, c in enumerate(black_cls) if c == CLS_LOSS]
+        if safe_idx and lose_idx:
+            half = black_target // 2
+            chosen = _stride_pick(safe_idx, half) + _stride_pick(lose_idx, black_target - half)
+        elif safe_idx:
+            chosen = _stride_pick(safe_idx, black_target)
+        else:
+            chosen = _stride_pick(lose_idx, black_target)
+        add_bucket(chosen, bm_c, wm_c, kg_c, black_cls, False)
+
+        white_cls = [int(cls_array[bridge.encode_full(bm_c[i], wm_c[i], kg_c[i], True)]) for i in range(len(ranks))]
+        white_chosen = _stride_pick(list(range(len(ranks))), white_target)
+        add_bucket(white_chosen, bm_c, wm_c, kg_c, white_cls, True)
+
+    return boards, labels, is_held_out
 
 
 _BRIDGE: Optional[ckr_bridge.CkrBridge] = None
@@ -335,15 +337,20 @@ def _first_move_groups(
 
 def _compute_black_turn_q(
     model, so_path: Path, bridge: "ckr_bridge.CkrBridge", train_az_sae,
-    black_boards: list[tuple[int, int, int]], device,
-) -> list[list[tuple[int, int, int, float]]]:
+    black_boards: list[tuple[int, int, int]], device, cls_array: np.ndarray,
+) -> list[list[tuple[int, int, int, float, bool]]]:
     """For every Black-to-move `(bm, wm, kg)` in `black_boards`, returns the
-    list of `(fromSq, dir, isJump, q)` for every legal top-level atomic
-    move, `q = max` over that move's own reachable full-turn-settled
+    list of `(fromSq, dir, isJump, q, isSafe)` for every legal top-level
+    atomic move. `q = max` over that move's own reachable full-turn-settled
     leaves of (`+1.0` if White is left with zero pieces, else
     `-V(leaf)`), `V` the trained value head's own `P(win) - P(loss)` scalar
     at the leaf (always from White's perspective: a full turn always
-    passes the turn, so every leaf here has `oturn = True`)."""
+    passes the turn, so every leaf here has `oturn = True`). `isSafe` is
+    the EXACT retrograde-oracle verdict (never the NN value head): a move
+    is safe iff at least one of its own full-turn-settled leaves leaves
+    White with zero pieces, or `cls_array` at that leaf (from White's own
+    side-to-move perspective) is `!= CLS_WIN` -- i.e. not an exhaustively
+    proven win for White."""
     groups_per_board = [_first_move_groups(bridge, bm, wm, kg, False) for (bm, wm, kg) in black_boards]
 
     leaf_boards: list[tuple[int, int, int, bool]] = []
@@ -355,6 +362,7 @@ def _compute_black_turn_q(
                     leaf_boards.append((obm, owm, okg, oturn))
 
     leaf_values: list[float] = []
+    leaf_cls: list[int] = []
     if leaf_boards:
         lb_bm = np.array([b[0] for b in leaf_boards], dtype=np.uint32)
         lb_wm = np.array([b[1] for b in leaf_boards], dtype=np.uint32)
@@ -362,20 +370,25 @@ def _compute_black_turn_q(
         lb_wt = np.array([b[3] for b in leaf_boards], dtype=bool)
         probs = train_az_sae.batched_value_probs(model, so_path, lb_bm, lb_wm, lb_kg, lb_wt, device)
         leaf_values = (probs[:, CLS_WIN] - probs[:, CLS_LOSS]).astype(np.float64).tolist()
+        leaf_cls = [int(cls_array[bridge.encode_full(b[0], b[1], b[2], b[3])]) for b in leaf_boards]
 
     cursor = 0
-    out: list[list[tuple[int, int, int, float]]] = []
+    out: list[list[tuple[int, int, int, float, bool]]] = []
     for groups in groups_per_board:
-        actions: list[tuple[int, int, int, float]] = []
+        actions: list[tuple[int, int, int, float, bool]] = []
         for (fsq, d, is_jump), leaves in groups.items():
             branch_qs = []
+            branch_safe = []
             for (obm, owm, okg, oturn) in leaves:
                 if owm == 0:
                     branch_qs.append(1.0)
+                    branch_safe.append(True)
                 else:
                     branch_qs.append(-leaf_values[cursor])
+                    branch_safe.append(leaf_cls[cursor] != CLS_WIN)
                     cursor += 1
-            actions.append((fsq, d, is_jump, max(branch_qs) if branch_qs else -1.0))
+            actions.append((fsq, d, is_jump, max(branch_qs) if branch_qs else -1.0,
+                             any(branch_safe) if branch_safe else False))
         out.append(actions)
     return out
 
@@ -406,7 +419,8 @@ def _nn_top_legal_move(train_az_sae, policy_row: np.ndarray,
 
 def _export_samples(
     model, so_path: Path, bridge: "ckr_bridge.CkrBridge", train_az_sae,
-    boards: list[tuple[int, int, int, bool]], labels: list[int], device,
+    boards: list[tuple[int, int, int, bool]], labels: list[int], device, cls_array: np.ndarray,
+    is_held_out: Optional[list[bool]] = None,
 ) -> list[dict]:
     """GPU-exports `boards` (`ml.train_az_sae.batched_export_distill`) and
     assembles each into a `CheckersSynth.Types.BoardSample` JSON dict:
@@ -414,9 +428,17 @@ def _export_samples(
     color/king flag/forward-only in-layer-transcoder-decoder-alignment,
     every ordered occupied-piece-pair attention edge (step-mean/last-step
     gate, mean message norm), sparse in-layer transcoder top-k
-    activations, and -- for Black-to-move boards only -- the exact 1-ply
-    VIPER `actionsQ`/`advantageWeight`/`nnTopLegalMove`
-    (`_compute_black_turn_q`/`_nn_top_legal_move`)."""
+    activations, this SAME transcoder's own per-piece FINAL-reasoning-step
+    top-`TOP_ENTITY_LATENTS_PER_PIECE` positive activations as
+    `entityLatents` (`entityIdx = physSq`, straight from
+    `sae_top_idx[:, -1]`/`sae_top_val[:, -1]` -- `GenericSFE.Grounding`'s
+    own per-latent concept-grounding input, never a second encoder pass),
+    the explicit `isHeldOut` tag (`is_held_out`, defaulting to `False` for
+    every board when omitted -- the DAgger re-export call below always
+    passes explicit all-`False` tags so rollout boards never leak into the
+    held-out split), and -- for Black-to-move boards only -- the exact
+    1-ply VIPER `actionsQ` (oracle `isSafe` included)/`advantageWeight`/
+    `nnTopLegalMove` (`_compute_black_turn_q`/`_nn_top_legal_move`)."""
     n = len(boards)
     bm_arr = np.array([b[0] for b in boards], dtype=np.uint32)
     wm_arr = np.array([b[1] for b in boards], dtype=np.uint32)
@@ -434,10 +456,10 @@ def _export_samples(
     phys_sq = exp["phys_sq"]
 
     black_idx = [i for i in range(n) if not wt_arr[i]]
-    black_q: dict[int, list[tuple[int, int, int, float]]] = {}
+    black_q: dict[int, list[tuple[int, int, int, float, bool]]] = {}
     if black_idx:
         black_boards = [(int(bm_arr[i]), int(wm_arr[i]), int(kg_arr[i])) for i in black_idx]
-        q_lists = _compute_black_turn_q(model, so_path, bridge, train_az_sae, black_boards, device)
+        q_lists = _compute_black_turn_q(model, so_path, bridge, train_az_sae, black_boards, device, cls_array)
         for pos, i in enumerate(black_idx):
             black_q[i] = q_lists[pos]
 
@@ -481,21 +503,38 @@ def _export_samples(
         sae_idx_out = flat_idx[keep].astype(int).tolist()
         sae_val_out = flat_val[keep].astype(float).tolist()
 
+        entity_latents = []
+        for s in valid_slots:
+            psq = int(phys_sq[i, s])
+            final_vals = sae_top_val[i, -1, s]
+            final_idxs = sae_top_idx[i, -1, s]
+            picked = 0
+            for j in range(final_vals.shape[0]):
+                v = float(final_vals[j])
+                if v <= 0.0:
+                    continue
+                entity_latents.append({
+                    "entityIdx": psq, "latentIdx": int(final_idxs[j]), "activation": v,
+                })
+                picked += 1
+                if picked >= TOP_ENTITY_LATENTS_PER_PIECE:
+                    break
+
         actions_q = []
         nn_top_move = None
         advantage_weight = 0.0
         if i in black_q:
             actions = black_q[i]
-            legal_moves = [(fsq, d, is_jump) for (fsq, d, is_jump, _q) in actions]
+            legal_moves = [(fsq, d, is_jump) for (fsq, d, is_jump, _q, _safe) in actions]
             canon_classes = [
                 train_az_sae.canon_sq(fsq, False) * 4 + train_az_sae.canon_dir(d, False)
                 for (fsq, d, _j) in legal_moves
             ]
             probs = _softmax(policy_logits[i][canon_classes]) if canon_classes else np.array([])
-            for (fsq, d, is_jump, q), prob in zip(actions, probs):
+            for (fsq, d, is_jump, q, is_safe), prob in zip(actions, probs):
                 actions_q.append({
                     "fromSq": fsq, "dir": d, "isJump": bool(is_jump),
-                    "q": float(q), "policyProb": float(prob),
+                    "q": float(q), "policyProb": float(prob), "isSafe": bool(is_safe),
                 })
             if actions_q:
                 qs = [a["q"] for a in actions_q]
@@ -514,6 +553,8 @@ def _export_samples(
             "attentionEdges": edges,
             "saeTopIdx": sae_idx_out,
             "saeTopVal": sae_val_out,
+            "entityLatents": entity_latents,
+            "isHeldOut": bool(is_held_out[i]) if is_held_out is not None else False,
         })
     return samples
 
@@ -558,9 +599,9 @@ def main() -> int:
         cls_array = init_wld(tmp_path)
         bridge = _BRIDGE
 
-        corpus = build_corpus()
-        corpus_cls = label_corpus(corpus, cls_array)
-        samples = _export_samples(model, so_path, bridge, train_az_sae, corpus, corpus_cls, device)
+        corpus, corpus_cls, corpus_held_out = build_corpus(bridge, cls_array)
+        samples = _export_samples(model, so_path, bridge, train_az_sae, corpus, corpus_cls, device, cls_array,
+                                  is_held_out=corpus_held_out)
         seen_boards = {(b[0], b[1], b[2], b[3]) for b in corpus}
         rollout_boards_merged = 0
 
@@ -607,7 +648,9 @@ def main() -> int:
             for t in fresh_tuples:
                 seen_boards.add(t)
             fresh_cls = label_corpus(fresh_tuples, cls_array)
-            fresh_samples = _export_samples(model, so_path, bridge, train_az_sae, fresh_tuples, fresh_cls, device)
+            fresh_held_out = [False] * len(fresh_tuples)
+            fresh_samples = _export_samples(model, so_path, bridge, train_az_sae, fresh_tuples, fresh_cls, device,
+                                            cls_array, is_held_out=fresh_held_out)
             samples.extend(fresh_samples)
             rollout_boards_merged += len(fresh_tuples)
 

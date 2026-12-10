@@ -503,29 +503,39 @@ static CandidateResult closeCandidate(const TbDump &d, const TaggedCsr &csr, con
     r.converged = (r.unresolvedExits == 0);
   }
 
-  // Reverse-BFS from blunderStates back to F for closed-loop CEGIS feedback.
+  // Reverse-BFS from blunderStates back to F for closed-loop CEGIS feedback:
+  // an exact CSR queue traversal over exploredEdges to full fixpoint (every
+  // edge visited exactly once per direction, zero arbitrary hop cap).
   if (collectFeedback && !r.converged && !blunderStates.empty()) {
-    // Build compact reverse adjacency list indexed by state via CSR over exploredEdges.
     std::vector<uint8_t> reachesBlunder(d.numStates, 0);
-    std::vector<i64> q;
+    std::vector<i64> queue;
     for (i64 s : blunderStates) {
       if (!reachesBlunder[s]) {
         reachesBlunder[s] = 1;
-        q.push_back(s);
+        queue.push_back(s);
       }
     }
-    // Map only states that appear as child in exploredEdges using flat sort/scan?
-    // Even simpler: iterative propagation over exploredEdges bounded by 32 hops
-    // (or until fixed point), which takes <5ms for typical explored subgraphs.
-    for (int hop = 0; hop < 32; ++hop) {
-      bool anyNew = false;
+    // Reverse CSR over exploredEdges, bucketed by child: revOffset[c]..
+    // revOffset[c+1] names the parents of state c.
+    std::vector<i64> revOffset(d.numStates + 1, 0);
+    for (const auto &edge : exploredEdges) revOffset[edge.second + 1]++;
+    for (i64 i = 1; i <= d.numStates; ++i) revOffset[i] += revOffset[i - 1];
+    std::vector<i64> revParent(exploredEdges.size());
+    {
+      std::vector<i64> cursor(revOffset.begin(), revOffset.end());
       for (const auto &edge : exploredEdges) {
-        if (reachesBlunder[edge.second] && !reachesBlunder[edge.first]) {
-          reachesBlunder[edge.first] = 1;
-          anyNew = true;
+        revParent[cursor[edge.second]++] = edge.first;
+      }
+    }
+    for (size_t qi = 0; qi < queue.size(); ++qi) {
+      i64 s = queue[qi];
+      for (i64 ei = revOffset[s]; ei < revOffset[s + 1]; ++ei) {
+        i64 parent = revParent[ei];
+        if (!reachesBlunder[parent]) {
+          reachesBlunder[parent] = 1;
+          queue.push_back(parent);
         }
       }
-      if (!anyNew) break;
     }
     for (i64 b = 0; b < numBoards; ++b) {
       if (F[b] && (reachesBlunder[b * 2 + 0] || reachesBlunder[b * 2 + 1])) {

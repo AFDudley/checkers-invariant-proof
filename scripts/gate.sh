@@ -3,7 +3,7 @@
 # Emits one flat JSON object on stdout and exits non-zero on any failure.
 # Usage:
 #   bash scripts/gate.sh               # default commit-boundary checks
-#   bash scripts/gate.sh --check p01   # per-pebble red-before-green acceptance check (p01..p22, arch-core..arch-cert, hyp-distill, sfe-distill, hyp-cegar, sfe-cegar, hyp-disk, full-4pc-cert, smt-cert, synth-viper, recurrent-sae)
+#   bash scripts/gate.sh --check p01   # per-pebble red-before-green acceptance check (p01..p22, arch-core..arch-cert, hyp-distill, sfe-distill, hyp-cegar, sfe-cegar, hyp-disk, full-4pc-cert, smt-cert, synth-viper, recurrent-sae, generic-sfe)
 #   bash scripts/gate.sh --check arch-selfcheck  # proves arch-core..arch-cert reject cheesed fixtures
 set -euo pipefail
 
@@ -1616,6 +1616,108 @@ def check_synth_viper(root: Path) -> None:
 
     check_sfe_distill(root)
 
+
+# --- chk-e51 generic-sfe validator: `lean/GenericSFE/` stays
+# domain-agnostic, `GenericSFE`/`CheckersSynth`/`synth_cli` build and
+# self-test clean, `cegar/hybrid_cegar.py`'s hand-coded policy-variant
+# tables are gone for good, `cpp/cegar/cegar_close.cpp`'s CEGIS feedback
+# reverse-BFS is an exact fixpoint (never a bounded hop cap), and
+# `reports/distill_4pc.json` carries real GenericSFE per-piece transcoder
+# grounding + disjoint held-out evaluation fields. ------------------------
+GENERIC_SFE_FORBIDDEN_DOMAIN_RE = re.compile(r"\bCheckersCore\b|\bCheckersProofs\b|\bCheckersSynth\b")
+
+
+def check_generic_sfe(root: Path) -> None:
+    """chk-e51: never a second, independently-drifting copy of
+    `check_synth_viper`'s or `check_recurrent_sae`'s own validation --
+    both are run as part of this check too."""
+    sfe_dir = root / "lean" / "GenericSFE"
+    sfe_files = sorted(sfe_dir.glob("*.lean")) if sfe_dir.exists() else []
+    if not sfe_files:
+        fail("generic_sfe_isolated", "missing lean/GenericSFE/*.lean")
+    else:
+        hits = [p.name for p in sfe_files if GENERIC_SFE_FORBIDDEN_DOMAIN_RE.search(p.read_text(encoding="utf-8"))]
+        if hits:
+            fail("generic_sfe_isolated", f"lean/GenericSFE files reference domain code: {hits}")
+        else:
+            pass_("generic_sfe_isolated", f"{len(sfe_files)} files, zero domain imports")
+
+    build = subprocess.run(
+        ["lake", "build", "GenericSFE", "CheckersSynth", "synth_cli"],
+        cwd=root / "lean", capture_output=True, text=True,
+    )
+    if build.returncode != 0:
+        fail("generic_sfe_build", (build.stdout + build.stderr)[-800:])
+    else:
+        self_test = subprocess.run(
+            ["lake", "exe", "synth_cli", "--self-test"],
+            cwd=root / "lean", capture_output=True, text=True,
+        )
+        if self_test.returncode != 0 or "self-test ok" not in self_test.stdout:
+            fail("generic_sfe_build", (self_test.stdout + self_test.stderr)[-800:])
+        else:
+            pass_("generic_sfe_build", self_test.stdout.strip())
+
+    cegar_path = root / "cegar" / "hybrid_cegar.py"
+    if not cegar_path.exists():
+        fail("cegar_heuristics_deleted", "missing cegar/hybrid_cegar.py")
+    else:
+        cegar_txt = cegar_path.read_text(encoding="utf-8")
+        hits = [pat for pat in ("dc_shuttle", "dc_guarded_ite", "rim_pref", "kings_pref") if pat in cegar_txt]
+        if hits:
+            fail("cegar_heuristics_deleted", f"cegar/hybrid_cegar.py still references deleted heuristics: {hits}")
+        else:
+            pass_("cegar_heuristics_deleted", "zero dc_shuttle/dc_guarded_ite/rim_pref/kings_pref references")
+
+    close_path = root / "cpp" / "cegar" / "cegar_close.cpp"
+    if not close_path.exists():
+        fail("reverse_bfs_fixpoint", "missing cpp/cegar/cegar_close.cpp")
+    else:
+        close_txt = close_path.read_text(encoding="utf-8")
+        if re.search(r"hop\s*<\s*32", close_txt):
+            fail("reverse_bfs_fixpoint", "cpp/cegar/cegar_close.cpp still has a `hop < 32` bounded loop")
+        else:
+            pass_("reverse_bfs_fixpoint", "exact CSR reverse-BFS, zero hop cap")
+
+    distill_path = root / "reports" / "distill_4pc.json"
+    if not distill_path.exists():
+        fail("generic_sfe_distilled", "missing reports/distill_4pc.json")
+    else:
+        try:
+            distill = json.loads(distill_path.read_text(encoding="utf-8"))
+        except Exception as e:
+            fail("generic_sfe_distilled", f"invalid JSON in reports/distill_4pc.json: {e}")
+        else:
+            problems = []
+            if distill.get("generic_sfe") is not True:
+                problems.append(f"generic_sfe={distill.get('generic_sfe')!r} != true")
+            if distill.get("held_out_evaluated") is not True:
+                problems.append(f"held_out_evaluated={distill.get('held_out_evaluated')!r} != true")
+            grounding_mean_f1 = distill.get("grounding_mean_f1")
+            if not isinstance(grounding_mean_f1, (int, float)) or isinstance(grounding_mean_f1, bool) or grounding_mean_f1 <= 0:
+                problems.append(f"grounding_mean_f1={grounding_mean_f1!r} must be > 0")
+            for field in ("held_out_blunder_rate", "nn_held_out_blunder_rate",
+                          "held_out_tactical_blunder_rate", "nn_held_out_tactical_blunder_rate"):
+                val = distill.get(field)
+                if not isinstance(val, (int, float)) or isinstance(val, bool):
+                    problems.append(f"{field}={val!r} is not numeric")
+            candidates = distill.get("candidates")
+            if not isinstance(candidates, list) or not candidates:
+                problems.append("missing/empty candidates")
+            else:
+                with_concepts = [c.get("id") for c in candidates
+                                  if isinstance(c.get("grounded_concepts"), list) and c.get("grounded_concepts")]
+                if not with_concepts:
+                    problems.append("zero candidates have non-empty grounded_concepts")
+            if problems:
+                fail("generic_sfe_distilled", "; ".join(problems))
+            else:
+                pass_("generic_sfe_distilled", f"{len(with_concepts)}/{len(candidates)} candidates grounded, grounding_mean_f1={grounding_mean_f1}")
+
+    check_synth_viper(root)
+    check_recurrent_sae(root)
+
+
 # --- Always-on Stratum 0 checks ----------------------------------------------
 inv_path = root / ".exophial" / "invariants.ir.json"
 glossary_path = root / "glossary.md"
@@ -1853,6 +1955,8 @@ elif target == "synth-viper":
     check_synth_viper(root)
 elif target == "recurrent-sae":
     check_recurrent_sae(root)
+elif target == "generic-sfe":
+    check_generic_sfe(root)
 elif target == "arch-selfcheck":
     ir_sha = current_ir_sha256()
     if not ir_sha:

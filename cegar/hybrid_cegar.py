@@ -784,33 +784,89 @@ def _flm(from_mask: dict, dir_code: int, is_jump: bool = False) -> dict:
     return {"node": "firstLegalMoveFrom", "fromMask": from_mask, "dir": dir_code, "isJump": is_jump}
 
 
-def build_policy_variants(base_pi: dict) -> list[tuple[str, dict]]:
+_CONCEPT_LEAF = {"blk": _BLACK, "wht": _WHITE, "kng": _KINGS}
+_CONCEPT_SHIFT_DIR = {"sh_nw": 0, "sh_ne": 1, "sh_sw": 2, "sh_se": 3}
+_CONCEPT_RAY_DIR = {"ray_nw": 0, "ray_ne": 1, "ray_sw": 2, "ray_se": 3}
+
+
+def _parse_concept_name(name: str) -> dict | None:
+    """Parses one `reports/distill_4pc.json` `grounded_concepts[].name`
+    string back into the SAME `eval_bexpr_vec` `MaskExpr` AST json this
+    module already evaluates. `GenericSFE.Grounding.buildObsEquivBank`
+    names every bank term deterministically as `op(arg)`/`op(arg1,arg2)`
+    over `CheckersSynth.CheckersDomain.checkersMaskDomain`'s fixed
+    `blk`/`wht`/`kng` base masks and `not`/`sh_*`/`ray_*`/`and`/`or`
+    combinators -- `lean/` is frozen and exports only this name plus a
+    `.lean` pretty-print (never an ast json) for a grounded concept, so
+    the name is the one available lossless encoding; parsing it is not a
+    second move-generation path, only a decode of an already-shared
+    deterministic vocabulary. Returns `None` for a data-driven
+    `lat{k}_supp{8,16}` entity-support leaf (built from training
+    activations, unrecoverable from its name alone) or any name outside
+    this fixed grammar."""
+    name = name.strip()
+    if name in _CONCEPT_LEAF:
+        return _CONCEPT_LEAF[name]
+    paren = name.find("(")
+    if paren < 0 or name[-1] != ")":
+        return None
+    op, rest = name[:paren], name[paren + 1:-1]
+    args, depth, start = [], 0, 0
+    for i, ch in enumerate(rest):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        elif ch == "," and depth == 0:
+            args.append(rest[start:i])
+            start = i + 1
+    args.append(rest[start:])
+    parsed = [_parse_concept_name(a) for a in args]
+    if any(p is None for p in parsed):
+        return None
+    if op == "not" and len(parsed) == 1:
+        return {"node": "not", "e": parsed[0]}
+    if op in _CONCEPT_SHIFT_DIR and len(parsed) == 1:
+        return {"node": "shift", "dir": _CONCEPT_SHIFT_DIR[op], "e": parsed[0]}
+    if op in _CONCEPT_RAY_DIR and len(parsed) == 1:
+        return {"node": "diagRay", "dir": _CONCEPT_RAY_DIR[op], "e": parsed[0]}
+    if op == "and" and len(parsed) == 2:
+        return {"node": "and", "l": parsed[0], "r": parsed[1]}
+    if op == "or" and len(parsed) == 2:
+        return {"node": "or", "l": parsed[0], "r": parsed[1]}
+    return None
+
+
+def build_policy_variants(base_pi: dict, grounded_concepts: list[dict] | None = None
+                          ) -> list[tuple[str, dict]]:
     """Symbolic `PolicyExpr` refinement variants built strictly from
     `CheckersCore.PolicyExpr` combinators (`firstLegalJump`,
-    `firstLegalMoveFrom`, `orElse`, `ite`) -- zero move overrides or tables."""
+    `firstLegalMoveFrom`, `orElse`) -- zero hand-coded checkers-geometry
+    policy tables.
+    Exactly three families: `distilled_base` itself, a raw 4-direction
+    `firstLegalMoveFrom(blackMask, d)` fallback chain, and -- for every
+    `grounded_concepts` entry this candidate's own `GenericSFE.Grounding`
+    pass found whose name parses back to a pure base-mask-algebra
+    `MaskExpr` (`_parse_concept_name`) -- a single-concept
+    `firstLegalMoveFrom(and(blackMask, concept_mask), d)` wrapper over
+    `base_pi`, one per direction."""
     jump = {"node": "firstLegalJump"}
-    dc_mask = {"node": "and", "l": _BLACK, "r": _const(int(_DOUBLE_CORNER))}
-    rim_mask = {"node": "and", "l": _BLACK, "r": _const(int(_RIM))}
-    dc_policy = _or_else_chain([jump] + [_flm(dc_mask, d) for d in (0, 3, 1, 2)] + [base_pi])
-    dc_policy_rev = _or_else_chain([jump] + [_flm(dc_mask, d) for d in (3, 0, 2, 1)] + [base_pi])
-    rim_policy = _or_else_chain([jump] + [_flm(rim_mask, d) for d in (0, 3, 1, 2)] + [base_pi])
-    king_policy = _or_else_chain([jump] + [_flm(_BLACK_KINGS, d) for d in (0, 1, 2, 3)] + [base_pi])
     rev_policy = _or_else_chain([jump] + [_flm(_BLACK, d) for d in (3, 2, 1, 0)])
-    dc_ite = {
-        "node": "ite",
-        "cond": _not_e(_is_empty(dc_mask)),
-        "then": dc_policy,
-        "else": base_pi,
-    }
-    return [
+    variants: list[tuple[str, dict]] = [
         ("distilled_base", base_pi),
-        ("dc_shuttle_orElse", dc_policy),
-        ("dc_shuttle_rev_orElse", dc_policy_rev),
-        ("dc_guarded_ite", dc_ite),
-        ("rim_pref_orElse", rim_policy),
-        ("kings_pref_orElse", king_policy),
         ("rev_dir_orElse", rev_policy),
     ]
+    for concept in (grounded_concepts or []):
+        name = concept.get("name") if isinstance(concept, dict) else None
+        if not isinstance(name, str):
+            continue
+        concept_mask = _parse_concept_name(name)
+        if concept_mask is None:
+            continue
+        from_mask = {"node": "and", "l": _BLACK, "r": concept_mask}
+        for d in (0, 1, 2, 3):
+            variants.append((f"concept_{name}_d{d}", _or_else_chain([jump, _flm(from_mask, d), base_pi])))
+    return variants
 
 
 class CegarCloseServer:
@@ -895,7 +951,7 @@ def cegis_close_stratum(cand_id: str, f_json: dict, pi_json: dict, *, seed: int,
                         bm: np.ndarray, wm: np.ndarray, kg: np.ndarray, oracle_unsafe: np.ndarray,
                         legal_bits: np.ndarray, select_cache: dict,
                         server: CegarCloseServer, slices: dict,
-                        material_stratum: dict) -> dict:
+                        material_stratum: dict, grounded_concepts: list[dict] | None = None) -> dict:
     """Runs bottom-up closed-loop CEGIS on one material stratum:
       1. Refine `F` AST against `oracle_unsafe` until `true_loss_final == 0`.
       2. Query `cegar_close --server` against current `certifiedMask` of
@@ -922,7 +978,7 @@ def cegis_close_stratum(cand_id: str, f_json: dict, pi_json: dict, *, seed: int,
     exhausted = safety_exhausted
 
     if true_loss_final == 0 and refined_board.any():
-        policy_variants = build_policy_variants(pi_json)
+        policy_variants = build_policy_variants(pi_json, grounded_concepts)
         # Pre-resolve policy variants lazily via shared `select_cache`.
         for cegis_round in range(8):
             res = server.query(refined_board, chosen_from, chosen_dir, chosen_jump, commit=False)
@@ -1113,6 +1169,7 @@ def main() -> int:
                     bm=bm, wm=wm, kg=kg, oracle_unsafe=oracle_unsafe,
                     legal_bits=legal_bits, select_cache=select_cache,
                     server=server, slices=slices, material_stratum=c["material_stratum"],
+                    grounded_concepts=c.get("grounded_concepts"),
                 )
                 for c in stratum_candidates
             ]
