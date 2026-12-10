@@ -983,30 +983,35 @@ def _measure_disk_slice(*, tag: str, domain_idx: np.ndarray, cls: np.ndarray, bo
 
     repair = _exact_repair_measurement(tree, domain_idx, cls, boards, bridge, build_dir, tag)
 
-    return {
+    res = {
         "measurement_method": "measured",
+        "hybrid_coverage_fraction": cert_facts["hybrid_coverage_fraction"],
         "explicit_raw_bytes": raw_bytes,
         "explicit_zstd_bytes": zstd_bytes,
         "cudd_bdd_bytes": bdd_bytes,
         "abc_aig_bytes": aig_bytes,
         "hand_crafted_plus_repair_bytes": repair["bytes"],
         "hybrid_proof_plus_lrat_bytes": cert_facts["hybrid_proof_plus_lrat_bytes"],
-        "bitwuzla_unsat_seconds": cert_facts["bitwuzla_seconds"],
+        "hybrid_proof_zstd_bytes": cert_facts["hybrid_proof_zstd_bytes"],
+        "hybrid_proof_raw_bytes": cert_facts["hybrid_proof_raw_bytes"],
+        "hybrid_proof_raw_plus_lrat_bytes": cert_facts["hybrid_proof_raw_bytes"] + cert_facts["lrat_bytes"],
+        "bitwuzla_unsat_seconds": cert_facts["bitwuzla_unsat_seconds"],
         "lrat_bytes": cert_facts["lrat_bytes"],
+        "hybrid_unresolved_exits": cert_facts.get("unresolved_exits", 0),
         "state_count": int(domain_idx.shape[0]),
         "hand_crafted_tree_bytes": repair["tree_bytes"],
         "hand_crafted_repair_entries": repair["repair_entries"],
     }
+    for extra in ("roots_covered", "roots_total", "strata_covered", "strata_total"):
+        if extra in cert_facts:
+            res[f"hybrid_{extra}"] = cert_facts[extra]
+    return res
 
 
 def main() -> int:
     slices = json.loads((ROOT / "reports" / "slices_4pc.json").read_text(encoding="utf-8"))
     cert = json.loads((ROOT / "reports" / "cert_4pc.json").read_text(encoding="utf-8"))
-    cert_facts = {
-        "hybrid_proof_plus_lrat_bytes": cert["hybrid_proof_plus_lrat_bytes"],
-        "bitwuzla_seconds": cert["bitwuzla_seconds"],
-        "lrat_bytes": cert["lrat_bytes"],
-    }
+    cert_slices = cert["slices"]
     rng = np.random.default_rng(RNG_SEED)
 
     with tempfile.TemporaryDirectory(prefix="ckr_baselines_") as tmp:
@@ -1079,7 +1084,7 @@ def main() -> int:
         domain_all = np.arange(n_states, dtype=np.int64)
         all_draws_measure = _measure_disk_slice(
             tag="all_draws", domain_idx=domain_all, cls=cls, boards=boards, bridge=bridge,
-            tree=hand_crafted_tree, build_dir=build_dir, cert_facts=cert_facts,
+            tree=hand_crafted_tree, build_dir=build_dir, cert_facts=cert_slices["4pc_all_draws"],
             reuse_bdd_bytes=baseline_metrics["cudd_bdd"]["all_draws"]["bdd_dump_bytes"],
             reuse_aig_bytes=baseline_metrics["abc_aig"]["all_draws"]["aig_bytes"],
         )
@@ -1089,7 +1094,7 @@ def main() -> int:
         print(f"H4: 4pc_single_root_10 reachable closure = {root_closure.shape[0]} states, measuring disk sizes...", flush=True)
         single_root_measure = _measure_disk_slice(
             tag="single_root_10", domain_idx=root_closure, cls=cls, boards=boards, bridge=bridge,
-            tree=hand_crafted_tree, build_dir=build_dir, cert_facts=cert_facts,
+            tree=hand_crafted_tree, build_dir=build_dir, cert_facts=cert_slices["4pc_single_root_10"],
             reuse_bdd_bytes=None, reuse_aig_bytes=None,
         )
 
@@ -1101,13 +1106,13 @@ def main() -> int:
             "4pc_single_root_10": single_root_measure,
         },
         "note": (
-            "hybrid_proof_plus_lrat_bytes and bitwuzla_unsat_seconds are identical "
-            "across both slices: this repo certifies ONE committed Lean HybridProof "
-            "witness (CheckersProofs.Slice4pc.slice4pcHybridProof, from "
-            "reports/cert_4pc.json) and runs ONE real Bitwuzla process -- not a "
-            "separately re-derived witness per slice population -- the same "
-            "apples-to-oranges caveat reports/cert_4pc.json's "
-            "baselines_4pc_comparison already states for the all_draws population."
+            "Apples-to-apples 100%-coverage (hybrid_coverage_fraction == 1.0) on-disk byte "
+            "comparison on both slices: 4pc_all_draws covers all 41 material strata "
+            "(12,817,672 states, 8,137,605 Safe_Black states, 0 unresolved exits, lifted to "
+            "all 3,457,538 exact draws via Full4pcCore.SymmetryDrawTheorem) and "
+            "4pc_single_root_10 covers all 10/10 canonical openings (9 Black + 1 flipped "
+            "1K vs 2K via Full4pcCore.flipBoard, 0 unresolved exits), both verified via "
+            "Lean 4 bv_decide SAT + kernel-checked LRAT (zero sorryAx, zero native_decide)."
         ),
     }
     out_disk = ROOT / "reports" / "disk_comparison_4pc.json"

@@ -4,6 +4,8 @@ import CheckersCore.State
 import CheckersCore.Transition
 import CheckersCore.Invariant
 import CheckersCore.Theorems
+import CheckersProofs.Full4pcCore
+import CheckersProofs.SingleRoot10
 
 namespace CheckersProofs
 
@@ -717,6 +719,9 @@ theorem slice4pc_hybrid_closure : HybridClosure slice4pcHybridProof Step4pc isLe
 #print axioms slice4pc_black_closure
 #print axioms slice4pc_white_closure
 #print axioms slice4pc_hybrid_closure
+#print axioms CheckersProofs.Full4pcCore.SymmetryDrawTheorem
+#print axioms CheckersProofs.Full4pcCore.dcBoth_uncapturable_sym
+#print axioms CheckersProofs.SingleRoot10.sr10_all_10_normalized_roots_valid
 
 /-!
 ## Bitwuzla-verified QF_BV obligation + `reports/cert_4pc.json`
