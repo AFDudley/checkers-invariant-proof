@@ -3,7 +3,7 @@
 # Emits one flat JSON object on stdout and exits non-zero on any failure.
 # Usage:
 #   bash scripts/gate.sh               # default commit-boundary checks
-#   bash scripts/gate.sh --check p01   # per-pebble red-before-green acceptance check (p01..p22, arch-core..arch-cert, hyp-distill, sfe-distill, hyp-cegar, sfe-cegar, hyp-disk, full-4pc-cert, smt-cert)
+#   bash scripts/gate.sh --check p01   # per-pebble red-before-green acceptance check (p01..p22, arch-core..arch-cert, hyp-distill, sfe-distill, hyp-cegar, sfe-cegar, hyp-disk, full-4pc-cert, smt-cert, synth-viper, recurrent-sae)
 #   bash scripts/gate.sh --check arch-selfcheck  # proves arch-core..arch-cert reject cheesed fixtures
 set -euo pipefail
 
@@ -895,6 +895,86 @@ def check_hyp_model(root: Path) -> None:
         return
     pass_("hyp_model_hardened")
 
+def check_recurrent_sae(root: Path) -> None:
+    """recurrent-sae: the weight-tied recurrent PieceHypergraphLayer +
+    in-layer Top-k sparse transcoder acceptance oracle -- requires
+    check_hyp_model's, check_p09's, check_synth_viper's (which itself runs
+    check_sfe_distill), and check_p10's hardened validation (never a second,
+    independently-drifting copy of those checks), plus source-level proof
+    that the deleted 4-layer unshared `nn.ModuleList(PieceHypergraphLayer)`
+    stack and the deleted post-hoc `class TopKSAE` are gone for good."""
+    if not require_files("recurrent_sae_source", ["ml/train_az_sae.py"], root=root):
+        return
+    ml_txt = (root / "ml/train_az_sae.py").read_text(encoding="utf-8")
+    code_txt = re.sub(r'(?m)^\s*#.*$', "", ml_txt)
+    code_txt = re.sub(r'""".*?"""', "", code_txt, flags=re.S)
+    code_txt = re.sub(r"'''.*?'''", "", code_txt, flags=re.S)
+    problems = []
+    if re.search(r"nn\.ModuleList\s*\(\s*\[?\s*PieceHypergraphLayer", code_txt):
+        problems.append("ml/train_az_sae.py still builds an unshared nn.ModuleList of PieceHypergraphLayer")
+    if re.search(r"^\s*class\s+TopKSAE\b", code_txt, re.M):
+        problems.append("ml/train_az_sae.py still defines a separate post-hoc class TopKSAE")
+    if problems:
+        fail("recurrent_sae_source", "; ".join(problems))
+    else:
+        pass_("recurrent_sae_source", "single weight-tied layer, zero separate TopKSAE class")
+
+    if not require_json_keys(
+        "recurrent_sae_train_json", "reports/train_4pc.json",
+        ["weight_tied_recurrent", "recurrent_steps", "in_layer_sparse_transcoder",
+         "val_wld_accuracy", "checkpoint_bytes", "checkpoint_sha256", "ir_sha256"],
+        require_ir_sha=True, root=root,
+    ):
+        return
+    data = json.loads((root / "reports/train_4pc.json").read_text(encoding="utf-8"))
+    checkpoint_path = root / "ml" / "train_4pc_checkpoint.npz"
+    actual_bytes = checkpoint_path.stat().st_size if checkpoint_path.exists() else None
+    weight_tied_recurrent = data.get("weight_tied_recurrent") is True
+    recurrent_steps = data.get("recurrent_steps")
+    in_layer_sparse_transcoder = data.get("in_layer_sparse_transcoder") is True
+    checkpoint_bytes = data.get("checkpoint_bytes")
+    checkpoint_under_300kb = (
+        isinstance(checkpoint_bytes, (int, float)) and not isinstance(checkpoint_bytes, bool)
+        and checkpoint_bytes < 300000 and checkpoint_bytes == actual_bytes
+    )
+    surfaced.update({
+        "weight_tied_recurrent": weight_tied_recurrent,
+        "in_layer_sparse_transcoder": in_layer_sparse_transcoder,
+        "checkpoint_under_300kb": checkpoint_under_300kb,
+    })
+    problems = []
+    if not weight_tied_recurrent:
+        problems.append(f"weight_tied_recurrent={data.get('weight_tied_recurrent')!r} != true")
+    if not isinstance(recurrent_steps, (int, float)) or isinstance(recurrent_steps, bool) or recurrent_steps < 8:
+        problems.append(f"recurrent_steps={recurrent_steps!r} < 8")
+    if not in_layer_sparse_transcoder:
+        problems.append(f"in_layer_sparse_transcoder={data.get('in_layer_sparse_transcoder')!r} != true")
+    val_acc = data.get("val_wld_accuracy")
+    if not isinstance(val_acc, (int, float)) or isinstance(val_acc, bool) or val_acc < 0.985:
+        problems.append(f"val_wld_accuracy={val_acc!r} < 0.985")
+    if not checkpoint_under_300kb:
+        if actual_bytes is None:
+            problems.append("missing ml/train_4pc_checkpoint.npz")
+        else:
+            problems.append(f"checkpoint_bytes={checkpoint_bytes!r} must be < 300000 and match actual on-disk size {actual_bytes}")
+    if problems:
+        fail("recurrent_sae_train_json", "; ".join(problems))
+        return
+    pass_("recurrent_sae_train_json")
+
+    def _run_isolated(fn) -> bool:
+        before = set(checks.keys())
+        fn(root)
+        new_keys = set(checks.keys()) - before
+        return all(checks[k].get("ok") for k in new_keys)
+
+    _run_isolated(check_hyp_model)
+    _run_isolated(check_p09)
+    synth_viper_ok = _run_isolated(check_synth_viper)
+    _run_isolated(check_p10)
+    surfaced["synth_viper_ok"] = synth_viper_ok
+
+
 def check_hyp_cegar(root: Path) -> None:
     if not require_files("hyp_cegar_files", [
         "cpp/cegar/cegar_close.cpp", "reports/cegar_4pc.json", "reports/witness_4pc.json",
@@ -1771,6 +1851,8 @@ elif target == "smt-cert":
     check_smt_cert(root)
 elif target == "synth-viper":
     check_synth_viper(root)
+elif target == "recurrent-sae":
+    check_recurrent_sae(root)
 elif target == "arch-selfcheck":
     ir_sha = current_ir_sha256()
     if not ir_sha:
