@@ -1028,7 +1028,11 @@ def _find_single_root_start(slices: dict, material_stratum: dict | None, f_board
     """Looks up a REAL `reports/slices_4pc.json` single-root opening of the
     SAME exact material composition as `material_stratum` whose board lands
     inside `f_board` (or falls back to the first real board inside `f_board`
-    if the stratum has no canonical opening in `slices_4pc.json`)."""
+    if the stratum has no canonical opening in `slices_4pc.json`). `midJump`/
+    `jumperSq` are explicit (never left to `decodeBoardState`'s absent-key
+    default): every `reports/slices_4pc.json` opening and every board
+    `f_board` covers is a real full-turn-START state, so both are always
+    `False`/`0` here."""
     if material_stratum is not None:
         for opening in slices["single_root_openings"]:
             if (opening["black_men"] != material_stratum["black_men"] or
@@ -1039,12 +1043,14 @@ def _find_single_root_start(slices: dict, material_stratum: dict | None, f_board
             board = opening["state_index"] // 2
             if f_board[board]:
                 return {"blackMen": int(bm[board]), "whiteMen": int(wm[board]),
-                        "kings": int(kg[board]), "turn": "black"}
+                        "kings": int(kg[board]), "turn": "black",
+                        "midJump": False, "jumperSq": 0}
     nz = np.flatnonzero(f_board)
     if nz.size > 0:
         b = int(nz[0])
         return {"blackMen": int(bm[b]), "whiteMen": int(wm[b]),
-                "kings": int(kg[b]), "turn": "black"}
+                "kings": int(kg[b]), "turn": "black",
+                "midJump": False, "jumperSq": 0}
     return None
 
 
@@ -1236,13 +1242,43 @@ def main() -> int:
     return 0
 
 
+def wrap_fortress_for_alternating_closure(f_obj: di.BitboardExpr) -> di.BitboardExpr:
+    """`chk-f8f`: wraps a per-board, turn/midJump-agnostic candidate `F` into
+    the exact fortress the `alternating-closure` SMT obligations (single
+    atomic-hop `Step`, full `(bm, wm, kg, turn, midJump, jumperSq)` state
+    space) need:
+
+        orE(andE(notE(isMidJump), F_active),
+            andE(notE(isBlackTurn), andE(notE(isMidJump), isEmpty(whiteMask))))
+
+    The first disjunct is `F_active` itself, restricted to real (non-
+    phantom) `midJump = false` states -- `F_active` was built, evaluated,
+    and CEGIS-refined entirely under the Python pipeline's own `midJump
+    always False` convention (see this module's header comment), so this
+    changes nothing about its own closure correctness, only how it is
+    read by the richer Lean/SMT state space. The second disjunct is the
+    exact `whiteMen == 0` winning-terminal image Black's own capture of
+    White's last piece lands on: a genuine `BlackClosure` landing state no
+    material-sliced board rank exists for (`cpp/retrograde/board_rank.hpp`
+    excludes degenerate one-side-zero boards from its dense index), so it
+    can never be a `tablebase` member either -- only this explicit
+    disjunct can cover it."""
+    active = di.AndE(di.NotE(di.IsMidJump()), f_obj)
+    won_terminal = di.AndE(
+        di.NotE(di.IsBlackTurn()),
+        di.AndE(di.NotE(di.IsMidJump()), di.IsEmpty(di.MWhite())),
+    )
+    return di.OrE(active, won_terminal)
+
+
 def write_witness(path: Path, prepared: dict, close_result: dict, point: dict, *,
                    slices: dict, lower_certified: list[dict],
                    num_boards: int, ir_sha256: str, bm: np.ndarray, wm: np.ndarray, kg: np.ndarray) -> None:
     """Serializes the EXACT closed `(F, pi, T, start_state)` witness for the
     chosen 4-piece Pareto point."""
-    f_json, pi_json = prepared["f_json"], prepared["pi_json"]
-    f_obj = di.bexpr_from_json(f_json)
+    f_json_active, pi_json = prepared["f_json"], prepared["pi_json"]
+    f_obj = wrap_fortress_for_alternating_closure(di.bexpr_from_json(f_json_active))
+    f_json = f_obj.to_json()
     pi_obj = di.policy_from_json(pi_json)
     start_state = _find_single_root_start(slices, prepared["material_stratum"], prepared["f_board"], bm, wm, kg)
     witness = {

@@ -3,7 +3,7 @@
 # Emits one flat JSON object on stdout and exits non-zero on any failure.
 # Usage:
 #   bash scripts/gate.sh               # default commit-boundary checks
-#   bash scripts/gate.sh --check p01   # per-pebble red-before-green acceptance check (p01..p22, arch-core..arch-cert, hyp-distill, sfe-distill, hyp-cegar, sfe-cegar, hyp-disk, full-4pc-cert)
+#   bash scripts/gate.sh --check p01   # per-pebble red-before-green acceptance check (p01..p22, arch-core..arch-cert, hyp-distill, sfe-distill, hyp-cegar, sfe-cegar, hyp-disk, full-4pc-cert, smt-cert)
 #   bash scripts/gate.sh --check arch-selfcheck  # proves arch-core..arch-cert reject cheesed fixtures
 set -euo pipefail
 
@@ -1406,6 +1406,72 @@ def check_full_4pc_cert(root: Path) -> None:
     })
 
 
+# --- chk-f8f smt-cert validator: lake exe codegen_cli --emit-smt against
+# reports/witness_4pc.json, bitwuzla unsat on all four alternating-closure
+# obligations (initiation/safety/black_closure/white_closure), plus
+# lower_stratum_hits == 0 and witness_piece_count == 4 on the witness
+# itself (`glossary.md`'s `hybrid-proof`/`alternating-closure`). -------------
+def check_smt_cert(root: Path) -> None:
+    if not require_files("smt_cert_witness", ["reports/witness_4pc.json"], root=root):
+        return
+    witness_path = root / "reports" / "witness_4pc.json"
+    try:
+        witness = json.loads(witness_path.read_text(encoding="utf-8"))
+    except Exception as e:
+        fail("smt_cert_witness_json", f"invalid JSON in reports/witness_4pc.json: {e}")
+        return
+    pass_("smt_cert_witness_json")
+    lower_stratum_hits = witness.get("lower_stratum_hits")
+    witness_piece_count = witness.get("witness_piece_count")
+    with tempfile.TemporaryDirectory() as tmp:
+        emit = subprocess.run(
+            ["lake", "exe", "codegen_cli", "--emit-smt", str(witness_path.resolve()), tmp],
+            cwd=root / "lean", capture_output=True, text=True,
+        )
+        if emit.returncode != 0:
+            fail("smt_cert_emit", (emit.stdout + emit.stderr)[-800:])
+            return
+        pass_("smt_cert_emit")
+        obligation_unsat: dict[str, bool] = {}
+        for name in ("initiation", "safety", "black_closure", "white_closure"):
+            smt_path = Path(tmp) / f"{name}.smt2"
+            if not smt_path.exists():
+                fail(f"smt_cert_{name}_file", f"missing {smt_path}")
+                return
+            try:
+                bw = subprocess.run(
+                    ["bitwuzla", str(smt_path)], capture_output=True, text=True, timeout=300,
+                )
+            except subprocess.TimeoutExpired:
+                fail(f"smt_cert_{name}_bitwuzla", f"bitwuzla timed out on {name}.smt2")
+                return
+            first_line = bw.stdout.strip().splitlines()[0] if bw.stdout.strip() else ""
+            if first_line not in ("sat", "unsat"):
+                fail(f"smt_cert_{name}_bitwuzla", f"bitwuzla gave no sat/unsat verdict for {name}.smt2: {(bw.stdout + bw.stderr)[-400:]}")
+                return
+            obligation_unsat[name] = (first_line == "unsat")
+    surfaced.update({
+        "initiation_unsat": obligation_unsat["initiation"],
+        "safety_unsat": obligation_unsat["safety"],
+        "black_closure_unsat": obligation_unsat["black_closure"],
+        "white_closure_unsat": obligation_unsat["white_closure"],
+        "lower_stratum_hits": lower_stratum_hits,
+        "witness_piece_count": witness_piece_count,
+    })
+    problems = []
+    for name in ("initiation", "safety", "black_closure", "white_closure"):
+        if not obligation_unsat[name]:
+            problems.append(f"{name}.smt2 was not unsat")
+    if lower_stratum_hits != 0:
+        problems.append(f"lower_stratum_hits={lower_stratum_hits!r} != 0")
+    if witness_piece_count != 4:
+        problems.append(f"witness_piece_count={witness_piece_count!r} != 4")
+    if problems:
+        fail("smt_cert_hardened", "; ".join(problems))
+        return
+    pass_("smt_cert_hardened")
+
+
 # --- Always-on Stratum 0 checks ----------------------------------------------
 inv_path = root / ".exophial" / "invariants.ir.json"
 glossary_path = root / "glossary.md"
@@ -1637,6 +1703,8 @@ elif target == "hyp-disk":
     check_hyp_disk(root)
 elif target == "full-4pc-cert":
     check_full_4pc_cert(root)
+elif target == "smt-cert":
+    check_smt_cert(root)
 elif target == "arch-selfcheck":
     ir_sha = current_ir_sha256()
     if not ir_sha:

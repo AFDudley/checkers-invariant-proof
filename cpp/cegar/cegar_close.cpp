@@ -45,19 +45,20 @@
 // performs -- so Python's resolved `pi` and this file's own acceptance of
 // it can never silently diverge.
 //
-// Bottom-up material-stratified closure: candidates in `<candidates_path>`
-// are processed in the CALLER's submission order (`hybrid_cegar.py` submits
-// its per-material-stratum candidates ascending by `order_index`, i.e.
-// 2pc before 3pc before 4pc). A running `certifiedMask` (board-indexed,
-// shared across the whole invocation) starts empty and, after every
-// candidate that reaches a genuine zero-`unresolved_exits` fixpoint, is
-// OR-ed with that candidate's own closed `F union T` board set. Every
-// SUBSEQUENT candidate's closure runs against `F OR certifiedMask`, so a
-// transition into a board an earlier (lower-order_index, already-certified)
-// stratum already proved closed is satisfied by plain `F`-membership --
-// "transitions into already-certified lower strata count as closed
-// boundary entries" -- never a second closure of the same board, and never
-// a stratum-identity check standing in for the oracle's own classification.
+// Bottom-up material-stratified submission, self-contained closure
+// (`chk-f8f`): candidates in `<candidates_path>` are processed in the
+// CALLER's submission order (`hybrid_cegar.py` submits its per-material-
+// stratum candidates ascending by `order_index`, i.e. 2pc before 3pc
+// before 4pc), but NO `certifiedMask`/`certifiedLower` bypass into an
+// earlier stratum's own closure exists anywhere below: every reachable
+// `<4pc` capture landing this candidate's own fixpoint sees is admitted
+// into THIS candidate's own `T`, independently of whether some earlier,
+// lower-`order_index` candidate already proved it closed. A transition
+// into a board a lower stratum happens to also cover is therefore closed
+// the SAME way every other transition is -- a genuine `F`/`T` membership
+// test against this candidate's own oracle classification, never a
+// metadata-only "already certified elsewhere" escape. `lower_stratum_hits`
+// is therefore structurally always `0`.
 //
 // Exhaustive, not sampled: every pass below scans every board F or T
 // currently covers, never a bounded subsample. The fixpoint pass bound
@@ -255,7 +256,7 @@ struct CandidateResult {
 };
 
 static CandidateResult closeCandidate(const TbDump &d, const TaggedCsr &csr, const uint8_t *F,
-                                       const uint8_t *certifiedLower, bool policySupported,
+                                       bool policySupported,
                                        const uint8_t *chosenFrom, const uint8_t *chosenDir,
                                        const uint8_t *chosenIsJump, bool collectFeedback = false) {
   i64 numBoards = d.numBoards;
@@ -294,9 +295,10 @@ static CandidateResult closeCandidate(const TbDump &d, const TaggedCsr &csr, con
   // BFS wave fixpoint over F union T: each newly-admitted state is expanded
   // once (O(|F| + |T|)) while computing the exact same least fixpoint inT as
   // full-board sweeps and tracking exact wave depth in r.cegarPasses.
-  // Transitions landing in `certifiedLower` (boards already proved closed by
-  // an earlier lower-order_index stratum) count as closed boundary entries
-  // without re-expanding them under this stratum's policy.
+  // Every reachable <4pc capture landing is closed SELF-CONTAINED inside
+  // this candidate's own `T` -- no bypass into a separately-certified
+  // lower stratum's own `F union T` exists anywhere below (`chk-f8f`):
+  // `lower_stratum_hits` stays structurally 0.
   i64 passes = 0;
   std::vector<i64> blunderStates;
   while (!frontier.empty()) {
@@ -317,7 +319,6 @@ static CandidateResult closeCandidate(const TbDump &d, const TaggedCsr &csr, con
             if (collectFeedback) exploredEdges.push_back({state, (i64)childBoard * 2 + 0});
             continue;
           }
-          if (certifiedLower[childBoard]) continue;
           i64 cState = (i64)childBoard * 2 + 0;
           if (d.cls[cState] == CLS_LOSS) {
             if (collectFeedback) blunderStates.push_back(state);
@@ -347,7 +348,7 @@ static CandidateResult closeCandidate(const TbDump &d, const TaggedCsr &csr, con
         uint32_t childBoard = csr.child[found];
         // On Black's turn, CKR_CEGAR_TERMINAL_WIN means Black captured White's
         // last piece (immediate Black win: closed).
-        if (childBoard == CKR_CEGAR_TERMINAL_WIN || certifiedLower[childBoard]) continue;
+        if (childBoard == CKR_CEGAR_TERMINAL_WIN) continue;
         i64 cState = (i64)childBoard * 2 + 1;
         if (F[childBoard]) {
           if (collectFeedback) exploredEdges.push_back({state, cState});
@@ -390,7 +391,6 @@ static CandidateResult closeCandidate(const TbDump &d, const TaggedCsr &csr, con
         uint32_t childBoard = csr.child[e];
         if (childBoard == CKR_CEGAR_TERMINAL_WIN) { r.unresolvedExits++; continue; }
         if (F[childBoard]) continue;
-        if (certifiedLower[childBoard]) { r.lowerStratumHits++; continue; }
         i64 cState = (i64)childBoard * 2 + 0;
         if (!inT[cState]) r.unresolvedExits++;
       }
@@ -403,13 +403,8 @@ static CandidateResult closeCandidate(const TbDump &d, const TaggedCsr &csr, con
       for (uint64_t e = csr.offset[state]; e < csr.offset[state + 1]; ++e) {
         if (csr.from[e] != cf || csr.dir[e] != cdir || csr.isJump[e] != cj) continue;
         uint32_t childBoard = csr.child[e];
-        if (childBoard != CKR_CEGAR_TERMINAL_WIN && !F[childBoard] && certifiedLower[childBoard]) {
-          r.lowerStratumHits++;
-          ok = true;
-        } else {
-          ok = (childBoard == CKR_CEGAR_TERMINAL_WIN) || F[childBoard] ||
-               inT[(i64)childBoard * 2 + 1];
-        }
+        ok = (childBoard == CKR_CEGAR_TERMINAL_WIN) || F[childBoard] ||
+             inT[(i64)childBoard * 2 + 1];
         break;
       }
       if (!ok) r.unresolvedExits++;
@@ -474,7 +469,6 @@ int main(int argc, char **argv) {
     TaggedCsr csr = buildTaggedEdges(d);
     size_t nb = (size_t)d.numBoards;
     std::vector<uint8_t> F(nb), hasPolicyByte(1), cf_from(nb), cf_dir(nb), cf_jump(nb);
-    std::vector<uint8_t> certifiedMask(nb, 0);
     printf("READY\n");
     fflush(stdout);
     char line[4096];
@@ -486,6 +480,8 @@ int main(int argc, char **argv) {
         fprintf(stderr, "cegar_close --server: bad command: %s", line);
         return 1;
       }
+      (void)commitFlag;  // kept for wire-protocol compatibility; every candidate now
+                         // closes self-contained, so there is nothing left to commit.
       FILE *cf = fopen(candFile, "rb");
       if (!cf) { fprintf(stderr, "cegar_close --server: cannot open %s\n", candFile); return 1; }
       uint64_t nc = 0, nbCheck = 0;
@@ -499,19 +495,9 @@ int main(int argc, char **argv) {
         return 1;
       }
       fclose(cf);
-      CandidateResult r = closeCandidate(d, csr, F.data(), certifiedMask.data(),
+      CandidateResult r = closeCandidate(d, csr, F.data(),
                                           hasPolicyByte[0] != 0, cf_from.data(), cf_dir.data(),
                                           cf_jump.data(), /*collectFeedback=*/true);
-      if (commitFlag && r.converged && r.boardsInF > 0) {
-        // Re-run without collectFeedback to populate tMembers cleanly? No, just mark inT via F and re-verify
-        // or collect tMembers directly when commitFlag == 1!
-        CandidateResult rc = closeCandidate(d, csr, F.data(), certifiedMask.data(),
-                                             hasPolicyByte[0] != 0, cf_from.data(), cf_dir.data(),
-                                             cf_jump.data(), /*collectFeedback=*/false);
-        for (size_t b = 0; b < nb; ++b)
-          if (F[b]) certifiedMask[b] = 1;
-        for (const auto &tm : rc.tMembers) certifiedMask[(size_t)tm.first] = 1;
-      }
       FILE *of = fopen(outFile, "w");
       if (!of) { fprintf(stderr, "cegar_close --server: cannot write %s\n", outFile); return 1; }
       fprintf(of, "{\"boards_in_F\": %lld, \"closing_T_states\": %lld, \"closing_T_boards\": %lld, "
@@ -562,12 +548,12 @@ int main(int argc, char **argv) {
   std::vector<CandidateResult> results;
   size_t nb = (size_t)d.numBoards;
   std::vector<uint8_t> F(nb), hasPolicyByte(1), cf_from(nb), cf_dir(nb), cf_jump(nb);
-  // Bottom-up material-stratified closure (see header comment): candidates
-  // arrive in the caller's ascending `order_index` submission order, and a
-  // candidate that reaches a genuine zero-`unresolved_exits` fixpoint folds
-  // its own closed `F union T` board set into `certifiedMask` for every
-  // later candidate -- never re-closed, never a second closure pass.
-  std::vector<uint8_t> certifiedMask(nb, 0);
+  // Candidates arrive in the caller's ascending `order_index` submission
+  // order (2pc before 3pc before 4pc), but each candidate closes fully
+  // SELF-CONTAINED against its own `F` -- no `certifiedMask` bypass into a
+  // separately-certified lower stratum exists anywhere (`chk-f8f`): every
+  // reachable <4pc capture landing this candidate's own closure sees must
+  // land inside its own `T`, never a second data structure outside it.
   for (uint64_t c = 0; c < numCandidates; ++c) {
     if (fread(F.data(), 1, nb, cf) != nb ||
         fread(hasPolicyByte.data(), 1, 1, cf) != 1 ||
@@ -576,13 +562,8 @@ int main(int argc, char **argv) {
       fprintf(stderr, "cegar_close: truncated candidate %llu arrays\n", (unsigned long long)c);
       return 1;
     }
-    CandidateResult r = closeCandidate(d, csr, F.data(), certifiedMask.data(), hasPolicyByte[0] != 0,
+    CandidateResult r = closeCandidate(d, csr, F.data(), hasPolicyByte[0] != 0,
                                         cf_from.data(), cf_dir.data(), cf_jump.data());
-    if (r.converged && r.boardsInF > 0) {
-      for (size_t b = 0; b < nb; ++b)
-        if (F[b]) certifiedMask[b] = 1;
-      for (const auto &tm : r.tMembers) certifiedMask[(size_t)tm.first] = 1;
-    }
     results.push_back(r);
   }
   fclose(cf);
@@ -609,7 +590,12 @@ int main(int argc, char **argv) {
     for (size_t k = 0; k < r.tMembers.size(); ++k) {
       i64 board = r.tMembers[k].first;
       int turn = r.tMembers[k].second;
-      fprintf(of, "%s{\"blackMen\": %u, \"whiteMen\": %u, \"kings\": %u, \"turn\": \"%s\"}",
+      // Every member this board-rank-indexed closure ever admits is, by
+      // construction, a real full-turn-START state -- `midJump`/`jumperSq`
+      // are explicit fields here (never left to `decodeBoardState`'s
+      // absent-key default) precisely because they are always `false`/`0`.
+      fprintf(of, "%s{\"blackMen\": %u, \"whiteMen\": %u, \"kings\": %u, \"turn\": \"%s\", "
+                  "\"midJump\": false, \"jumperSq\": 0}",
               k ? ", " : "", d.bm[board], d.wm[board], d.kg[board], turn ? "white" : "black");
     }
     fprintf(of, "]}%s\n", i + 1 < results.size() ? "," : "");

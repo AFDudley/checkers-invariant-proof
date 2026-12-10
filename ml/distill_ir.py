@@ -410,6 +410,25 @@ class PopcountOdd(BitboardExpr):
     def to_json(self): return {"node": "popcountOdd", "e": self.e.to_json()}
 
 
+class IsMidJump(BitboardExpr):
+    """`BitboardExpr.isMidJump`: `s.midJump` (`chk-f8f`'s fortress wrap --
+    excludes phantom `midJump = true` states from the active `F`, and
+    marks the `whiteMask`-empty winning-terminal disjunct as only ever
+    applying to a real, non-mid-jump landing)."""
+    def eval(self, bm, wm, kg, white_turn=False, mid_jump=False, jumper_sq=0):
+        return bool(mid_jump)
+    def lean(self): return ".isMidJump"
+    def to_json(self): return {"node": "isMidJump"}
+
+
+class IsBlackTurn(BitboardExpr):
+    """`BitboardExpr.isBlackTurn`: `s.turn = .black`, i.e. `not white_turn`."""
+    def eval(self, bm, wm, kg, white_turn=False, mid_jump=False, jumper_sq=0):
+        return not white_turn
+    def lean(self): return ".isBlackTurn"
+    def to_json(self): return {"node": "isBlackTurn"}
+
+
 class PolicyExpr:
     def select(self, bm: int, wm: int, kg: int, white_turn: bool = False) -> tuple[int, int, bool]:
         raise NotImplementedError
@@ -571,6 +590,10 @@ def bexpr_from_json(d: dict) -> BitboardExpr:
         return NotE(bexpr_from_json(d["e"]))
     if node == "popcountOdd":
         return PopcountOdd(mask_from_json(d["e"]))
+    if node == "isMidJump":
+        return IsMidJump()
+    if node == "isBlackTurn":
+        return IsBlackTurn()
     raise ValueError(f"unknown BitboardExpr node: {node!r}")
 
 
