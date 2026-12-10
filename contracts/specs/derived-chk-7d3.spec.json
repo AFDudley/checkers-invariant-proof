@@ -1,0 +1,131 @@
+{
+  "id": "derived-chk-7d3",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a hybrid-proof certifies a lrat-certificate then the hybrid-proof satisfies alternating-closure.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check synth-viper exits non-zero, and ml/distill_ir.py still contains duplicated Python MaskExpr, BitboardExpr, and PolicyExpr evaluators rather than invoking synth_cli.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check synth-viper; it exits 0 with ok=true, synth_cli_ok=true, python_ast_deleted=true, viper_weighted=true, attention_edges_used=true, nn_policy_distilled=true, and lean_validated=true.\nWhat constraints apply? State them in plain prose. Keep lean/CheckersCore/ untouched (ir_sha256 unchanged). lean/CheckersSynth and lake exe synth_cli (--self-test, --distill, --dagger-rollout, --eval-check) are already landed on integrated. (1) In ml/train_az_sae.py, add optional return_gate: bool = False to PieceHypergraphLayer.forward returning (out, gate.squeeze(-1), wmsg.norm(dim=-1)) with zero weight/checkpoint changes, and add batched_export_distill (torch.no_grad()) exporting value_probs, policy_logits, edge_gates, edge_msg_norms, sparse TopKSAE sae_top_idx/sae_top_val, node_sae_align, and physical physSq (fixing the White-turn rotated ns coordinate bug). (2) In ml/distill_ir.py, delete all duplicated Python Diagonal/MaskExpr/BitboardExpr/PolicyExpr AST classes, shift/ray/parity evaluators, mask_from_json/bexpr_from_json/policy_from_json, validate_in_lean, and the unweighted greedy static-mask build_nn_policy; replace ml/distill_ir.py with a thin GPU export + 3-round VIPER DAgger driver that computes exact 1-ply value-head lookahead Q(s,a) = -V(s') (Q=+1.0 when opponent pieces empty) on GPU for true VIPER advantageWeight = max_a Q - min_a Q on Black-to-move states, invokes lake exe synth_cli --distill and --dagger-rollout (seeding DAgger rollouts from the 10 canonical openings in reports/slices_4pc.json, evaluating newly visited boards on GPU, appending to samples, and re-running --distill), and writes reports/distill_4pc.json. Ensure ml/distill_ir.py keeps Black-to-move filtering matching arch-distill and never reintroduces REGIONS or preferred_direction_order. (3) In cegar/hybrid_cegar.py, remove all dependency on deleted ml.distill_ir AST classes (convert wrap_fortress_for_alternating_closure to pure AST dicts and route scalar cross-check and .lean rendering through lake exe synth_cli --eval-check for a real Lean-vs-NumPy cross-check). (4) In scripts/gate.sh, add --check synth-viper verifying lake build CheckersSynth synth_cli and lake exe synth_cli --self-test, verifying ml/distill_ir.py has zero class MaskExpr/BitboardExpr/PolicyExpr or def bexpr_from_json/validate_in_lean, verifying reports/distill_4pc.json has viper_weighted=true and attention_edges_used=true, running check_sfe_distill, and emitting top-level JSON ok=true, synth_cli_ok=true, python_ast_deleted=true, viper_weighted=true, attention_edges_used=true, nn_policy_distilled=true, lean_validated=true. (5) Run python3 ml/distill_ir.py to regenerate reports/distill_4pc.json via synth_cli and verify default, synth-viper, sfe-distill, hyp-distill, hyp-selfcheck, arch-distill, p10, sfe-cegar, and smt-cert all exit 0.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) ml/train_az_sae.py, ml/distill_ir.py, cegar/hybrid_cegar.py, reports/distill_4pc.json, scripts/gate.sh\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary already fixed\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Closed CheckersCore and CheckersSynth types already landed\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: CheckersCore transition and HybridClosure theorems already proved\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Wire GPU attention-edge + 1-ply Q VIPER export in train_az_sae.py/distill_ir.py to synth_cli, delete duplicated Python AST evaluators, route hybrid_cegar.py eval-check to synth_cli, and add --check synth-viper\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability already proved\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential checks already landed\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Regenerate reports/distill_4pc.json via synth_cli and verify --check synth-viper, sfe-distill, hyp-distill, hyp-selfcheck, arch-distill, p10, sfe-cegar, smt-cert, and default all exit 0",
+  "restatement": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure."
+    }
+  ],
+  "goal": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "acceptance_criteria": [
+    "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "synth_cli_ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "python_ast_deleted",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "viper_weighted",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "attention_edges_used",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "nn_policy_distilled",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "lean_validated",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 600,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "synth-viper"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary already fixed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Closed CheckersCore and CheckersSynth types already landed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "CheckersCore transition and HybridClosure theorems already proved"
+    },
+    {
+      "acceptance": "Wire GPU attention-edge + 1-ply Q VIPER export in train_az_sae.py/distill_ir.py to synth_cli, delete duplicated Python AST evaluators, route hybrid_cegar.py eval-check to synth_cli, and add --check synth-viper",
+      "form": "work",
+      "phase": "stratum_3"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability already proved"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential checks already landed"
+    },
+    {
+      "acceptance": "Regenerate reports/distill_4pc.json via synth_cli and verify --check synth-viper, sfe-distill, hyp-distill, hyp-selfcheck, arch-distill, p10, sfe-cegar, smt-cert, and default all exit 0",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}
