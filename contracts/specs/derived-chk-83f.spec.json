@@ -1,0 +1,119 @@
+{
+  "id": "derived-chk-83f",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a hybrid-proof certifies a lrat-certificate then the hybrid-proof satisfies alternating-closure.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check recurrent-sae exits non-zero, and reports/train_4pc.json reports val_wld_accuracy=0.980903 without weight_tied_recurrent or in_layer_sparse_transcoder.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check recurrent-sae; it exits 0 with ok=true, weight_tied_recurrent=true, in_layer_sparse_transcoder=true, checkpoint_under_300kb=true, and synth_viper_ok=true.\nWhat constraints apply? State them in plain prose. Keep lean/CheckersCore/ and lean/CheckersSynth/ untouched (ir_sha256 unchanged). (1) In ml/train_az_sae.py (keeping model_architecture='piece_hypergraph', zero nn.Conv2d, HYP_MODEL_MARKERS satisfied, and ml/train_4pc_checkpoint.npz strictly under 300000 bytes on disk): replace the 4 unshared nn.ModuleList(PieceHypergraphLayer) stack with a SINGLE weight-tied recurrent PieceHypergraphLayer iterated for RECURRENT_STEPS >= 8 (e.g. 8-12 steps with step embedding or residual damping); replace the separate post-hoc TopKSAE bolted after _readout pooling with an in-layer Top-k sparse transcoder directly inside the shared PieceHypergraphLayer update (e.g. D_SPARSE=256 sparse features, top-k=16..32 active per piece per step), and DELETE the separate post-hoc TopKSAE class and its post-hoc training loop in the same atomic change. (2) Upgrade training in ml/train_az_sae.py with multi-label optimal-move policy loss (supervising all moves achieving V*(s) instead of one arbitrary tie-break) plus hard-example mining over misclassified boundary traps from the solve_tb dump (never disturbing GPU 0 if vLLM is resident; use free GPU device), keeping num_train_states >= 1000000, non-degenerate class_counts, param_l2_delta > 0, and held-out sae_eval_split='val' with sae_reconstruction_mse_delta < 0. Record weight_tied_recurrent=true, recurrent_steps (>=8), in_layer_sparse_transcoder=true, val_wld_accuracy (>=0.985), checkpoint_bytes (<300000 matching actual file size), checkpoint_sha256, and ir_sha256 in reports/train_4pc.json. (3) Update batched_export_distill in ml/train_az_sae.py and the thin GPU driver in ml/distill_ir.py to read per-step attention gates and in-layer sparse transcoder activations from the unified checkpoint (zero duplicated Python AST evaluators), and re-run python3 ml/distill_ir.py via lake exe synth_cli so reports/distill_4pc.json updates atomically with matching checkpoint_sha256. (4) In scripts/gate.sh, add --check recurrent-sae verifying ml/train_az_sae.py has no unshared nn.ModuleList of PieceHypergraphLayer and no separate class TopKSAE, verifying reports/train_4pc.json has weight_tied_recurrent=true, recurrent_steps>=8, in_layer_sparse_transcoder=true, val_wld_accuracy>=0.985, checkpoint_bytes<300000 matching ml/train_4pc_checkpoint.npz, running check_hyp_model, check_p09, check_synth_viper, and check_p10, and emitting top-level JSON ok=true, weight_tied_recurrent=true, in_layer_sparse_transcoder=true, checkpoint_under_300kb=true, synth_viper_ok=true. Verify default, recurrent-sae, hyp-model, p09, synth-viper, sfe-distill, hyp-selfcheck, and p10 all exit 0.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) ml/train_az_sae.py, ml/distill_ir.py, ml/train_4pc_checkpoint.npz, reports/train_4pc.json, reports/distill_4pc.json, scripts/gate.sh\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary already fixed\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Closed CheckersCore and CheckersSynth types already landed\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: CheckersCore transition and HybridClosure theorems already proved\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Implement weight-tied recurrent PieceHypergraphLayer with in-layer Top-k sparse transcoder, multi-label policy loss, and hard-example mining in ml/train_az_sae.py, delete separate post-hoc TopKSAE, re-distill via synth_cli, and add --check recurrent-sae\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability already proved\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential checks already landed\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Verify --check recurrent-sae, hyp-model, p09, synth-viper, sfe-distill, hyp-selfcheck, p10, and default all exit 0",
+  "restatement": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure."
+    }
+  ],
+  "goal": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "acceptance_criteria": [
+    "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "weight_tied_recurrent",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "in_layer_sparse_transcoder",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "checkpoint_under_300kb",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "synth_viper_ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 300,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "recurrent-sae"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary already fixed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Closed CheckersCore and CheckersSynth types already landed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "CheckersCore transition and HybridClosure theorems already proved"
+    },
+    {
+      "acceptance": "Implement weight-tied recurrent PieceHypergraphLayer with in-layer Top-k sparse transcoder, multi-label policy loss, and hard-example mining in ml/train_az_sae.py, delete separate post-hoc TopKSAE, re-distill via synth_cli, and add --check recurrent-sae",
+      "form": "work",
+      "phase": "stratum_3"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability already proved"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential checks already landed"
+    },
+    {
+      "acceptance": "Verify --check recurrent-sae, hyp-model, p09, synth-viper, sfe-distill, hyp-selfcheck, p10, and default all exit 0",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}
