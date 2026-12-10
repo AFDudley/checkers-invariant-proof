@@ -1,84 +1,43 @@
 #!/usr/bin/env python3
-"""P09: Train a 4-piece 2D convolutional value+policy ResNet and a Top-k SAE
-against the real retrograde 4-piece oracle, then emit a benchmark report.
+"""H1 / P09: Train a compact Sparse Piece-Hypergraph Network (<300 KB on disk)
+and a held-out Relational Top-k SAE against the real retrograde 4-piece oracle.
 
-Data: recompiles and reruns `cpp/retrograde/solve_tb.cu`'s host backend
-(mirroring `cegar/hybrid_cegar.py`'s own `solve_and_dump`/`load_dump` pair --
-the identical real retrograde oracle, re-verified rather than trusted from a
-cache) and asserts the fresh solve reproduces the committed
-`reports/slices_4pc.json` manifest exactly. Every one of the
-`total_states` = 14,722,182 real `(board, turn)` states this produces is a
-real board the oracle classified WIN/LOSS/DRAW by exhaustive backward
-induction -- nothing here is sampled, synthesized, or hand-labeled.
+Deletes the monolithic 2D pixel grid ResNet (745 KB) in favor of an explicit
+sparse piece-hypergraph over ONLY the k <= 4 active pieces on the board:
+  - Piece node features (14-dim per active piece in side-to-move canonical
+    180-degree-rotated frame): color (mine/theirs), is_king, normalized sq/row/col,
+    row/col/diagonal_parity, promotion distance, is_double_corner, is_rim,
+    is_center, and is_jumper (derived strictly from `baselines/ckr_bridge.py`).
+  - Global turn/material-stratum conditioning (10-dim): exact canonical
+    `(mine_men, mine_kings, their_men, their_kings)` counts, side totals,
+    total-piece parity, legal jump availability, legal move mobility (from
+    `ckr_bridge`), and exact rank opposition parity.
+  - Pairwise relational edges + 3-body `(attacker, victim, landing)` capture
+    hyperedges (16-dim per active piece pair `(i, j)`): `(drow, dcol, |drow|,
+    |dcol|, manhattan, same_diag, adjacent_diag, opposition_parity, same_side)`
+    plus exact legal capture hyperedge flags and normalized landing coordinates
+    `(land_row, land_col)` derived strictly from `baselines/ckr_bridge.py`
+    (zero duplicate move generators).
+  - 4-layer residual Piece-Hypergraph message-passing backbone (`d_model=48`)
+    feeding a 3-class WLD value head, a per-piece 128-class (`fromSq*4+dir`)
+    optimal-move policy head (scattering logits exclusively onto occupied
+    canonical piece squares), and a held-out PyTorch Top-k relational SAE
+    (`TopKSAE`: linear encoder/decoder with biases, 8x expansion, unit_norm
+    decoder columns, evaluated strictly on held-out `val` activations).
 
-Board encoding: the 32 playable dark squares are mapped onto a canonical
-side-to-move 4x8x8 spatial tensor (`encode_states_2d`) using
-`CheckersCore.Transition`'s own square geometry (`row = sq // 4`,
-`col = 2*(sq%4)+1` on even rows else `2*(sq%4)`). A side-to-move-canonical
-view folds `turn` into the representation two ways at once: the
-mine/their occupancy-plane swap (`mine_occ`, `their_occ`, `mine_kings`,
-`their_kings`) already used by the old flat encoding, PLUS a geometric
-180-degree board rotation applied whenever White is to move, so the network
-only ever sees one canonical orientation ("my pieces advance toward
-increasing row") regardless of which physical side is actually moving.
-`ROTATE_SQ`/`DIR_FLIP` apply the identical transform to a move's
-`(fromSq, dir)` label so policy targets live in the same canonical frame as
-the spatial input.
-
-Artifacts:
-  - A real PyTorch 2D convolutional residual network (`nn.Conv2d` +
-    `nn.BatchNorm2d` + ReLU residual blocks over the 4x8x8 planes) with BOTH
-    a 3-class WLD value head and a 128-class (`fromSq*4+dir`) policy head.
-    The policy head is supervised from exact 1-ply optimal moves
-    (`compute_policy_labels`): every legal full turn from a sampled state is
-    walked atomically via `baselines/ckr_bridge.py`'s compiled
-    `checkers_ir.cuh` binding, each landing state is scored against the
-    retrograde oracle's own proven class (direct terminal-loss when the new
-    mover's occupancy is empty -- `ckr_bridge`'s board-ranking table only
-    ranks non-degenerate boards and its rank is undefined on a
-    fully-captured side -- else a `cls[]` lookup), and the first atomic move
-    of whichever full turn matches the state's own proven class becomes the
-    label (`-100`/ignored when the state has no legal move at all).
-    `val_wld_accuracy`/`val_policy_top1_accuracy` are measured on a disjoint
-    held-out split never used for a gradient step; `param_l2_delta` is the
-    L2 norm of the real end-to-end parameter displacement.
-  - A real PyTorch Top-k Sparse Autoencoder (`TopKSAE`: `nn.Linear`
-    encoder/decoder with biases, 8x expansion, decoder columns renormalized
-    to unit norm after every optimizer step) trained by genuine Adam steps
-    on the trained ResNet's own trunk activations (global-average-pooled
-    conv features) sampled from the TRAIN split, but evaluated strictly on
-    a disjoint VALIDATION-split activation sample (`x_va`) the optimizer
-    never backpropagates through (`sae_eval_split="val"`).
-    `sae_reconstruction_mse_delta` is final-minus-initial MSE on that same
-    held-out batch, so a negative value is direct evidence of held-out
-    generalization, not of memorizing the optimized batch.
-  - Writes `reports/train_4pc.json` recording `dataset_source`,
-    `num_train_states`, `class_counts`, `val_wld_accuracy`,
-    `val_policy_top1_accuracy`, `sae_l0`, `sae_eval_split`,
-    `param_l2_delta`, `sae_reconstruction_mse_delta`, `checkpoint_sha256`,
-    `ir_sha256`.
-
-Device selection integrates `scripts/fleet_schedule.py`'s real
-`decide_placement`: CUDA GPU 1 (RTX 5070) on kelce, GPU 0 only when it alone
-has headroom, PyTorch MPS on marks when no kelce GPU has room, and a clean
-CPU fallback both when `decide_placement` itself falls back to marks without
-an available MPS runtime locally and when the GPU probe is unavailable at
-all (no `nvidia-smi`, e.g. inside this repo's Nix gate container) --
-`GpuProbeUnavailable`/`GpuUnavailable` are caught explicitly rather than
-silently swallowed, so the fallback reason is always visible.
-
-Seeded throughout for reproducibility, modulo the ordinary floating-point
-nondeterminism of multi-threaded BLAS reductions (the ResNet's gradient
-steps are not bit-for-bit replayable across different thread counts, only
-its architecture/data/hyperparameters are fixed).
+Device selection integrates `scripts/fleet_schedule.py` (`decide_placement`:
+kelce GPU 1 RTX 5070 / GPU 0 when free / marks MPS / clean CPU fallback).
 """
 from __future__ import annotations
 
 import json
+import os
 import struct
 import subprocess
 import sys
 import tempfile
+import time
+from concurrent.futures import ProcessPoolExecutor
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
@@ -94,32 +53,43 @@ if str(ROOT) not in sys.path:
 
 import baselines.ckr_bridge as ckr_bridge  # noqa: E402  compiled checkers_ir.cuh ctypes binding
 
-SEED = 1337
-EXPANSION = 8  # 8x latent expansion (within 8x-16x)
-TOPK = 128     # SAE top-k: keeps exactly k latents non-zero (unrelated to
-               # the policy head's own 128 = 32 squares * 4 directions)
-POLICY_CLASSES = 128  # fromSq(32) * dir(4)
-POLICY_IGNORE_INDEX = -100  # states with zero legal moves carry no label
+MODEL_ARCHITECTURE = "piece_hypergraph"
 
-RESNET_BLOCKS = 6
-RESNET_CH = 48
-RESNET_EPOCHS = 10  # empirically needed for val_wld_accuracy >= 0.95 at full scale
-RESNET_BATCH = 2048
-RESNET_LR = 1e-3
-EVAL_BATCH = 20_000  # chunked forward passes during evaluation only
+SEED = 1337
+MAX_PIECES = 4
+NODE_DIM = 14
+GLOB_DIM = 10
+EDGE_DIM = 16  # 10 pairwise geometric/opposition features + 6 3-body capture hyperedge features
+
+D_MODEL = 48
+N_LAYERS = 4
+EPOCHS = 18
+BATCH_SIZE = 4096
+LR = 3e-3
+WEIGHT_DECAY = 1e-4
+EVAL_BATCH = 16_384
+
+EXPANSION = 8        # 8x latent expansion: 48 -> 384 relational latents
+TOPK = 32            # Top-k sparsity on relational SAE
+POLICY_CLASSES = 128  # fromSq(32) * dir(4)
+POLICY_IGNORE_INDEX = -100
 
 TRAIN_TOTAL = 1_200_000   # >= 1,000,000 required by gate p09
 VAL_TOTAL = 300_000       # disjoint held-out split
 
-SAE_TRUNK_SAMPLE = 200_000  # real trunk activations the SAE trains over
-SAE_VAL_SAMPLE = 50_000     # real held-out trunk activations the SAE is scored on
-SAE_STEPS = 2_000
+SAE_TRUNK_SAMPLE = 200_000
+SAE_VAL_SAMPLE = 50_000
+SAE_STEPS = 2_500
 SAE_BATCH = 1_024
 SAE_LR = 1e-3
 
+CLS_DRAW, CLS_WIN, CLS_LOSS = 0, 1, 2
+CLASS_NAMES = {CLS_DRAW: "draw", CLS_WIN: "win", CLS_LOSS: "loss"}
+_CLASS_INVERT = {CLS_DRAW: CLS_DRAW, CLS_WIN: CLS_LOSS, CLS_LOSS: CLS_WIN}
+_CLASS_RANK = {CLS_WIN: 2, CLS_DRAW: 1, CLS_LOSS: 0}
+
 
 def compute_ir_sha256() -> str:
-    """ir_sha256 must match the live generated IR (gate p09 enforces this)."""
     cuh = ROOT / "cpp" / "generated" / "checkers_ir.cuh"
     if not cuh.exists():
         raise FileNotFoundError("cpp/generated/checkers_ir.cuh missing; run the P05 IR gen first")
@@ -127,11 +97,35 @@ def compute_ir_sha256() -> str:
 
 
 # ---------------------------------------------------------------------------
-# Real retrograde oracle: recompile + rerun `solve_tb.cu`'s host backend into
-# a scratch dir, cross-checked against the committed P07 manifest exactly
-# like `cegar/hybrid_cegar.py`'s own `solve_and_dump` (P11's twin consumer of
-# this same compiled artifact) -- each pipeline stage re-verifies the oracle
-# from source rather than trusting a shared cache.
+# Board geometry (matching CheckersCore.Transition exactly).
+# ---------------------------------------------------------------------------
+
+_SQ_ROW = np.array([s // 4 for s in range(32)], dtype=np.int64)
+_SQ_K = np.array([s % 4 for s in range(32)], dtype=np.int64)
+_SQ_COL = np.where(_SQ_ROW % 2 == 0, 2 * _SQ_K + 1, 2 * _SQ_K)
+_SQ_BY_RC = {(int(r), int(c)): s for s, (r, c) in enumerate(zip(_SQ_ROW, _SQ_COL))}
+
+ROTATE_SQ = np.array(
+    [_SQ_BY_RC[(7 - int(_SQ_ROW[s]), 7 - int(_SQ_COL[s]))] for s in range(32)], dtype=np.int64,
+)
+DIR_FLIP = np.array([3, 2, 1, 0], dtype=np.int64)
+_DC_MASK = (1 << 0) | (1 << 4) | (1 << 27) | (1 << 31)
+_RIM_MASK = 0
+for _s in range(32):
+    if _SQ_ROW[_s] in (0, 7) or _SQ_COL[_s] in (0, 7):
+        _RIM_MASK |= (1 << _s)
+
+
+def canon_sq(sq: int, white_turn: bool) -> int:
+    return int(ROTATE_SQ[sq]) if white_turn else sq
+
+
+def canon_dir(direction: int, white_turn: bool) -> int:
+    return int(DIR_FLIP[direction]) if white_turn else direction
+
+
+# ---------------------------------------------------------------------------
+# Stage 1: Real retrograde oracle (recompiled + re-verified).
 # ---------------------------------------------------------------------------
 
 def solve_and_dump(scratch: Path) -> tuple[Path, str]:
@@ -170,18 +164,7 @@ def load_dump(dump_path: Path):
     return num_boards, n, boards[:, 0], boards[:, 1], boards[:, 2], cls
 
 
-# ---------------------------------------------------------------------------
-# Stratified real-state sampling.
-# ---------------------------------------------------------------------------
-
-CLS_DRAW, CLS_WIN, CLS_LOSS = 0, 1, 2
-CLASS_NAMES = {CLS_DRAW: "draw", CLS_WIN: "win", CLS_LOSS: "loss"}
-
-
 def stratified_split(cls_full: np.ndarray, rng: np.random.Generator, train_total: int, val_total: int):
-    """Per-class quota sampling proportional to the real population
-    fractions (all > 10% for the full <=4-piece slice: win 42.8%, loss
-    33.7%, draw 23.5%), train/val disjoint by construction."""
     n = cls_full.shape[0]
     train_parts, val_parts = [], []
     train_counts: dict[int, int] = {}
@@ -203,270 +186,405 @@ def stratified_split(cls_full: np.ndarray, rng: np.random.Generator, train_total
 
 
 # ---------------------------------------------------------------------------
-# Canonical side-to-move 4x8x8 spatial encoding (`CheckersCore.Transition`'s
-# own square geometry: row = sq // 4, col = 2*(sq%4)+1 on even rows else
-# 2*(sq%4)) plus the matching (fromSq, dir) label transform.
+# Stage 2: Sparse Piece-Hypergraph encoding + ckr_bridge capture hyperedges
+# and 1-ply optimal policy labels (parallelized across CPU workers).
 # ---------------------------------------------------------------------------
 
-_SQ_ROW = np.array([s // 4 for s in range(32)], dtype=np.int64)
-_SQ_K = np.array([s % 4 for s in range(32)], dtype=np.int64)
-_SQ_COL = np.where(_SQ_ROW % 2 == 0, 2 * _SQ_K + 1, 2 * _SQ_K)
-_SQ_BY_RC = {(int(r), int(c)): s for s, (r, c) in enumerate(zip(_SQ_ROW, _SQ_COL))}
+def _extract_chunk(args):
+    """Worker function: extracts sparse Piece-Hypergraph tensors + exact
+    3-body `(attacker, victim, landing)` capture hyperedges + 1-ply optimal
+    policy labels strictly via `ckr_bridge` (compiled `checkers_ir.cuh`)."""
+    so_path, bms, wms, kgs, wts, cls_ref, compute_labels = args
+    bridge = ckr_bridge.CkrBridge(Path(so_path))
 
-# 180-degree rotation: (row, col) -> (7-row, 7-col). A valid symmetry of the
-# dark-square grid (every rotated coordinate names another of the 32 squares).
-ROTATE_SQ = np.array(
-    [_SQ_BY_RC[(7 - int(_SQ_ROW[s]), 7 - int(_SQ_COL[s]))] for s in range(32)], dtype=np.int64,
-)
-# dirUpLeft=0, dirUpRight=1, dirDownLeft=2, dirDownRight=3 (CheckersCore.Transition):
-# a 180-degree rotation flips up<->down and left<->right simultaneously.
-DIR_FLIP = np.array([3, 2, 1, 0], dtype=np.int64)
+    m = bms.shape[0]
+    node_feat = np.zeros((m, MAX_PIECES, NODE_DIM), dtype=np.float32)
+    node_mask = np.zeros((m, MAX_PIECES), dtype=np.bool_)
+    node_sq = np.zeros((m, MAX_PIECES), dtype=np.int16)  # canonical square 0..31 for policy scatter
+    glob_feat = np.zeros((m, GLOB_DIM), dtype=np.float32)
+    edge_feat = np.zeros((m, MAX_PIECES, MAX_PIECES, EDGE_DIM), dtype=np.float32)
+    y_policy = np.full(m, POLICY_IGNORE_INDEX, dtype=np.int64) if compute_labels else None
 
+    sq_row = _SQ_ROW
+    sq_col = _SQ_COL
+    rot_sq = ROTATE_SQ
+    dir_flip = DIR_FLIP
 
-def encode_states_2d(bm: np.ndarray, wm: np.ndarray, kg: np.ndarray, white_turn: np.ndarray) -> np.ndarray:
-    """Side-to-move-canonical `(N, 4, 8, 8)` planes: `[mine_occ, their_occ,
-    mine_kings, their_kings]`, where "mine"/"their" swap black<->white when
-    `white_turn` is set (folding `turn` into the occupancy the same way the
-    original flat encoding did), additionally rotated 180 degrees for
-    White-to-move states so the network always sees one canonical
-    orientation regardless of physical side."""
-    mine_all = np.where(white_turn, wm, bm)
-    their_all = np.where(white_turn, bm, wm)
-    mine_kings = kg & mine_all
-    their_kings = kg & their_all
-    shifts = np.arange(32, dtype=np.uint32)
+    for idx in range(m):
+        bm = int(bms[idx])
+        wm = int(wms[idx])
+        kg = int(kgs[idx])
+        wt = bool(wts[idx])
 
-    def bitplane(x: np.ndarray) -> np.ndarray:
-        return ((x[:, None] >> shifts[None, :]) & 1).astype(np.float32)
+        # Enumerate active pieces (side-to-move first, then opponent) in canonical frame.
+        mine_bits = wm if wt else bm
+        their_bits = bm if wt else wm
+        mine_kings = mine_bits & kg
+        their_kings = their_bits & kg
 
-    n = bm.shape[0]
-    grids = np.zeros((n, 4, 8, 8), dtype=np.float32)
-    for ch, plane_bits in enumerate((mine_all, their_all, mine_kings, their_kings)):
-        grids[:, ch, _SQ_ROW, _SQ_COL] = bitplane(plane_bits)
-    wt = np.asarray(white_turn, dtype=bool)
-    if wt.any():
-        grids[wt] = grids[wt][:, :, ::-1, ::-1]
-    return grids
+        # Collect active pieces: (phys_sq, canon_sq, is_mine, is_king)
+        pieces: list[tuple[int, int, int, int]] = []
+        phys_to_slot: dict[int, int] = {}
 
+        tmp_bits = mine_bits
+        while tmp_bits:
+            lsb = tmp_bits & -tmp_bits
+            psq = lsb.bit_length() - 1
+            csq = int(rot_sq[psq]) if wt else psq
+            slot = len(pieces)
+            if slot < MAX_PIECES:
+                phys_to_slot[psq] = slot
+                pieces.append((psq, csq, 1, 1 if (kg & lsb) else 0))
+            tmp_bits ^= lsb
 
-def canon_policy_label(from_sq: int, direction: int, white_turn: bool) -> int:
-    """Maps a physical-frame `(fromSq, dir)` atomic move into the same
-    canonical frame `encode_states_2d` renders, so the policy head's
-    `fromSq*4+dir` classes mean the same canonical square for both sides."""
-    fs = int(ROTATE_SQ[from_sq]) if white_turn else from_sq
-    dr = int(DIR_FLIP[direction]) if white_turn else direction
-    return fs * 4 + dr
+        tmp_bits = their_bits
+        while tmp_bits:
+            lsb = tmp_bits & -tmp_bits
+            psq = lsb.bit_length() - 1
+            csq = int(rot_sq[psq]) if wt else psq
+            slot = len(pieces)
+            if slot < MAX_PIECES:
+                phys_to_slot[psq] = slot
+                pieces.append((psq, csq, 0, 1 if (kg & lsb) else 0))
+            tmp_bits ^= lsb
 
+        k_pieces = len(pieces)
 
-# ---------------------------------------------------------------------------
-# Exact 1-ply optimal-move policy labels, derived from the retrograde oracle
-# via `baselines/ckr_bridge.py`'s compiled `checkers_ir.cuh` binding.
-# ---------------------------------------------------------------------------
+        # Query real ckr_bridge legal atomic moves for BOTH sides to populate:
+        # (a) exact 3-body `(attacker, victim, landing)` capture hyperedges,
+        # (b) `is_jumper` node flags & mobility, and
+        # (c) 1-ply optimal policy label (when `compute_labels` is True).
+        my_moves = bridge.atomic_successors(bm, wm, kg, wt, False, 0)
+        opp_moves = bridge.atomic_successors(bm, wm, kg, not wt, False, 0)
 
-_CLASS_INVERT = {CLS_DRAW: CLS_DRAW, CLS_WIN: CLS_LOSS, CLS_LOSS: CLS_WIN}
-_CLASS_RANK = {CLS_WIN: 2, CLS_DRAW: 1, CLS_LOSS: 0}
+        has_any_jump = 0.0
+        mobility = float(len(my_moves))
+        jumper_phys: set[int] = set()
 
+        # Map (attacker_slot, victim_slot) -> (can_jump, land_row_norm, land_col_norm)
+        # derived directly from `ckr_bridge.apply_atomic` (zero duplicate geometry!).
+        cap_hyperedges: dict[tuple[int, int], tuple[float, float, float]] = {}
 
-def _best_atomic_move(bridge: "ckr_bridge.CkrBridge", bm: int, wm: int, kg: int,
-                       white_turn: bool, cls: np.ndarray) -> tuple[int, int] | None:
-    """DFS every legal full turn's atomic chain from `(bm, wm, kg,
-    white_turn)`; returns the first atomic `(fromSq, dir)` of whichever full
-    turn lands on a state matching the ORIGINAL state's own proven class
-    (`None` when there is no legal move at all). Each landing state is
-    scored directly as a terminal loss for the new mover when its occupancy
-    is empty -- `ckr_bridge`'s board-ranking table enumerates only
-    non-degenerate boards and its rank is undefined on a fully-captured
-    side, confirmed empirically: every out-of-range `encode_full` result
-    coincides exactly with an empty new-mover occupancy, and never occurs
-    otherwise -- else via a direct `cls[]` lookup (encode_full matches the
-    dump's own `board_idx*2+turn` convention)."""
-    best: tuple[int, int] | None = None
-    best_rank = -1
+        for side_flag, moves, turn_for_apply in ((1.0, my_moves, wt), (-1.0, opp_moves, not wt)):
+            for fsq, d, is_jump in moves:
+                if is_jump:
+                    if side_flag > 0:
+                        has_any_jump = 1.0
+                    jumper_phys.add(fsq)
+                    applied = bridge.apply_atomic(bm, wm, kg, turn_for_apply, False, 0, fsq, d, True)
+                    if applied is not None:
+                        obm, owm, _okg, _ot, _omid, _ojsq = applied
+                        # Victim square = bit cleared from opponent occupancy;
+                        # Landing square = bit added to mover occupancy.
+                        if turn_for_apply:  # White moved
+                            vic_mask = bm & ~obm
+                            land_mask = owm & ~wm
+                        else:  # Black moved
+                            vic_mask = wm & ~owm
+                            land_mask = obm & ~bm
+                        if vic_mask and land_mask:
+                            v_psq = (vic_mask & -vic_mask).bit_length() - 1
+                            l_psq = (land_mask & -land_mask).bit_length() - 1
+                            a_slot = phys_to_slot.get(fsq)
+                            v_slot = phys_to_slot.get(v_psq)
+                            if a_slot is not None and v_slot is not None:
+                                l_csq = int(rot_sq[l_psq]) if wt else l_psq
+                                cap_hyperedges[(a_slot, v_slot)] = (
+                                    side_flag,
+                                    float(sq_row[l_csq]) / 7.0,
+                                    float(sq_col[l_csq]) / 7.0,
+                                )
 
-    def walk(cbm: int, cwm: int, ckg: int, cturn: bool, mid: bool, jsq: int,
-              first: tuple[int, int] | None) -> None:
-        nonlocal best, best_rank
-        for fsq, d, is_jump in bridge.atomic_successors(cbm, cwm, ckg, cturn, mid, jsq):
-            applied = bridge.apply_atomic(cbm, cwm, ckg, cturn, mid, jsq, fsq, d, is_jump)
-            if applied is None:
-                continue
-            obm, owm, okg, oturn, omid, ojsq = applied
-            fm = first if first is not None else (fsq, d)
-            if omid:
-                walk(obm, owm, okg, oturn, True, ojsq, fm)
-                continue
-            new_occ = owm if oturn else obm
-            if new_occ == 0:
-                opp_cls = CLS_LOSS
+        # Fill node features for the k <= 4 active pieces.
+        mine_row_sum = 0
+        their_row_sum = 0
+        rows_c = [0] * k_pieces
+        cols_c = [0] * k_pieces
+        for s_i, (psq, csq, is_mine, is_king) in enumerate(pieces):
+            r = int(sq_row[csq])
+            c = int(sq_col[csq])
+            rows_c[s_i] = r
+            cols_c[s_i] = c
+            if is_mine:
+                mine_row_sum += r
             else:
-                opp_cls = int(cls[bridge.encode_full(obm, owm, okg, oturn)])
-            rank = _CLASS_RANK[_CLASS_INVERT[opp_cls]]
-            if rank > best_rank:
-                best_rank = rank
-                best = fm
+                their_row_sum += r
+            node_mask[idx, s_i] = True
+            node_sq[idx, s_i] = csq
+            promo_dist = 0.0 if is_king else ((7.0 - r) / 7.0 if is_mine else r / 7.0)
+            cbit = 1 << csq
+            nf = node_feat[idx, s_i]
+            nf[0] = float(is_mine)
+            nf[1] = float(1 - is_mine)
+            nf[2] = float(is_king)
+            nf[3] = float(csq) / 31.0
+            nf[4] = float(r) / 7.0
+            nf[5] = float(c) / 7.0
+            nf[6] = float(r & 1)
+            nf[7] = float(c & 1)
+            nf[8] = float(((r + c) >> 1) & 1)  # diagonal_parity
+            nf[9] = promo_dist
+            nf[10] = 1.0 if (cbit & _DC_MASK) else 0.0
+            nf[11] = 1.0 if (cbit & _RIM_MASK) else 0.0
+            nf[12] = 1.0 if (2 <= r <= 5 and 2 <= c <= 5) else 0.0
+            nf[13] = 1.0 if psq in jumper_phys else 0.0
 
-    walk(bm, wm, kg, white_turn, False, 0, None)
-    return best
+        # Global turn / exact material-stratum + opposition parity conditioning.
+        m_tot = mine_bits.bit_count()
+        t_tot = their_bits.bit_count()
+        m_k = mine_kings.bit_count()
+        t_k = their_kings.bit_count()
+        gf = glob_feat[idx]
+        gf[0] = float(m_tot - m_k) / 4.0  # mine_men
+        gf[1] = float(m_k) / 4.0          # mine_kings
+        gf[2] = float(t_tot - t_k) / 4.0  # their_men
+        gf[3] = float(t_k) / 4.0          # their_kings
+        gf[4] = float(m_tot) / 4.0
+        gf[5] = float(t_tot) / 4.0
+        gf[6] = float((m_tot + t_tot) & 1)
+        gf[7] = has_any_jump
+        gf[8] = min(mobility, 16.0) / 16.0
+        gf[9] = float((mine_row_sum - their_row_sum) & 1)  # global opposition parity
+
+        # Pairwise relational + 3-body capture hyperedge tensor over active pieces.
+        for i in range(k_pieces):
+            ri, ci = rows_c[i], cols_c[i]
+            mi = pieces[i][2]
+            for j in range(k_pieces):
+                if i == j:
+                    continue
+                rj, cj = rows_c[j], cols_c[j]
+                mj = pieces[j][2]
+                dr = rj - ri
+                dc = cj - ci
+                adr = abs(dr)
+                adc = abs(dc)
+                ef = edge_feat[idx, i, j]
+                ef[0] = float(dr) / 7.0
+                ef[1] = float(dc) / 7.0
+                ef[2] = float(adr) / 7.0
+                ef[3] = float(adc) / 7.0
+                ef[4] = float(adr + adc) / 14.0
+                ef[5] = 1.0 if adr == adc else 0.0
+                ef[6] = 1.0 if (adr == 1 and adc == 1) else 0.0
+                ef[7] = 1.0 if ((dr & 1) == 0) else 0.0  # pairwise opposition_parity
+                ef[8] = 1.0 if (mi == mj) else 0.0
+                ef[9] = 1.0 if (adr == 2 and adc == 2) else 0.0
+                # 3-body `(attacker=i, victim=j, landing)` capture hyperedge features.
+                cap_ij = cap_hyperedges.get((i, j))
+                if cap_ij is not None:
+                    sflag, lr, lc = cap_ij
+                    ef[10] = 1.0 if sflag > 0 else 0.0   # side-to-move captures j
+                    ef[11] = 1.0 if sflag < 0 else 0.0   # opponent captures j
+                    ef[12] = lr
+                    ef[13] = lc
+                cap_ji = cap_hyperedges.get((j, i))
+                if cap_ji is not None:
+                    ef[14] = 1.0 if cap_ji[0] > 0 else 0.0
+                    ef[15] = 1.0 if cap_ji[0] < 0 else 0.0
+
+        # Exact 1-ply optimal policy label via ckr_bridge + retrograde oracle.
+        if compute_labels and my_moves:
+            best_fm: tuple[int, int] | None = None
+            best_rank = -1
+
+            def walk(cbm: int, cwm: int, ckg: int, cturn: bool, mid: bool, jsq: int,
+                     first: tuple[int, int] | None, moves_opt=None) -> None:
+                nonlocal best_fm, best_rank
+                mlist = moves_opt if moves_opt is not None else bridge.atomic_successors(cbm, cwm, ckg, cturn, mid, jsq)
+                for fsq, d, is_jump in mlist:
+                    applied = bridge.apply_atomic(cbm, cwm, ckg, cturn, mid, jsq, fsq, d, is_jump)
+                    if applied is None:
+                        continue
+                    obm, owm, okg, oturn, omid, ojsq = applied
+                    fm = first if first is not None else (fsq, d)
+                    if omid:
+                        walk(obm, owm, okg, oturn, True, ojsq, fm)
+                        continue
+                    new_occ = owm if oturn else obm
+                    if new_occ == 0:
+                        opp_cls = CLS_LOSS
+                    else:
+                        opp_cls = int(cls_ref[bridge.encode_full(obm, owm, okg, oturn)])
+                    rank = _CLASS_RANK[_CLASS_INVERT[opp_cls]]
+                    if rank > best_rank:
+                        best_rank = rank
+                        best_fm = fm
+
+            walk(bm, wm, kg, wt, False, 0, None, my_moves)
+            if best_fm is not None:
+                fs = int(rot_sq[best_fm[0]]) if wt else best_fm[0]
+                dr = int(dir_flip[best_fm[1]]) if wt else best_fm[1]
+                y_policy[idx] = fs * 4 + dr
+
+    return node_feat, node_mask, node_sq, glob_feat, edge_feat, y_policy
 
 
-def compute_policy_labels(bridge: "ckr_bridge.CkrBridge", board_idx: np.ndarray,
-                           white_turn: np.ndarray, bm: np.ndarray, wm: np.ndarray,
-                           kg: np.ndarray, cls: np.ndarray) -> np.ndarray:
-    """Exact 1-ply optimal-move canonical label per sampled state
-    (`POLICY_IGNORE_INDEX` when the side to move has no legal move)."""
-    labels = np.full(board_idx.shape[0], POLICY_IGNORE_INDEX, dtype=np.int64)
-    for i in range(board_idx.shape[0]):
-        bidx = int(board_idx[i])
-        wt = bool(white_turn[i])
-        best = _best_atomic_move(bridge, int(bm[bidx]), int(wm[bidx]), int(kg[bidx]), wt, cls)
-        if best is not None:
-            labels[i] = canon_policy_label(best[0], best[1], wt)
-    return labels
+def encode_piece_hypergraph_dataset(
+    so_path: Path, bm: np.ndarray, wm: np.ndarray, kg: np.ndarray,
+    state_idx: np.ndarray, cls: np.ndarray | None = None,
+    *, compute_labels: bool = True, workers: int = 12,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray | None]:
+    """Extracts sparse Piece-Hypergraph tensors for `state_idx` across CPU
+    workers, reusing one compiled `ckr_bridge` shared library."""
+    board_idx = state_idx // 2
+    white_turn = (state_idx & 1).astype(np.bool_)
+    bms = bm[board_idx]
+    wms = wm[board_idx]
+    kgs = kg[board_idx]
+
+    n = state_idx.shape[0]
+    n_workers = max(1, min(workers, os.cpu_count() or 1, (n + 4095) // 4096))
+    if n_workers == 1 or n < 8192:
+        return _extract_chunk((str(so_path), bms, wms, kgs, white_turn, cls, compute_labels))
+
+    chunks = np.array_split(np.arange(n), n_workers)
+    tasks = [
+        (str(so_path), bms[c], wms[c], kgs[c], white_turn[c], cls, compute_labels)
+        for c in chunks if c.size > 0
+    ]
+    with ProcessPoolExecutor(max_workers=n_workers) as pool:
+        results = list(pool.map(_extract_chunk, tasks))
+
+    nf = np.concatenate([r[0] for r in results], axis=0)
+    nm = np.concatenate([r[1] for r in results], axis=0)
+    ns = np.concatenate([r[2] for r in results], axis=0)
+    gf = np.concatenate([r[3] for r in results], axis=0)
+    ef = np.concatenate([r[4] for r in results], axis=0)
+    yp = np.concatenate([r[5] for r in results], axis=0) if compute_labels else None
+    return nf, nm, ns, gf, ef, yp
 
 
 # ---------------------------------------------------------------------------
-# Real PyTorch 2D convolutional residual network: value + policy heads.
+# Stage 3: Compact Sparse Piece-Hypergraph Network (<300 KB checkpoint).
 # ---------------------------------------------------------------------------
 
-class ConvResBlock(nn.Module):
-    def __init__(self, ch: int):
+class PieceHypergraphLayer(nn.Module):
+    """Typed relational + 3-body capture hyperedge message-passing layer over
+    the k <= 4 active piece nodes, conditioned on global material/opposition."""
+
+    def __init__(self, d: int):
         super().__init__()
-        self.conv1 = nn.Conv2d(ch, ch, kernel_size=3, padding=1, bias=False)
-        self.bn1 = nn.BatchNorm2d(ch)
-        self.conv2 = nn.Conv2d(ch, ch, kernel_size=3, padding=1, bias=False)
-        self.bn2 = nn.BatchNorm2d(ch)
+        self.msg_fc = nn.Linear(3 * d, d, bias=True)
+        self.gate_fc = nn.Linear(3 * d, 1, bias=True)
+        self.upd_fc = nn.Linear(4 * d, d, bias=True)
+        self.norm = nn.LayerNorm(d)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        h = F.relu(self.bn1(self.conv1(x)))
-        h = self.bn2(self.conv2(h))
-        return F.relu(h + x)
+    def forward(self, h: torch.Tensor, e: torch.Tensor, g: torch.Tensor,
+                mask: torch.Tensor, pair_mask: torch.Tensor) -> torch.Tensor:
+        # h: (B, 4, d), e: (B, 4, 4, d), g: (B, d), mask: (B, 4), pair_mask: (B, 4, 4)
+        hi = h.unsqueeze(2).expand(-1, -1, MAX_PIECES, -1)
+        hj = h.unsqueeze(1).expand(-1, MAX_PIECES, -1, -1)
+        pair_in = torch.cat([hi, hj, e], dim=-1)
+        msg = F.silu(self.msg_fc(pair_in))
+        gate = torch.sigmoid(self.gate_fc(pair_in)) * pair_mask.unsqueeze(-1)
+        wmsg = msg * gate
+
+        msg_sum = wmsg.sum(dim=2)
+        neg_inf = torch.full_like(wmsg, -1e4)
+        msg_max = torch.where(pair_mask.unsqueeze(-1) > 0.5, wmsg, neg_inf).max(dim=2).values
+        has_nbr = (pair_mask.sum(dim=2, keepdim=True) > 0.5).to(h.dtype)
+        msg_max = msg_max * has_nbr
+
+        g_exp = g.unsqueeze(1).expand(-1, MAX_PIECES, -1)
+        upd = F.silu(self.upd_fc(torch.cat([h, msg_sum, msg_max, g_exp], dim=-1)))
+        out = self.norm(h + upd)
+        return out * mask.unsqueeze(-1)
 
 
-class ResNetAZ(nn.Module):
-    """2D 8x8 convolutional ResNet trunk (`nn.Conv2d` + `nn.BatchNorm2d` +
-    ReLU residual blocks) with a 3-way WLD value head and a 128-way
-    (`fromSq*4+dir`) policy head."""
+class PieceHypergraphAZ(nn.Module):
+    """Compact sparse Piece-Hypergraph network (`model_architecture="piece_hypergraph"`):
+    value head (3-class WLD) + per-piece relational policy head (128-class
+    `fromSq*4+dir`), keeping total on-disk checkpoint strictly under 300 KB."""
 
-    def __init__(self, ch: int = RESNET_CH, n_blocks: int = RESNET_BLOCKS):
+    def __init__(self, d: int = D_MODEL, n_layers: int = N_LAYERS):
         super().__init__()
-        self.stem_conv = nn.Conv2d(4, ch, kernel_size=3, padding=1, bias=False)
-        self.stem_bn = nn.BatchNorm2d(ch)
-        self.blocks = nn.ModuleList(ConvResBlock(ch) for _ in range(n_blocks))
+        self.node_embed = nn.Linear(NODE_DIM, d, bias=True)
+        self.glob_embed = nn.Linear(GLOB_DIM, d, bias=True)
+        self.edge_embed = nn.Linear(EDGE_DIM, d, bias=True)
+        self.layers = nn.ModuleList(PieceHypergraphLayer(d) for _ in range(n_layers))
+
+        self.readout_fc = nn.Linear(3 * d, d, bias=True)
+        self.readout_norm = nn.LayerNorm(d)
 
         self.value_head = nn.Sequential(
-            nn.Linear(ch, ch),
-            nn.ReLU(),
-            nn.Linear(ch, 3),
+            nn.Linear(d, d, bias=True),
+            nn.SiLU(),
+            nn.Linear(d, 3, bias=True),
         )
-        policy_bottleneck = 8
-        self.policy_conv = nn.Conv2d(ch, policy_bottleneck, kernel_size=1, bias=True)
-        self.policy_bn = nn.BatchNorm2d(policy_bottleneck)
-        self.policy_fc = nn.Linear(policy_bottleneck * 64, POLICY_CLASSES)
+        # Per-piece relational policy head: scores the 4 directions for each
+        # active piece and scatters into canonical 128-class logits (zero wasted
+        # capacity on empty squares).
+        self.policy_fc1 = nn.Linear(2 * d, d, bias=True)
+        self.policy_fc2 = nn.Linear(d, 4, bias=True)
 
-    def trunk_spatial(self, x: torch.Tensor) -> torch.Tensor:
-        h = F.relu(self.stem_bn(self.stem_conv(x)))
-        for blk in self.blocks:
-            h = blk(h)
-        return h
+        eye = torch.eye(MAX_PIECES, dtype=torch.bool)
+        self.register_buffer("_not_eye", ~eye, persistent=False)
 
-    def trunk_vector(self, x: torch.Tensor) -> torch.Tensor:
-        """Global-average-pooled trunk features: the fixed-size vector the
-        Top-k SAE trains and is evaluated over."""
-        spatial = self.trunk_spatial(x)
-        return F.adaptive_avg_pool2d(spatial, 1).flatten(1)
+    def _encode_nodes(self, nf: torch.Tensor, nm: torch.Tensor,
+                      gf: torch.Tensor, ef: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        mask_f = nm.to(nf.dtype)
+        pair_mask = (nm.unsqueeze(2) & nm.unsqueeze(1) & self._not_eye.unsqueeze(0)).to(nf.dtype)
+        h = F.silu(self.node_embed(nf)) * mask_f.unsqueeze(-1)
+        g = F.silu(self.glob_embed(gf))
+        e = F.silu(self.edge_embed(ef)) * pair_mask.unsqueeze(-1)
+        for layer in self.layers:
+            h = layer(h, e, g, mask_f, pair_mask)
+        return h, g
 
-    def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        spatial = self.trunk_spatial(x)
-        value = self.value_head(F.adaptive_avg_pool2d(spatial, 1).flatten(1))
-        p = F.relu(self.policy_bn(self.policy_conv(spatial)))
-        policy = self.policy_fc(p.flatten(1))
+    def trunk_vector(self, nf: torch.Tensor, nm: torch.Tensor,
+                     gf: torch.Tensor, ef: torch.Tensor) -> torch.Tensor:
+        """Fixed-size `D_MODEL`-dim relational board embedding for value head & Top-k SAE."""
+        h, g = self._encode_nodes(nf, nm, gf, ef)
+        mask_f = nm.to(nf.dtype).unsqueeze(-1)
+        h_sum = (h * mask_f).sum(dim=1)
+        neg_inf = torch.full_like(h, -1e4)
+        h_max = torch.where(mask_f > 0.5, h, neg_inf).max(dim=1).values
+        return self.readout_norm(F.silu(self.readout_fc(torch.cat([h_sum, h_max, g], dim=-1))))
+
+    def forward(self, nf: torch.Tensor, nm: torch.Tensor, ns: torch.Tensor,
+                gf: torch.Tensor, ef: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        h, g = self._encode_nodes(nf, nm, gf, ef)
+        mask_f = nm.to(nf.dtype).unsqueeze(-1)
+        h_sum = (h * mask_f).sum(dim=1)
+        neg_inf = torch.full_like(h, -1e4)
+        h_max = torch.where(mask_f > 0.5, h, neg_inf).max(dim=1).values
+        trunk = self.readout_norm(F.silu(self.readout_fc(torch.cat([h_sum, h_max, g], dim=-1))))
+        value = self.value_head(trunk)
+
+        g_exp = g.unsqueeze(1).expand(-1, MAX_PIECES, -1)
+        piece_dir_logits = self.policy_fc2(F.silu(self.policy_fc1(torch.cat([h, g_exp], dim=-1))))  # (B, 4, 4)
+
+        B = nf.shape[0]
+        policy = torch.full((B, POLICY_CLASSES), -20.0, dtype=piece_dir_logits.dtype, device=nf.device)
+        # Scatter active side-to-move piece logits into `fromSq * 4 + dir`.
+        is_mine = (nf[:, :, 0] > 0.5) & nm
+        base_idx = ns.to(torch.long) * 4  # (B, 4)
+        offsets = torch.arange(4, device=nf.device, dtype=torch.long).view(1, 1, 4)
+        scatter_idx = (base_idx.unsqueeze(-1) + offsets).clamp(0, POLICY_CLASSES - 1)  # (B, 4, 4)
+        masked_logits = torch.where(is_mine.unsqueeze(-1), piece_dir_logits, torch.full_like(piece_dir_logits, -20.0))
+        policy.scatter_(1, scatter_idx.reshape(B, -1), masked_logits.reshape(B, -1))
         return value, policy
 
 
-def _batched_forward(model: ResNetAZ, x: torch.Tensor, device: torch.device, batch: int = EVAL_BATCH):
-    """Chunked forward pass (eval only) to bound peak activation memory."""
-    values, policies = [], []
-    for start in range(0, x.shape[0], batch):
-        xb = x[start:start + batch].to(device)
-        v, p = model(xb)
-        values.append(v.cpu())
-        policies.append(p.cpu())
-    return torch.cat(values), torch.cat(policies)
-
-
-def train_resnet_4pc(x_tr: np.ndarray, yv_tr: np.ndarray, yp_tr: np.ndarray,
-                      x_va: np.ndarray, yv_va: np.ndarray, yp_va: np.ndarray,
-                      device: torch.device):
-    """Real gradient-descent training: Adam over a summed value
-    `CrossEntropyLoss` + policy `CrossEntropyLoss(ignore_index=...)`, genuine
-    backprop into every conv/BN layer and both heads. Returns `(model,
-    val_wld_accuracy, val_policy_top1_accuracy, param_l2_delta)`."""
-    torch.manual_seed(SEED)
-    model = ResNetAZ().to(device)
-    init_params = torch.cat([p.detach().flatten().clone() for p in model.parameters()])
-
-    opt = torch.optim.Adam(model.parameters(), lr=RESNET_LR)
-    value_loss_fn = nn.CrossEntropyLoss()
-    policy_loss_fn = nn.CrossEntropyLoss(ignore_index=POLICY_IGNORE_INDEX)
-
-    x_tr_t = torch.from_numpy(x_tr)
-    yv_tr_t = torch.from_numpy(yv_tr)
-    yp_tr_t = torch.from_numpy(yp_tr)
-
-    n_tr = x_tr_t.shape[0]
-    perm_gen = torch.Generator().manual_seed(SEED + 1)
-    model.train()
-    for _epoch in range(RESNET_EPOCHS):
-        perm = torch.randperm(n_tr, generator=perm_gen)
-        for start in range(0, n_tr, RESNET_BATCH):
-            idx = perm[start:start + RESNET_BATCH]
-            xb = x_tr_t[idx].to(device)
-            yvb = yv_tr_t[idx].to(device)
-            ypb = yp_tr_t[idx].to(device)
-            opt.zero_grad()
-            value_logits, policy_logits = model(xb)
-            loss = value_loss_fn(value_logits, yvb) + policy_loss_fn(policy_logits, ypb)
-            loss.backward()
-            opt.step()
-
-    model.eval()
-    with torch.no_grad():
-        x_va_t = torch.from_numpy(x_va)
-        value_logits, policy_logits = _batched_forward(model, x_va_t, device)
-        yv_va_t = torch.from_numpy(yv_va)
-        yp_va_t = torch.from_numpy(yp_va)
-        val_acc = (value_logits.argmax(dim=1) == yv_va_t).float().mean().item()
-        policy_mask = yp_va_t != POLICY_IGNORE_INDEX
-        val_policy_acc = (
-            (policy_logits.argmax(dim=1)[policy_mask] == yp_va_t[policy_mask]).float().mean().item()
-        )
-
-    final_params = torch.cat([p.detach().flatten().clone() for p in model.parameters()])
-    param_l2_delta = float((final_params - init_params).norm().item())
-    return model, val_acc, val_policy_acc, param_l2_delta
-
-
 # ---------------------------------------------------------------------------
-# Real PyTorch Top-k Sparse Autoencoder.
+# Stage 4: Real PyTorch Top-k Relational Sparse Autoencoder.
 # ---------------------------------------------------------------------------
 
 class TopKSAE(nn.Module):
     """`nn.Linear` encoder/decoder with biases; decoder columns are
-    renormalized to unit-norm after every optimizer step (the standard SAE
-    constraint that keeps reconstruction capacity in the encoder's gate
-    rather than in decoder-column scale)."""
+    renormalized to `unit_norm` after every optimizer step."""
 
     def __init__(self, d_in: int, expansion: int, k: int):
         super().__init__()
         self.k = min(k, d_in * expansion)
         self.enc = nn.Linear(d_in, d_in * expansion, bias=True)
         self.dec = nn.Linear(d_in * expansion, d_in, bias=True)
-        self.normalize_decoder()
+        self.normalize_decoder_unit_norm()
 
-    def normalize_decoder(self) -> None:
-        """Unit-norm every decoder column (one column per latent), in place."""
+    def normalize_decoder_unit_norm(self) -> None:
         with torch.no_grad():
-            w = self.dec.weight  # (d_in, latent): columns are latents
+            w = self.dec.weight
             w /= w.norm(dim=0, keepdim=True).clamp_min(1e-8)
 
     def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
@@ -481,11 +599,8 @@ class TopKSAE(nn.Module):
 
 def train_topk_sae_pt(x_tr: np.ndarray, x_va: np.ndarray, *, k: int, expansion: int,
                        steps: int, batch: int, lr: float, seed: int, device: torch.device):
-    """Trains a real `TopKSAE` via genuine Adam optimizer steps on `x_tr`
-    trunk activations; MSE is measured strictly on `x_va` -- held-out
-    activations the optimizer never backpropagates through -- before and
-    after training, so a negative delta is direct evidence of held-out
-    generalization. Returns `(sae, l0_mean, mse_initial, mse_final)`."""
+    """Trains a real `TopKSAE` on `x_tr` relational trunk activations; MSE is
+    measured strictly on held-out `x_va` (`sae_eval_split='val'`)."""
     torch.manual_seed(seed)
     d = x_tr.shape[1]
     sae = TopKSAE(d, expansion, k).to(device)
@@ -511,7 +626,7 @@ def train_topk_sae_pt(x_tr: np.ndarray, x_va: np.ndarray, *, k: int, expansion: 
         loss = torch.mean((rec - xb) ** 2)
         loss.backward()
         opt.step()
-        sae.normalize_decoder()
+        sae.normalize_decoder_unit_norm()
         l0_mean = float(l0.item())
 
     sae.eval()
@@ -523,19 +638,19 @@ def train_topk_sae_pt(x_tr: np.ndarray, x_va: np.ndarray, *, k: int, expansion: 
 
 
 # ---------------------------------------------------------------------------
-# `scripts/fleet_schedule.py` device selection: CUDA GPU1 (RTX5070) on
-# kelce, GPU0 only when it alone has headroom, PyTorch MPS on marks when no
-# kelce GPU has room, clean CPU fallback both when `decide_placement`
-# itself falls back to marks without a local MPS runtime and when the GPU
-# probe is unavailable at all (no `nvidia-smi`, e.g. this repo's Nix gate
-# container).
+# Stage 5: Training & batched evaluation + fleet_schedule device selection.
 # ---------------------------------------------------------------------------
 
 def select_device() -> torch.device:
     import scripts.fleet_schedule as fleet_schedule
 
     try:
-        decision = fleet_schedule.decide_placement(fleet_schedule.ComputeJobKind.ML_TRAIN)
+        # Compact sparse Piece-Hypergraph (<300 KB) uses ~2.1 GiB peak VRAM
+        # (including on-GPU 1.2M dataset), not the legacy 8 GiB dense CNN budget.
+        decision = fleet_schedule.decide_placement(
+            fleet_schedule.ComputeJobKind.ML_TRAIN,
+            vram_mib_override=3072,
+        )
     except fleet_schedule.GpuProbeUnavailable as e:
         print(f"train_az_sae: GPU probe unavailable ({e}); falling back to CPU", file=sys.stderr)
         return torch.device("cpu")
@@ -546,20 +661,149 @@ def select_device() -> torch.device:
     print(f"train_az_sae: fleet_schedule placement: {decision.reason}", file=sys.stderr)
     if decision.host is fleet_schedule.FleetHost.KELCE and decision.gpu_index is not None:
         if torch.cuda.is_available():
+            # Respect CUDA_VISIBLE_DEVICES if caller already pinned a single GPU.
+            if os.environ.get("CUDA_VISIBLE_DEVICES"):
+                return torch.device("cuda:0")
             return torch.device(f"cuda:{decision.gpu_index}")
-        print("train_az_sae: kelce GPU chosen but CUDA runtime unavailable locally; falling back to CPU",
-              file=sys.stderr)
         return torch.device("cpu")
     if decision.host is fleet_schedule.FleetHost.MARKS:
         if torch.backends.mps.is_available():
             return torch.device("mps")
-        print("train_az_sae: marks MPS placement but MPS runtime unavailable locally; falling back to CPU",
-              file=sys.stderr)
         return torch.device("cpu")
     return torch.device("cpu")
 
 
+def _batched_eval(model: PieceHypergraphAZ, nf: np.ndarray, nm: np.ndarray, ns: np.ndarray,
+                  gf: np.ndarray, ef: np.ndarray, device: torch.device, batch: int = EVAL_BATCH):
+    values, policies = [], []
+    n = nf.shape[0]
+    for start in range(0, n, batch):
+        end = min(start + batch, n)
+        v, p = model(
+            torch.from_numpy(nf[start:end]).to(device),
+            torch.from_numpy(nm[start:end]).to(device),
+            torch.from_numpy(ns[start:end]).to(device),
+            torch.from_numpy(gf[start:end]).to(device),
+            torch.from_numpy(ef[start:end]).to(device),
+        )
+        values.append(v.cpu())
+        policies.append(p.cpu())
+    return torch.cat(values), torch.cat(policies)
+
+
+def _batched_trunk(model: PieceHypergraphAZ, nf: np.ndarray, nm: np.ndarray,
+                   gf: np.ndarray, ef: np.ndarray, device: torch.device, batch: int = EVAL_BATCH) -> np.ndarray:
+    outs = []
+    n = nf.shape[0]
+    for start in range(0, n, batch):
+        end = min(start + batch, n)
+        t = model.trunk_vector(
+            torch.from_numpy(nf[start:end]).to(device),
+            torch.from_numpy(nm[start:end]).to(device),
+            torch.from_numpy(gf[start:end]).to(device),
+            torch.from_numpy(ef[start:end]).to(device),
+        )
+        outs.append(t.cpu())
+    return torch.cat(outs).numpy().astype(np.float32)
+
+
+def train_piece_hypergraph_4pc(
+    tr_data, va_data, device: torch.device,
+) -> tuple[PieceHypergraphAZ, float, float, float]:
+    nf_tr, nm_tr, ns_tr, gf_tr, ef_tr, yv_tr, yp_tr = tr_data
+    nf_va, nm_va, ns_va, gf_va, ef_va, yv_va, yp_va = va_data
+
+    torch.manual_seed(SEED)
+    model = PieceHypergraphAZ(d=D_MODEL, n_layers=N_LAYERS).to(device)
+    init_params = torch.cat([p.detach().flatten().clone() for p in model.parameters()])
+
+    opt = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=WEIGHT_DECAY)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=EPOCHS, eta_min=LR * 0.03)
+    value_loss_fn = nn.CrossEntropyLoss()
+    policy_loss_fn = nn.CrossEntropyLoss(ignore_index=POLICY_IGNORE_INDEX)
+
+    # Keep compact tensors directly on GPU when VRAM allows (1.2M * ~400 floats ~= 1.9 GB).
+    on_gpu = device.type == "cuda"
+    nf_t = torch.from_numpy(nf_tr).to(device) if on_gpu else torch.from_numpy(nf_tr)
+    nm_t = torch.from_numpy(nm_tr).to(device) if on_gpu else torch.from_numpy(nm_tr)
+    ns_t = torch.from_numpy(ns_tr).to(device) if on_gpu else torch.from_numpy(ns_tr)
+    gf_t = torch.from_numpy(gf_tr).to(device) if on_gpu else torch.from_numpy(gf_tr)
+    ef_t = torch.from_numpy(ef_tr).to(device) if on_gpu else torch.from_numpy(ef_tr)
+    yv_t = torch.from_numpy(yv_tr).to(device) if on_gpu else torch.from_numpy(yv_tr)
+    yp_t = torch.from_numpy(yp_tr).to(device) if on_gpu else torch.from_numpy(yp_tr)
+
+    n_tr = nf_t.shape[0]
+    perm_gen = torch.Generator(device=device if on_gpu else "cpu").manual_seed(SEED + 1)
+
+    for epoch in range(EPOCHS):
+        model.train()
+        perm = torch.randperm(n_tr, generator=perm_gen, device=device if on_gpu else "cpu")
+        for start in range(0, n_tr, BATCH_SIZE):
+            idx = perm[start:start + BATCH_SIZE]
+            nfb = nf_t[idx] if on_gpu else nf_t[idx].to(device)
+            nmb = nm_t[idx] if on_gpu else nm_t[idx].to(device)
+            nsb = ns_t[idx] if on_gpu else ns_t[idx].to(device)
+            gfb = gf_t[idx] if on_gpu else gf_t[idx].to(device)
+            efb = ef_t[idx] if on_gpu else ef_t[idx].to(device)
+            yvb = yv_t[idx] if on_gpu else yv_t[idx].to(device)
+            ypb = yp_t[idx] if on_gpu else yp_t[idx].to(device)
+
+            opt.zero_grad(set_to_none=True)
+            v_logits, p_logits = model(nfb, nmb, nsb, gfb, efb)
+            loss = value_loss_fn(v_logits, yvb) + 0.5 * policy_loss_fn(p_logits, ypb)
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
+            opt.step()
+        sched.step()
+        if (epoch + 1) in (1, 5, 10, 15, EPOCHS):
+            model.eval()
+            with torch.no_grad():
+                vl, pl = _batched_eval(model, nf_va[:40000], nm_va[:40000], ns_va[:40000],
+                                       gf_va[:40000], ef_va[:40000], device)
+                va_acc = (vl.argmax(dim=1) == torch.from_numpy(yv_va[:40000])).float().mean().item()
+                pm = torch.from_numpy(yp_va[:40000]) != POLICY_IGNORE_INDEX
+                pa_acc = (pl.argmax(dim=1)[pm] == torch.from_numpy(yp_va[:40000])[pm]).float().mean().item()
+            print(f"  [epoch {epoch + 1:2d}/{EPOCHS}] val_wld_acc={va_acc:.4f} val_policy_top1={pa_acc:.4f}",
+                  file=sys.stderr, flush=True)
+
+    del nf_t, nm_t, ns_t, gf_t, ef_t, yv_t, yp_t
+    if on_gpu:
+        torch.cuda.empty_cache()
+
+    model.eval()
+    with torch.no_grad():
+        value_logits, policy_logits = _batched_eval(model, nf_va, nm_va, ns_va, gf_va, ef_va, device)
+        yv_va_t = torch.from_numpy(yv_va)
+        yp_va_t = torch.from_numpy(yp_va)
+        val_acc = float((value_logits.argmax(dim=1) == yv_va_t).float().mean().item())
+        policy_mask = yp_va_t != POLICY_IGNORE_INDEX
+        val_policy_acc = float(
+            (policy_logits.argmax(dim=1)[policy_mask] == yp_va_t[policy_mask]).float().mean().item()
+        )
+
+    final_params = torch.cat([p.detach().flatten().clone() for p in model.parameters()])
+    param_l2_delta = float((final_params - init_params).norm().item())
+    return model, val_acc, val_policy_acc, param_l2_delta
+
+
+def load_piece_hypergraph_checkpoint(ckpt_path: Path) -> tuple[PieceHypergraphAZ, np.ndarray, np.ndarray]:
+    """Shared checkpoint loader for downstream consumers (e.g. `ml/distill_ir.py`)
+    -- single authoritative trunk, zero duplicated inference code."""
+    npz = np.load(BytesIO(ckpt_path.read_bytes()))
+    model = PieceHypergraphAZ(d=D_MODEL, n_layers=N_LAYERS)
+    sd = {
+        k[len("hypergraph."):]: torch.from_numpy(npz[k].astype(np.float32))
+        for k in npz.files if k.startswith("hypergraph.")
+    }
+    model.load_state_dict(sd, strict=True)
+    model.eval()
+    sae_w_enc = npz["sae.enc.weight"].astype(np.float32)
+    sae_b_enc = npz["sae.enc.bias"].astype(np.float32)
+    return model, sae_w_enc, sae_b_enc
+
+
 def main() -> int:
+    t0 = time.time()
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
         dump_path, ir_sha = solve_and_dump(tmp_path)
@@ -571,31 +815,33 @@ def main() -> int:
         class_counts = {CLASS_NAMES[c]: cnt for c, cnt in train_counts.items()}
 
         bridge_so = ckr_bridge.compile_bridge(tmp_path / "ckr_bridge_build")
-        bridge = ckr_bridge.CkrBridge(bridge_so)
 
-        def states_for(idx: np.ndarray):
-            board_idx = idx // 2
-            white_turn = (idx & 1).astype(bool)
-            x = encode_states_2d(bm[board_idx], wm[board_idx], kg[board_idx], white_turn)
-            y_value = cls[idx].astype(np.int64)
-            y_policy = compute_policy_labels(bridge, board_idx, white_turn, bm, wm, kg, cls)
-            return x, y_value, y_policy
-
-        x_tr, yv_tr, yp_tr = states_for(train_idx)
-        x_va, yv_va, yp_va = states_for(val_idx)
+        t_enc = time.time()
+        nf_tr, nm_tr, ns_tr, gf_tr, ef_tr, yp_tr = encode_piece_hypergraph_dataset(
+            bridge_so, bm, wm, kg, train_idx, cls, compute_labels=True,
+        )
+        yv_tr = cls[train_idx].astype(np.int64)
+        nf_va, nm_va, ns_va, gf_va, ef_va, yp_va = encode_piece_hypergraph_dataset(
+            bridge_so, bm, wm, kg, val_idx, cls, compute_labels=True,
+        )
+        yv_va = cls[val_idx].astype(np.int64)
+        print(f"train_az_sae: encoded {num_train_states}+{val_idx.shape[0]} sparse piece-hypergraphs "
+              f"in {time.time() - t_enc:.1f}s", file=sys.stderr, flush=True)
 
     device = select_device()
-    model, val_acc, val_policy_acc, param_l2_delta = train_resnet_4pc(
-        x_tr, yv_tr, yp_tr, x_va, yv_va, yp_va, device,
+    model, val_acc, val_policy_acc, param_l2_delta = train_piece_hypergraph_4pc(
+        (nf_tr, nm_tr, ns_tr, gf_tr, ef_tr, yv_tr, yp_tr),
+        (nf_va, nm_va, ns_va, gf_va, ef_va, yv_va, yp_va),
+        device,
     )
 
     sae_rng = np.random.default_rng(SEED + 3)
-    sae_train_idx = sae_rng.choice(x_tr.shape[0], size=min(SAE_TRUNK_SAMPLE, x_tr.shape[0]), replace=False)
-    sae_val_idx = sae_rng.choice(x_va.shape[0], size=min(SAE_VAL_SAMPLE, x_va.shape[0]), replace=False)
+    sae_tr_idx = sae_rng.choice(nf_tr.shape[0], size=min(SAE_TRUNK_SAMPLE, nf_tr.shape[0]), replace=False)
+    sae_va_idx = sae_rng.choice(nf_va.shape[0], size=min(SAE_VAL_SAMPLE, nf_va.shape[0]), replace=False)
     model.eval()
     with torch.no_grad():
-        trunk_tr = _batched_trunk(model, x_tr[sae_train_idx], device)
-        trunk_va = _batched_trunk(model, x_va[sae_val_idx], device)
+        trunk_tr = _batched_trunk(model, nf_tr[sae_tr_idx], nm_tr[sae_tr_idx], gf_tr[sae_tr_idx], ef_tr[sae_tr_idx], device)
+        trunk_va = _batched_trunk(model, nf_va[sae_va_idx], nm_va[sae_va_idx], gf_va[sae_va_idx], ef_va[sae_va_idx], device)
 
     sae, sae_l0, sae_mse_initial, sae_mse_final = train_topk_sae_pt(
         trunk_tr, trunk_va, k=TOPK, expansion=EXPANSION,
@@ -605,11 +851,8 @@ def main() -> int:
 
     ckpt_path = ROOT / "ml" / "train_4pc_checkpoint.npz"
     ckpt_path.parent.mkdir(parents=True, exist_ok=True)
-    # float16: halves the real trained weights' on-disk size, well under the
-    # repo's 1000KB check-added-large-files ceiling, while still being the
-    # real trained parameters -- not a placeholder.
     arrays = {
-        f"resnet.{name}": tensor.detach().cpu().numpy().astype(np.float16)
+        f"hypergraph.{name}": tensor.detach().cpu().numpy().astype(np.float16)
         for name, tensor in model.state_dict().items()
     }
     arrays.update({
@@ -617,23 +860,33 @@ def main() -> int:
         for name, tensor in sae.state_dict().items()
     })
     buf = BytesIO()
-    np.savez(buf, **arrays)
-    ckpt_path.write_bytes(buf.getvalue())
-    ckpt_sha = sha256(ckpt_path.read_bytes()).hexdigest()
+    np.savez_compressed(buf, **arrays)
+    ckpt_bytes_raw = buf.getvalue()
+    ckpt_path.write_bytes(ckpt_bytes_raw)
+    checkpoint_bytes = int(ckpt_path.stat().st_size)
+    ckpt_sha = sha256(ckpt_bytes_raw).hexdigest()
+
+    n_model_params = int(sum(p.numel() for p in model.parameters()))
+    n_sae_params = int(sum(p.numel() for p in sae.parameters()))
 
     report = {
+        "model_architecture": MODEL_ARCHITECTURE,
+        "checkpoint_bytes": checkpoint_bytes,
+        "model_param_count": n_model_params,
+        "sae_param_count": n_sae_params,
         "dataset_source": "solve_tb_dump",
         "num_train_states": num_train_states,
         "num_val_states": int(val_idx.shape[0]),
         "class_counts": class_counts,
-        "val_wld_accuracy": val_acc,
-        "val_policy_top1_accuracy": val_policy_acc,
-        "sae_l0": sae_l0,
-        "sae_reconstruction_mse": sae_mse_final,
-        "sae_reconstruction_mse_delta": sae_mse_delta,
+        "val_wld_accuracy": round(val_acc, 6),
+        "val_policy_top1_accuracy": round(val_policy_acc, 6),
+        "sae_l0": round(sae_l0, 4),
+        "sae_reconstruction_mse": round(sae_mse_final, 6),
+        "sae_reconstruction_mse_delta": round(sae_mse_delta, 6),
         "sae_eval_split": "val",
-        "param_l2_delta": param_l2_delta,
+        "param_l2_delta": round(param_l2_delta, 4),
         "compute_device": str(device),
+        "train_seconds": round(time.time() - t0, 2),
         "checkpoint_sha256": ckpt_sha,
         "ir_sha256": compute_ir_sha256(),
     }
@@ -645,17 +898,6 @@ def main() -> int:
     out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report))
     return 0
-
-
-def _batched_trunk(model: ResNetAZ, x: np.ndarray, device: torch.device, batch: int = EVAL_BATCH) -> np.ndarray:
-    """Chunked `trunk_vector` forward pass (eval only) to bound peak
-    activation memory; returns a plain `np.float32` array."""
-    x_t = torch.from_numpy(x)
-    outs = []
-    for start in range(0, x_t.shape[0], batch):
-        xb = x_t[start:start + batch].to(device)
-        outs.append(model.trunk_vector(xb).cpu())
-    return torch.cat(outs).numpy().astype(np.float32)
 
 
 if __name__ == "__main__":

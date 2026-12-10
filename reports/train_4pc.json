@@ -1,4 +1,8 @@
 {
+  "model_architecture": "piece_hypergraph",
+  "checkpoint_bytes": 235399,
+  "model_param_count": 82331,
+  "sae_param_count": 37296,
   "dataset_source": "solve_tb_dump",
   "num_train_states": 1200000,
   "num_val_states": 299999,
@@ -7,14 +11,15 @@
     "win": 500922,
     "loss": 375381
   },
-  "val_wld_accuracy": 0.9672665596008301,
-  "val_policy_top1_accuracy": 0.6089135408401489,
-  "sae_l0": 128.0,
-  "sae_reconstruction_mse": 0.002369444817304611,
-  "sae_reconstruction_mse_delta": -8.598100144416094,
+  "val_wld_accuracy": 0.980903,
+  "val_policy_top1_accuracy": 0.614061,
+  "sae_l0": 32.0,
+  "sae_reconstruction_mse": 0.004607,
+  "sae_reconstruction_mse_delta": -2.276017,
   "sae_eval_split": "val",
-  "param_l2_delta": 39.03571701049805,
-  "compute_device": "cuda:1",
-  "checkpoint_sha256": "dfb370b6eb994e985465b2e83a6b586e599ff2fb3df79e7495d6f14083a626c6",
+  "param_l2_delta": 38.2831,
+  "compute_device": "cuda:0",
+  "train_seconds": 95.13,
+  "checkpoint_sha256": "d2d6656cbad4181e2d6774abca8f6bb792a3d05c89bdad12507f4f4219d4681b",
   "ir_sha256": "ab7aa2899441c12549f1512f28f6b81524396b3afcaaa997e87554cfc5247b91"
 }
