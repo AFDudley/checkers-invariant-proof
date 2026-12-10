@@ -1,0 +1,74 @@
+{
+  "id": "derived-chk-5be",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a hybrid-proof certifies a lrat-certificate then the hybrid-proof satisfies alternating-closure.\nWhat holds now? Describe the current, observed state. CheckersProofs lacks CheckersProofs.Spec.bvBridge_sound, and lake exe codegen_cli --emit-smt reports/witness_4pc.json exits non-zero.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run lake build CheckersProofs.BVBridge and lake exe codegen_cli --check in lean/, and run lake exe codegen_cli --emit-smt ../reports/witness_4pc.json /tmp/smt_out; all exit 0.\nWhat constraints apply? State them in plain prose. Create lean/CheckersProofs/BVBridge.lean proving CheckersProofs.Spec.bvBridge_sound (a single combined theorem packaging pure-BitVec SWAR popcount32BV_eq and bit-parallel hasAnyJumpBV_eq equivalence with CheckersCore.State.popcount32 and CheckersCore.Transition.hasAnyJump, zero sorry, zero native_decide, #print axioms clean). In lean/CheckersCore/Codegen.lean (keeping cpp/generated/checkers_ir.cuh 100% byte-identical and zero ir_sha256 churn): (1) fix blackClosureSmt (L881) unbound bm/wm/kg/wt/mj/js bug by passing freeBoardTerms; (2) eliminate exponential term blowup in PolicyExpr.toSmtMove (L539-573) and existsLegalMoveAt (L794-797) using let-bound packed moves and bitboard-parallel hasAnyJumpAt/existsLegalMoveAt define-funs; (3) unify decodeMaskExpr/decodeBitboardExpr/decodePolicyExpr/decodeBoardState/decodeWitness to accept reports/witness_4pc.json directly (fortress_expr.ast, policy_expr.ast, start_state, node/value/dir/0..3 diagonals, optional midJump/jumperSq defaulting to false/0, optional tablebasePolicy defaulting to empty, plus diagRay and popcountOdd). Verify lake build, lake exe codegen_cli --check, and bitwuzla parsing on all 4 emitted .smt2 files from reports/witness_4pc.json.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) lean/CheckersProofs/BVBridge.lean, lean/CheckersCore/Codegen.lean\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary already fixed\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Closed Lean core types already landed\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Prove CheckersProofs.Spec.bvBridge_sound pure-BitVec equivalence in lean/CheckersProofs/BVBridge.lean\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Fix Codegen.lean blackClosureSmt scoping, let-bound PolicyExpr.toSmtMove, and unified witness JSON codec while keeping checkers_ir.cuh byte-identical\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability already proved\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential checks already landed\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Verify codegen_cli --emit-smt on reports/witness_4pc.json parses cleanly with bitwuzla",
+  "restatement": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure."
+    }
+  ],
+  "goal": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "acceptance_criteria": [
+    "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (lean #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (lean #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "cwd": "lean",
+      "description": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (lean #1)",
+      "proves": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. via lean theorem check #1",
+      "restatement_clause_id": "g0",
+      "spec_entries": [
+        "CheckersProofs.Spec.bvBridge_sound"
+      ],
+      "type": "lean",
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary already fixed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Closed Lean core types already landed"
+    },
+    {
+      "acceptance": "Prove CheckersProofs.Spec.bvBridge_sound pure-BitVec equivalence in lean/CheckersProofs/BVBridge.lean",
+      "form": "work",
+      "phase": "stratum_2"
+    },
+    {
+      "acceptance": "Fix Codegen.lean blackClosureSmt scoping, let-bound PolicyExpr.toSmtMove, and unified witness JSON codec while keeping checkers_ir.cuh byte-identical",
+      "form": "work",
+      "phase": "stratum_3"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability already proved"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential checks already landed"
+    },
+    {
+      "acceptance": "Verify codegen_cli --emit-smt on reports/witness_4pc.json parses cleanly with bitwuzla",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-004"
+  ]
+}
