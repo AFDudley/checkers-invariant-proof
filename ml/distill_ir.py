@@ -177,6 +177,17 @@ class Diagonal:
             return ((a << self._SHIFT_A[self.code]) | (b << self._SHIFT_B[self.code])) & MASK32
         return ((a >> self._SHIFT_A[self.code]) | (b >> self._SHIFT_B[self.code])) & MASK32
 
+    def diag_ray(self, bits: int) -> int:
+        """`Diagonal.rayOr`'s 7-step sliding union: `bits` shifted by this
+        diagonal once, twice, ..., seven times (the longest a board-spanning
+        diagonal ray can be), OR'd together."""
+        acc = 0
+        cur = bits
+        for _ in range(7):
+            cur = self.shift(cur)
+            acc |= cur
+        return acc & MASK32
+
 
 ALL_DIAGONALS = [Diagonal(0), Diagonal(1), Diagonal(2), Diagonal(3)]
 
@@ -276,6 +287,16 @@ class MShift(MaskExpr):
         return self.d.shift(self.e.eval(bm, wm, kg, white_turn, mid_jump, jumper_sq))
     def lean(self): return f".shift ({self.d.lean_ctor()}) ({self.e.lean()})"
     def to_json(self): return {"node": "shift", "dir": self.d.code, "e": self.e.to_json()}
+
+
+class MDiagRay(MaskExpr):
+    """`MaskExpr.diagRay`: `Diagonal.rayOr`'s 7-step sliding shift union of
+    `e` along diagonal `d`."""
+    def __init__(self, d: Diagonal, e: MaskExpr): self.d, self.e = d, e
+    def eval(self, bm, wm, kg, white_turn=False, mid_jump=False, jumper_sq=0):
+        return self.d.diag_ray(self.e.eval(bm, wm, kg, white_turn, mid_jump, jumper_sq))
+    def lean(self): return f".diagRay ({self.d.lean_ctor()}) ({self.e.lean()})"
+    def to_json(self): return {"node": "diagRay", "dir": self.d.code, "e": self.e.to_json()}
 
 
 # ---------------------------------------------------------------------------
@@ -389,6 +410,16 @@ class NotE(BitboardExpr):
         return not self.e.eval(bm, wm, kg, white_turn, mid_jump, jumper_sq)
     def lean(self): return f".notE ({self.e.lean()})"
     def to_json(self): return {"node": "notE", "e": self.e.to_json()}
+
+
+class PopcountOdd(BitboardExpr):
+    """`BitboardExpr.popcountOdd`: `popcount32 (e.eval ...) % 2 == 1`."""
+    def __init__(self, e: MaskExpr): self.e = e
+    def eval(self, bm, wm, kg, white_turn=False, mid_jump=False, jumper_sq=0):
+        ev = self.e.eval(bm, wm, kg, white_turn, mid_jump, jumper_sq)
+        return bin(ev).count("1") % 2 == 1
+    def lean(self): return f".popcountOdd ({self.e.lean()})"
+    def to_json(self): return {"node": "popcountOdd", "e": self.e.to_json()}
 
 
 class PolicyExpr:
@@ -529,6 +560,8 @@ def mask_from_json(d: dict) -> MaskExpr:
         return MNot(mask_from_json(d["e"]))
     if node == "shift":
         return MShift(_diagonal_from_code(d["dir"]), mask_from_json(d["e"]))
+    if node == "diagRay":
+        return MDiagRay(_diagonal_from_code(d["dir"]), mask_from_json(d["e"]))
     raise ValueError(f"unknown MaskExpr node: {node!r}")
 
 
@@ -552,6 +585,8 @@ def bexpr_from_json(d: dict) -> BitboardExpr:
         return OrE(bexpr_from_json(d["l"]), bexpr_from_json(d["r"]))
     if node == "notE":
         return NotE(bexpr_from_json(d["e"]))
+    if node == "popcountOdd":
+        return PopcountOdd(mask_from_json(d["e"]))
     raise ValueError(f"unknown BitboardExpr node: {node!r}")
 
 

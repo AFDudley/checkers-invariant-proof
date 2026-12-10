@@ -78,10 +78,26 @@ def Diagonal.shift (d : Diagonal) (b : BitVec 32) : BitVec 32 :=
   else
     ((b &&& d.maskA) >>> d.shiftAmtA) ||| ((b &&& d.maskB) >>> d.shiftAmtB)
 
+/-- `diagRay`'s 7-step sliding union: `b` shifted by `d` once, twice, ...,
+seven times (the longest a board-spanning diagonal ray can be), OR'd
+together. Each step reuses the previous step's `let`-bound result (never a
+fresh unshared copy of the whole shift chain per step), so the definition
+is linear in the number of steps. -/
+def Diagonal.rayOr (d : Diagonal) (b : BitVec 32) : BitVec 32 :=
+  let s1 := d.shift b
+  let s2 := d.shift s1
+  let s3 := d.shift s2
+  let s4 := d.shift s3
+  let s5 := d.shift s4
+  let s6 := d.shift s5
+  let s7 := d.shift s6
+  s1 ||| s2 ||| s3 ||| s4 ||| s5 ||| s6 ||| s7
+
 /--
 Typed bitmask sub-expression (`glossary.md` `bitboard-expr`, mask half):
 evaluates to a `BitVec 32` occupancy mask drawn from a `BoardState`, closed
-under bitwise combination and diagonal shift. Never a raw `Nat`/`String`
+under bitwise combination, diagonal shift, and multi-step diagonal ray
+union (`diagRay`, `Diagonal.rayOr`'s 7-step OR). Never a raw `Nat`/`String`
 board encoding — every leaf reads one of `BoardState`'s own `BitVec 32`
 fields (`jumperMask` reads the derived pinned-jumper bit, `0#32` when no
 jump is mid-sequence).
@@ -96,6 +112,7 @@ inductive MaskExpr where
   | or (l r : MaskExpr)
   | not (e : MaskExpr)
   | shift (d : Diagonal) (e : MaskExpr)
+  | diagRay (d : Diagonal) (e : MaskExpr)
 deriving DecidableEq, BEq, Repr
 
 /-- Total evaluation of a `MaskExpr` against a `BoardState`. -/
@@ -109,13 +126,14 @@ def MaskExpr.eval : MaskExpr → BoardState → BitVec 32
   | .or l r, s => eval l s ||| eval r s
   | .not e, s => ~~~(eval e s)
   | .shift d e, s => d.shift (eval e s)
+  | .diagRay d e, s => d.rayOr (eval e s)
 
 /--
 `bitboard-expr` (`glossary.md`): strict typed AST of Boolean predicates over
 a `BoardState`, built from `MaskExpr` masks via emptiness/subset tests,
-closed-width (`BitVec 6`) bounded popcount thresholds, local
-diagonal-neighborhood tests, and Boolean combinators. Compiles identically
-to Lean `bv_decide`, SMT-LIB2, and CUDA (`Codegen.lean`).
+closed-width (`BitVec 6`) bounded popcount thresholds, parity (`popcountOdd`)
+tests, local diagonal-neighborhood tests, and Boolean combinators. Compiles
+identically to Lean `bv_decide`, SMT-LIB2, and CUDA (`Codegen.lean`).
 -/
 inductive BitboardExpr where
   | isEmpty (e : MaskExpr)
@@ -127,6 +145,7 @@ inductive BitboardExpr where
   | andE (l r : BitboardExpr)
   | orE (l r : BitboardExpr)
   | notE (e : BitboardExpr)
+  | popcountOdd (e : MaskExpr)
 deriving DecidableEq, BEq, Repr
 
 /-- Total evaluation of a `BitboardExpr` against a `BoardState`. -/
@@ -140,6 +159,37 @@ def BitboardExpr.eval : BitboardExpr → BoardState → Bool
   | .andE l r, s => eval l s && eval r s
   | .orE l r, s => eval l s || eval r s
   | .notE e, s => !(eval e s)
+  | .popcountOdd e, s => (popcount32 (MaskExpr.eval e s)) % 2 == 1
+
+/-!
+## `Spec`: ground lemmas for the empty mask (`diagRay_zero`, `popcountOdd_zero`)
+
+Two closed, no-hypothesis sanity lemmas over the two constructors this
+pebble adds, each provable purely by unfolding `eval` and computing on the
+literal `0#32` mask — zero `sorry`, zero `native_decide`.
+-/
+namespace Spec
+
+private theorem rayOr_zero (d : Diagonal) : d.rayOr 0#32 = 0#32 := by
+  cases d <;> decide
+
+/-- `MaskExpr.diagRay` of the constant-zero mask evaluates to `0#32` on
+every board: `diagRay`'s 7-step shift union of an empty mask stays empty,
+since no shift of `0#32` can ever set a bit. -/
+theorem diagRay_zero (d : Diagonal) (s : BoardState) :
+    MaskExpr.eval (MaskExpr.diagRay d (MaskExpr.const 0#32)) s = 0#32 := by
+  simp [MaskExpr.eval, rayOr_zero]
+
+private theorem popcount32_zero : popcount32 0#32 = 0 := by decide
+
+/-- `BitboardExpr.popcountOdd` of the constant-zero mask evaluates to
+`false` on every board: the empty mask has `popcount32 = 0`, which is
+even. -/
+theorem popcountOdd_zero (s : BoardState) :
+    BitboardExpr.eval (BitboardExpr.popcountOdd (MaskExpr.const 0#32)) s = false := by
+  simp [BitboardExpr.eval, MaskExpr.eval, popcount32_zero]
+
+end Spec
 
 /-- `Diagonal` rendered as the matching 2-bit direction code
 (`northWest↦0`, `northEast↦1`, `southWest↦2`, `southEast↦3`) —

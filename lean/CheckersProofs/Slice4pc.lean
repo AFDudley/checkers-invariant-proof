@@ -445,6 +445,7 @@ private theorem maskEval_irrel_jumperSq (m : MaskExpr) (bm wm kg : BitVec 32) (t
   | or l r ihl ihr => simp [MaskExpr.eval, ihl, ihr]
   | not e ih => simp [MaskExpr.eval, ih]
   | shift d e ih => simp [MaskExpr.eval, ih]
+  | diagRay d e ih => simp [MaskExpr.eval, ih]
 
 private theorem eval_irrel_jumperSq (e : BitboardExpr) (bm wm kg : BitVec 32) (t : Side) (j : BitVec 5) :
     e.eval { blackMen := bm, whiteMen := wm, kings := kg, turn := t, midJump := false, jumperSq := j }
@@ -454,6 +455,7 @@ private theorem eval_irrel_jumperSq (e : BitboardExpr) (bm wm kg : BitVec 32) (t
   | isSubset l r => simp [BitboardExpr.eval, maskEval_irrel_jumperSq]
   | popcountAtMost b m => simp [BitboardExpr.eval, maskEval_irrel_jumperSq]
   | adjacent d l r => simp [BitboardExpr.eval, maskEval_irrel_jumperSq]
+  | popcountOdd m => simp [BitboardExpr.eval, maskEval_irrel_jumperSq]
   | isMidJump => rfl
   | isBlackTurn => rfl
   | andE l r ihl ihr => simp [BitboardExpr.eval, ihl, ihr]
@@ -739,6 +741,7 @@ def MaskExpr.astSize : MaskExpr → Nat
   | .blackMask | .whiteMask | .kingsMask | .jumperMask | .const _ => 1
   | .and l r | .or l r => 1 + MaskExpr.astSize l + MaskExpr.astSize r
   | .not e | .shift _ e => 1 + MaskExpr.astSize e
+  | .diagRay _ e => 1 + MaskExpr.astSize e
 
 /-- Size of a `BitboardExpr` AST, same convention. -/
 partial def BitboardExpr.astSize : BitboardExpr → Nat
@@ -749,6 +752,7 @@ partial def BitboardExpr.astSize : BitboardExpr → Nat
   | .andE l r | .orE l r => 1 + BitboardExpr.astSize l + BitboardExpr.astSize r
   | .notE e => 1 + BitboardExpr.astSize e
   | .isMidJump | .isBlackTurn => 1
+  | .popcountOdd e => 1 + MaskExpr.astSize e
 
 /-- Size of a `PolicyExpr` AST, same convention. -/
 partial def PolicyExpr.astSize : PolicyExpr → Nat

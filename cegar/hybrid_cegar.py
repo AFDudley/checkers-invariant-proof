@@ -235,6 +235,17 @@ def _diagonal_shift_vec(code: int, bits: np.ndarray) -> np.ndarray:
     return ((a >> np.uint32(_SHIFT_A[code])) | (b >> np.uint32(_SHIFT_B[code]))) & MASK32
 
 
+def _diagonal_ray_vec(code: int, bits: np.ndarray) -> np.ndarray:
+    """`Diagonal.rayOr`'s 7-step sliding union, vectorized: `bits` shifted by
+    `code` once, twice, ..., seven times, OR'd together."""
+    acc = np.zeros(bits.shape, dtype=np.uint32)
+    cur = bits
+    for _ in range(7):
+        cur = _diagonal_shift_vec(code, cur)
+        acc = acc | cur
+    return acc & MASK32
+
+
 def eval_mask_vec(node: dict, bm: np.ndarray, wm: np.ndarray, kg: np.ndarray) -> np.ndarray:
     t = node["node"]
     if t == "blackMask":
@@ -255,6 +266,8 @@ def eval_mask_vec(node: dict, bm: np.ndarray, wm: np.ndarray, kg: np.ndarray) ->
         return (~eval_mask_vec(node["e"], bm, wm, kg)) & MASK32
     if t == "shift":
         return _diagonal_shift_vec(node["dir"], eval_mask_vec(node["e"], bm, wm, kg))
+    if t == "diagRay":
+        return _diagonal_ray_vec(node["dir"], eval_mask_vec(node["e"], bm, wm, kg))
     raise ValueError(f"unknown MaskExpr node: {t!r}")
 
 
@@ -291,6 +304,9 @@ def eval_bexpr_vec(node: dict, bm: np.ndarray, wm: np.ndarray, kg: np.ndarray) -
         return eval_bexpr_vec(node["l"], bm, wm, kg) | eval_bexpr_vec(node["r"], bm, wm, kg)
     if t == "notE":
         return ~eval_bexpr_vec(node["e"], bm, wm, kg)
+    if t == "popcountOdd":
+        ev = eval_mask_vec(node["e"], bm, wm, kg)
+        return (_popcount32(ev) % 2) == 1
     raise ValueError(f"unknown BitboardExpr node: {t!r}")
 
 

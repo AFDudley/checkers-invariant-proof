@@ -79,6 +79,61 @@ def Diagonal.toCudaShiftOf (d : Diagonal) (inner : String) : String :=
   let op := if d.shiftLeft then "<<" else ">>"
   s!"((({inner} & {mA}) {op} {d.shiftAmtA}u) | (({inner} & {mB}) {op} {d.shiftAmtB}u))"
 
+/-- `(bvor e1 (bvor e2 (... en)))`, or `#x00000000` for the empty list --
+`orAll`'s bitvector analogue, needed by `Diagonal.rayDefineFun` below. -/
+def bvOrAll : List String → String
+  | [] => "#x00000000"
+  | [x] => x
+  | x :: rest => s!"(bvor {x} {bvOrAll rest})"
+
+/-- `d`'s 7-step `rayOr` sliding union (`Invariant.lean`'s `Diagonal.rayOr`)
+rendered as a `define-fun` named `name` over a free `BitVec 32` parameter
+`b`: a `let`-chain of 7 once-computed intermediate shifts, each referenced
+by name both by the next step's shift and by the final `bvor` reduction,
+so the term stays linear in the number of steps. Textually re-substituting
+`b`'s own (already large) sub-expression at each of the 7 levels instead --
+`d.toSmtShiftOf` embeds its `inner` argument twice -- would double the
+term's size per step, `2^7` by the 7th. -/
+def Diagonal.rayDefineFun (d : Diagonal) (name : String) : String :=
+  let names := (List.range 7).map fun i => s!"s{i + 1}"
+  let opens := (names.foldl (fun (acc : String × String) n =>
+      (acc.1 ++ s!"(let (({n} {d.toSmtShiftOf acc.2})) ", n)) ("", "b")).1
+  let body := bvOrAll names
+  let closes := String.join (List.replicate names.length ")")
+  s!"(define-fun {name} ((b (_ BitVec 32))) (_ BitVec 32) {opens}{body}{closes})\n"
+
+/-- `d`'s `define-fun` name, as wired by `MaskExpr.toSmtB`'s `.diagRay`
+case and emitted by `diagRayDefineFuns` into every `obligationPreamble`. -/
+def Diagonal.raySmtFnName : Diagonal → String
+  | .northWest => "diagRayNW"
+  | .northEast => "diagRayNE"
+  | .southWest => "diagRaySW"
+  | .southEast => "diagRaySE"
+
+/-- All four diagonals' `rayDefineFun`s, concatenated for
+`obligationPreamble`. -/
+def diagRayDefineFuns : String :=
+  String.join
+    [ Diagonal.northWest.rayDefineFun Diagonal.northWest.raySmtFnName
+    , Diagonal.northEast.rayDefineFun Diagonal.northEast.raySmtFnName
+    , Diagonal.southWest.rayDefineFun Diagonal.southWest.raySmtFnName
+    , Diagonal.southEast.rayDefineFun Diagonal.southEast.raySmtFnName
+    ]
+
+/-- `d`'s 7-step `rayOr` sliding union rendered as a C++/CUDA GNU
+statement-expression loop (`({ ... })`) over `inner`: the loop re-derives
+`d.shift` seven times at runtime rather than unrolling seven nested calls
+textually. Never exercised by any committed `MaskExpr`/`BitboardExpr`
+constant in `validStateObligation` or the compiled transition tables, so
+adding this case changes nothing in the committed `checkers_ir.cuh` (zero
+`ir_sha256` churn). -/
+def Diagonal.toCudaRayOf (d : Diagonal) (inner : String) : String :=
+  "({ uint32_t checkers_ray_cur = " ++ inner ++ "; uint32_t checkers_ray_acc = 0u; " ++
+  "for (int checkers_ray_i = 0; checkers_ray_i < 7; ++checkers_ray_i) { " ++
+  "checkers_ray_cur = " ++ d.toCudaShiftOf "checkers_ray_cur" ++ "; " ++
+  "checkers_ray_acc |= checkers_ray_cur; } " ++
+  "checkers_ray_acc; })"
+
 /-- 32-bit popcount as a `define-fun` over a sum-of-extracted-bits network
 (pure `QF_BV`). -/
 def popcount32DefineFun : String :=
@@ -89,6 +144,21 @@ def popcount32DefineFun : String :=
     | [x] => x
     | x :: rest => s!"(bvadd {x} {fold rest})"
   s!"(define-fun popcount32 ((b (_ BitVec 32))) (_ BitVec 32) {fold bits})"
+
+/-- Parity of `popcount32 b` (`popcount32 b % 2 == 1`) as a `define-fun`
+over `b` directly, via a 31-`bvxor`-gate fold of `b`'s 32 individual bits
+(`(_ extract i i)`) rather than computing the full `popcount32`
+sum-of-extracted-bits adder network and comparing its low bit -- both
+compute the same parity, but the `bvxor` fold needs no carry/adder gates
+at all. -/
+def popcountOddDefineFun : String :=
+  let bits := (List.range 32).map fun i =>
+    s!"((_ extract {i} {i}) b)"
+  let rec fold : List String → String
+    | [] => "#b0"
+    | [x] => x
+    | x :: rest => s!"(bvxor {x} {fold rest})"
+  s!"(define-fun popcountOdd ((b (_ BitVec 32))) Bool (= {fold bits} #b1))"
 
 /-- Render an SMT-LIB2 `define-fun` from a parameter list, return type, and
 body text. -/
@@ -163,6 +233,7 @@ partial def MaskExpr.toSmtB (b : BoardSmtTerms) : MaskExpr → String
   | .or l r => s!"(bvor {l.toSmtB b} {r.toSmtB b})"
   | .not e => s!"(bvnot {e.toSmtB b})"
   | .shift d e => d.toSmtShiftOf (e.toSmtB b)
+  | .diagRay d e => s!"({d.raySmtFnName} {e.toSmtB b})"
 
 /-- `MaskExpr` compiled to a C++/CUDA `uint32_t`-valued expression over
 `blackMen`/`whiteMen`/`kings`/`midJump`/`jumperSq`. -/
@@ -176,6 +247,7 @@ partial def MaskExpr.toCuda : MaskExpr → String
   | .or l r => s!"({l.toCuda} | {r.toCuda})"
   | .not e => s!"(~{e.toCuda})"
   | .shift d e => d.toCudaShiftOf e.toCuda
+  | .diagRay d e => d.toCudaRayOf e.toCuda
 
 /-- `BitboardExpr` compiled to an SMT-LIB2 `QF_BV` Boolean term over `b`'s
 board terms. -/
@@ -190,6 +262,7 @@ partial def BitboardExpr.toSmtB (b : BoardSmtTerms) : BitboardExpr → String
   | .andE l r => s!"(and {l.toSmtB b} {r.toSmtB b})"
   | .orE l r => s!"(or {l.toSmtB b} {r.toSmtB b})"
   | .notE e => s!"(not {e.toSmtB b})"
+  | .popcountOdd e => s!"(popcountOdd {e.toSmtB b})"
 
 /-- `BitboardExpr` compiled to a C++/CUDA `bool`-valued expression. -/
 partial def BitboardExpr.toCuda : BitboardExpr → String
@@ -202,6 +275,7 @@ partial def BitboardExpr.toCuda : BitboardExpr → String
   | .andE l r => s!"({l.toCuda} && {r.toCuda})"
   | .orE l r => s!"({l.toCuda} || {r.toCuda})"
   | .notE e => s!"(!{e.toCuda})"
+  | .popcountOdd e => s!"((checkers_popcount32({e.toCuda}) & 1u) == 1u)"
 
 /-- `BitboardExpr` compiled to a standalone C++/CUDA host+device boolean
 function. Signature uses `whiteTurn` (matching `CheckersBoardState`), never
@@ -819,7 +893,8 @@ def sharedDefineFuns (h : HybridProof) : String :=
     ]
 
 def obligationPreamble (h : HybridProof) : String :=
-  "(set-logic QF_BV)\n" ++ popcount32DefineFun ++ "\n" ++ sharedDefineFuns h ++ "\n"
+  "(set-logic QF_BV)\n" ++ popcount32DefineFun ++ "\n" ++ popcountOddDefineFun ++ "\n" ++
+  diagRayDefineFuns ++ sharedDefineFuns h ++ "\n"
 
 def freeBoardDecls : String :=
   "(declare-const blackMen (_ BitVec 32))\n" ++
@@ -968,6 +1043,7 @@ partial def decodeMaskExpr (j : Lean.Json) : Except String MaskExpr := do
   | "or" => pure (.or (← decodeMaskExpr (← j.getObjVal? "l")) (← decodeMaskExpr (← j.getObjVal? "r")))
   | "not" => pure (.not (← decodeMaskExpr (← j.getObjVal? "e")))
   | "shift" => pure (.shift (← decodeDiagonal (← j.getObjVal? "d")) (← decodeMaskExpr (← j.getObjVal? "e")))
+  | "diagRay" => pure (.diagRay (← decodeDiagonal (← j.getObjVal? "d")) (← decodeMaskExpr (← j.getObjVal? "e")))
   | tag => throw s!"invalid MaskExpr tag: {tag}"
 
 partial def decodeBitboardExpr (j : Lean.Json) : Except String BitboardExpr := do
@@ -984,6 +1060,7 @@ partial def decodeBitboardExpr (j : Lean.Json) : Except String BitboardExpr := d
   | "andE" => pure (.andE (← decodeBitboardExpr (← j.getObjVal? "l")) (← decodeBitboardExpr (← j.getObjVal? "r")))
   | "orE" => pure (.orE (← decodeBitboardExpr (← j.getObjVal? "l")) (← decodeBitboardExpr (← j.getObjVal? "r")))
   | "notE" => pure (.notE (← decodeBitboardExpr (← j.getObjVal? "e")))
+  | "popcountOdd" => pure (.popcountOdd (← decodeMaskExpr (← j.getObjVal? "e")))
   | tag => throw s!"invalid BitboardExpr tag: {tag}"
 
 partial def decodePolicyExpr (j : Lean.Json) : Except String PolicyExpr := do
