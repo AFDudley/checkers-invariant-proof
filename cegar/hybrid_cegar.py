@@ -19,8 +19,9 @@ Pipeline:
      consumes -- the one place `select_vec` below resolves move-legality-
      dependent `PolicyExpr` combinators without a second move generator.
   2. Load every P10 per-material-stratum candidate's real `BitboardExpr`
-     `F` from `reports/distill_4pc.json` (`ml.distill_ir`'s
-     `bexpr_from_json`, the exact inverse of the `to_json` P10 committed),
+     `F` AST dict from `reports/distill_4pc.json` (`lean/CheckersSynth/
+     Emit.lean`'s `bitboardExprToAstJson`, loaded via plain `json.loads`
+     -- never a Python object reconstruction of the same AST),
      conjoin it with an exact `(black_men, black_kings, white_men,
      white_kings)` material predicate for that candidate's own stratum
      (`_material_exact_json`) so sibling strata at the same piece count
@@ -49,8 +50,9 @@ Pipeline:
      `BitboardExpr` conditions, and the move-legality-dependent
      `firstLegalJump`/`firstLegalMoveFrom`/`orElse` Skolem combinators
      resolved against the `--dump-legal` bitset -- every real shape
-     `ml.distill_ir.build_policy` emits, never a `policy_supported=False`
-     skip), to `cpp/cegar/cegar_close` (compiled from
+     `lean/CheckersSynth/Viper.lean`'s VIPER policy synthesizer emits,
+     never a `policy_supported=False` skip), to `cpp/cegar/cegar_close`
+     (compiled from
      `cpp/cegar/cegar_close.cpp`): a SINGLE invocation that builds the
      origin-tagged full-turn-move CSR ONCE over every `(board, turn)` state
      (`cpp/retrograde/board_rank.hpp`'s `generateFullTurnSuccessorsTagged`,
@@ -107,11 +109,11 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import ml.distill_ir as di  # noqa: E402  real P10 BitboardExpr/PolicyExpr IR
+import ml.distill_ir as di  # noqa: E402  shared `init_bridge`/`run_synth_cli` subprocess plumbing
 
 CLS_UNKNOWN, CLS_WIN, CLS_LOSS = 0, 1, 2
 
-CROSS_CHECK_SAMPLE = 5_000      # per-candidate random boards cross-checking vectorized vs. scalar eval
+CROSS_CHECK_SAMPLE = 5_000      # per-candidate random boards cross-checking vectorized vs. Lean eval
 CEGAR_CLOSE_SRC = ROOT / "cpp" / "cegar" / "cegar_close.cpp"
 MAX_REFINE_PASSES = 20          # bound on atom-refinement attempts per candidate (see refine_f_atoms)
 
@@ -210,7 +212,8 @@ def load_legal_bits(path: Path, num_boards: int) -> np.ndarray:
 
 # ---------------------------------------------------------------------------
 # Stage 2: vectorized MaskExpr/BitboardExpr/PolicyExpr interpreter, cross-
-# checked against the canonical scalar `ml.distill_ir` objects on a real
+# checked against the REAL Lean `CheckersCore.BitboardExpr.eval`/
+# `PolicyExpr.select` (`lake exe synth_cli --eval-check`) on a real
 # random sample every run. Covers the FULL spatial grammar (`const`/`and`/
 # `or`/`not`/`shift` masks; `adjacent`/`isMidJump`/`isBlackTurn` bexprs) --
 # every node `reports/distill_4pc.json`'s real candidates and
@@ -317,11 +320,12 @@ def eval_bexpr_vec(node: dict, bm: np.ndarray, wm: np.ndarray, kg: np.ndarray) -
 
 def policy_is_supported(node: dict) -> bool:
     """Recognizes the FULL `PolicyExpr` combinator grammar
-    `ml.distill_ir.policy_from_json` accepts: `choose`/`ite` (used by the
-    committed Lean fortress policy) and the move-legality-dependent Skolem
-    combinators `firstLegalJump`/`firstLegalMoveFrom`/`orElse`
-    `ml.distill_ir.build_policy` emits for every per-material-stratum
-    candidate -- `select_vec` below resolves every one of these against
+    `CheckersCore.Invariant`'s `decodePolicyExpr` accepts: `choose`/`ite`
+    (used by the committed Lean fortress policy) and the move-legality-
+    dependent Skolem combinators `firstLegalJump`/`firstLegalMoveFrom`/
+    `orElse` `lean/CheckersSynth/Viper.lean`'s VIPER synthesizer emits for
+    every per-material-stratum candidate -- `select_vec` below resolves
+    every one of these against
     the real `--dump-legal` CSR-derived legality bitset, never a guess."""
     t = node["node"]
     if t == "choose":
@@ -398,12 +402,14 @@ def select_vec(node: dict, bm: np.ndarray, wm: np.ndarray, kg: np.ndarray, legal
                cache: dict | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Vectorized `PolicyExpr.select` over the FULL grammar `choose`/`ite`/
     `firstLegalJump`/`firstLegalMoveFrom`/`orElse` -- same semantics as
-    `ml.distill_ir.PolicyExpr.select`, never a second AST shape. The three
+    `CheckersCore.Invariant`'s `PolicyExpr.select` (cross-checked against
+    the real Lean evaluator via `lake exe synth_cli --eval-check` above),
+    never a second AST shape. The three
     move-legality-dependent combinators are memoized in `cache` (keyed by
     their own JSON shape): `firstLegalJump`/`firstLegalMoveFrom` are pure
     functions of the board data alone (no candidate-specific parameters),
     so every candidate sharing a sub-expression (e.g. every stratum's
-    `build_policy` chain tries all 4 `firstLegalMoveFrom` directions)
+    VIPER-synthesized chain tries all 4 `firstLegalMoveFrom` directions)
     reuses the one real computation rather than repeating it."""
     t = node["node"]
     if t == "choose":
@@ -504,6 +510,13 @@ def _and_e(*parts: dict) -> dict:
     return node
 
 
+def _or_e(*parts: dict) -> dict:
+    node = parts[-1]
+    for p in reversed(parts[:-1]):
+        node = {"node": "orE", "l": p, "r": node}
+    return node
+
+
 def _not_e(e: dict) -> dict:
     return {"node": "notE", "e": e}
 
@@ -530,8 +543,8 @@ def build_stratum_atoms(bm: np.ndarray, wm: np.ndarray, kg: np.ndarray
     reach (`CheckersCore.Invariant`'s 7-step `Diagonal.rayOr` sliding
     union), `popcountOdd` opposition-parity predicates, and 2-hop 3-body
     `(attacker, victim, landing)` capture-threat predicates built from the
-    `adjacent` constructor -- the same geometry `ml.distill_ir`'s
-    `capture_threat_atoms` uses for P10 synthesis, distinct from the
+    `adjacent` constructor -- the same geometry `lean/CheckersSynth/
+    Relational.lean`'s `captureThreatAtom` uses for P10 synthesis, distinct from the
     victim-gated `whiteJump1Ply`/`blackJump1Ply` atoms above (those
     restrict to attackers that actually have a victim at the exact shift;
     this is the plain existential `Adjacent` relation conjoined with an
@@ -631,7 +644,7 @@ def build_stratum_atoms(bm: np.ndarray, wm: np.ndarray, kg: np.ndarray
         atoms.append((f"popcountEven({pname})", ~odd, _not_e(odd_j)))
 
     # 2-hop 3-body `(attacker, victim, landing)` capture-threat atoms,
-    # matching `ml.distill_ir.capture_threat_atoms`'s geometry exactly:
+    # matching `lean/CheckersSynth/Relational.lean`'s `captureThreatAtom`'s geometry exactly:
     # `adjacent(d, attacker, victim)` conjoined with the landing square two
     # `shift`s past the attacker being unconditionally empty.
     for d in range(4):
@@ -961,20 +974,29 @@ def cegis_close_stratum(cand_id: str, f_json: dict, pi_json: dict, *, seed: int,
                 break
             refined_json, refined_board = next_json, next_board
 
-    # Cross-check vectorized `eval_bexpr_vec` & `select_vec` against canonical
-    # scalar `ml.distill_ir` AST objects on a random sample every run.
+    # Cross-check vectorized `eval_bexpr_vec` & `select_vec` against the REAL
+    # Lean `CheckersCore.BitboardExpr.eval`/`PolicyExpr.select` semantics via
+    # `lake exe synth_cli --eval-check` (`di.run_synth_cli`) -- never a
+    # second Python scalar AST mirror of the same evaluator (`ml.distill_ir`'s
+    # own scalar `BitboardExpr`/`PolicyExpr` classes are gone).
     rng = np.random.default_rng(seed)
     sample = rng.integers(0, num_boards, size=min(CROSS_CHECK_SAMPLE, num_boards))
-    f_obj = di.bexpr_from_json(refined_json)
-    pi_obj = di.policy_from_json(best_pi_json)
-    for i in sample.tolist():
-        bmv, wmv, kgv = int(bm[i]), int(wm[i]), int(kg[i])
-        if bool(refined_board[i]) != f_obj.eval(bmv, wmv, kgv):
-            raise RuntimeError(f"candidate {cand_id}: vectorized/scalar BitboardExpr.eval mismatch at board {i}")
-        sf, sd, sj = pi_obj.select(bmv, wmv, kgv)
+    boards_req = [
+        {"blackMen": int(bm[i]), "whiteMen": int(wm[i]), "kings": int(kg[i]),
+         "turn": "black", "midJump": False, "jumperSq": 0}
+        for i in sample.tolist()
+    ]
+    eval_out = di.run_synth_cli("eval-check", {
+        "fortress": refined_json, "policy": best_pi_json, "boards": boards_req,
+    })
+    fortress_evals = eval_out["fortress_evals"]
+    policy_moves = eval_out["policy_moves"]
+    for pos, i in enumerate(sample.tolist()):
+        if bool(refined_board[i]) != bool(fortress_evals[pos]):
+            raise RuntimeError(f"candidate {cand_id}: vectorized/Lean BitboardExpr.eval mismatch at board {i}")
         vec_move = (int(chosen_from[i]), int(chosen_dir[i]), int(chosen_jump[i]))
-        if (sf, sd, 1 if sj else 0) != vec_move:
-            raise RuntimeError(f"candidate {cand_id}: vectorized/scalar PolicyExpr.select mismatch at board {i}")
+        if tuple(policy_moves[pos]) != vec_move:
+            raise RuntimeError(f"candidate {cand_id}: vectorized/Lean PolicyExpr.select mismatch at board {i}")
 
     print(
         f"  [cegis] {cand_id} (pc={material_stratum['piece_count']}): "
@@ -1242,11 +1264,11 @@ def main() -> int:
     return 0
 
 
-def wrap_fortress_for_alternating_closure(f_obj: di.BitboardExpr) -> di.BitboardExpr:
-    """`chk-f8f`: wraps a per-board, turn/midJump-agnostic candidate `F` into
-    the exact fortress the `alternating-closure` SMT obligations (single
-    atomic-hop `Step`, full `(bm, wm, kg, turn, midJump, jumperSq)` state
-    space) need:
+def wrap_fortress_for_alternating_closure(f_json: dict) -> dict:
+    """`chk-f8f`: wraps a per-board, turn/midJump-agnostic candidate `F` AST
+    dict into the exact fortress the `alternating-closure` SMT obligations
+    (single atomic-hop `Step`, full `(bm, wm, kg, turn, midJump, jumperSq)`
+    state space) need:
 
         orE(andE(notE(isMidJump), F_active),
             andE(notE(isBlackTurn), andE(notE(isMidJump), isEmpty(whiteMask))))
@@ -1262,13 +1284,17 @@ def wrap_fortress_for_alternating_closure(f_obj: di.BitboardExpr) -> di.Bitboard
     material-sliced board rank exists for (`cpp/retrograde/board_rank.hpp`
     excludes degenerate one-side-zero boards from its dense index), so it
     can never be a `tablebase` member either -- only this explicit
-    disjunct can cover it."""
-    active = di.AndE(di.NotE(di.IsMidJump()), f_obj)
-    won_terminal = di.AndE(
-        di.NotE(di.IsBlackTurn()),
-        di.AndE(di.NotE(di.IsMidJump()), di.IsEmpty(di.MWhite())),
+    disjunct can cover it. Operates on pure `CheckersCore.BitboardExpr` AST
+    dicts throughout (`ml.distill_ir`'s scalar `BitboardExpr` classes are
+    gone) -- `write_witness` below renders the final `.lean` string via
+    `lake exe synth_cli --eval-check`, never a second Python `.lean()`
+    pretty-printer."""
+    active = _and_e(_not_e({"node": "isMidJump"}), f_json)
+    won_terminal = _and_e(
+        _not_e({"node": "isBlackTurn"}),
+        _and_e(_not_e({"node": "isMidJump"}), _is_empty({"node": "whiteMask"})),
     )
-    return di.OrE(active, won_terminal)
+    return _or_e(active, won_terminal)
 
 
 def write_witness(path: Path, prepared: dict, close_result: dict, point: dict, *,
@@ -1277,9 +1303,11 @@ def write_witness(path: Path, prepared: dict, close_result: dict, point: dict, *
     """Serializes the EXACT closed `(F, pi, T, start_state)` witness for the
     chosen 4-piece Pareto point."""
     f_json_active, pi_json = prepared["f_json"], prepared["pi_json"]
-    f_obj = wrap_fortress_for_alternating_closure(di.bexpr_from_json(f_json_active))
-    f_json = f_obj.to_json()
-    pi_obj = di.policy_from_json(pi_json)
+    f_json = wrap_fortress_for_alternating_closure(f_json_active)
+    # Render the final `.lean` source via the REAL Lean pretty-printer
+    # (`lake exe synth_cli --eval-check`'s `fortress_lean`/`policy_lean`),
+    # never a second Python `.lean()` string builder.
+    lean_strs = di.run_synth_cli("eval-check", {"fortress": f_json, "policy": pi_json, "boards": []})
     start_state = _find_single_root_start(slices, prepared["material_stratum"], prepared["f_board"], bm, wm, kg)
     witness = {
         "description": (
@@ -1292,8 +1320,8 @@ def write_witness(path: Path, prepared: dict, close_result: dict, point: dict, *
         "material_stratum": prepared["material_stratum"],
         "witness_piece_count": point["witness_piece_count"],
         "covers_canonical_opening": point["covers_canonical_opening"],
-        "fortress_expr": {"lean": f_obj.lean(), "ast": f_json},
-        "policy_expr": {"lean": pi_obj.lean(), "ast": pi_json},
+        "fortress_expr": {"lean": lean_strs["fortress_lean"], "ast": f_json},
+        "policy_expr": {"lean": lean_strs["policy_lean"], "ast": pi_json},
         "tablebase": close_result["closing_T"],
         "certified_lower_strata": lower_certified,
         "lower_stratum_hits": point["lower_stratum_hits"],

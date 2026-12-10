@@ -1472,6 +1472,70 @@ def check_smt_cert(root: Path) -> None:
     pass_("smt_cert_hardened")
 
 
+
+# --- chk-7d3 synth-viper validator: `lean/CheckersSynth`'s `synth_cli`
+# builds and self-tests clean, `ml/distill_ir.py` no longer defines any
+# duplicated Python `MaskExpr`/`BitboardExpr`/`PolicyExpr` AST evaluator,
+# the committed `reports/distill_4pc.json` carries real VIPER-weighted/
+# attention-edge/NN-policy/lean-validated provenance, and the existing
+# `sfe-distill` hardened validator still passes against that same report
+# (never a second, independently-drifting copy of those checks). ---------
+SYNTH_VIPER_BANNED_RE = [
+    r"^\s*class\s+MaskExpr\b",
+    r"^\s*class\s+BitboardExpr\b",
+    r"^\s*class\s+PolicyExpr\b",
+    r"^\s*def\s+bexpr_from_json\s*\(",
+    r"^\s*def\s+validate_in_lean\s*\(",
+]
+
+def check_synth_viper(root: Path) -> None:
+    build = subprocess.run(
+        ["lake", "build", "CheckersSynth", "synth_cli"],
+        cwd=root / "lean", capture_output=True, text=True,
+    )
+    if build.returncode != 0:
+        fail("synth_cli_ok", (build.stdout + build.stderr)[-800:])
+    else:
+        self_test = subprocess.run(
+            ["lake", "exe", "synth_cli", "--self-test"],
+            cwd=root / "lean", capture_output=True, text=True,
+        )
+        if self_test.returncode != 0 or "self-test ok" not in self_test.stdout:
+            fail("synth_cli_ok", (self_test.stdout + self_test.stderr)[-800:])
+        else:
+            pass_("synth_cli_ok", self_test.stdout.strip())
+
+    distill_ir_path = root / "ml" / "distill_ir.py"
+    if not distill_ir_path.exists():
+        fail("python_ast_deleted", "missing ml/distill_ir.py")
+    else:
+        distill_ir_txt = distill_ir_path.read_text(encoding="utf-8")
+        hits = [pat for pat in SYNTH_VIPER_BANNED_RE if re.search(pat, distill_ir_txt, re.M)]
+        if hits:
+            fail("python_ast_deleted", f"ml/distill_ir.py still defines a duplicated AST evaluator: {hits}")
+        else:
+            pass_("python_ast_deleted", "zero duplicated MaskExpr/BitboardExpr/PolicyExpr evaluators")
+
+    distill_json_path = root / "reports" / "distill_4pc.json"
+    report_fields = ("viper_weighted", "attention_edges_used", "nn_policy_distilled", "lean_validated")
+    if not distill_json_path.exists():
+        for field in report_fields:
+            fail(field, "missing reports/distill_4pc.json")
+    else:
+        try:
+            distill = json.loads(distill_json_path.read_text(encoding="utf-8"))
+        except Exception as e:
+            for field in report_fields:
+                fail(field, f"invalid JSON in reports/distill_4pc.json: {e}")
+        else:
+            for field in report_fields:
+                if distill.get(field) is True:
+                    pass_(field)
+                else:
+                    fail(field, f"reports/distill_4pc.json {field}={distill.get(field)!r} != true")
+
+    check_sfe_distill(root)
+
 # --- Always-on Stratum 0 checks ----------------------------------------------
 inv_path = root / ".exophial" / "invariants.ir.json"
 glossary_path = root / "glossary.md"
@@ -1705,6 +1769,8 @@ elif target == "full-4pc-cert":
     check_full_4pc_cert(root)
 elif target == "smt-cert":
     check_smt_cert(root)
+elif target == "synth-viper":
+    check_synth_viper(root)
 elif target == "arch-selfcheck":
     ir_sha = current_ir_sha256()
     if not ir_sha:

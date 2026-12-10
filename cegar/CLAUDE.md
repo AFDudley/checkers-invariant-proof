@@ -4,9 +4,11 @@
 `cpp/retrograde/solve_tb.cu`'s real host-backend retrograde solve (asserting
 the re-solve reproduces the committed `reports/slices_4pc.json` exactly),
 loads every P10 `distilled_latent_*` candidate's real `BitboardExpr`
-`F`/`PolicyExpr` pi from `reports/distill_4pc.json` (`ml/distill_ir.py`'s
-`bexpr_from_json`/`policy_from_json`, the exact inverse of the `to_json` P10
-committed), and CEGAR-refines each against the exact retrograde oracle.
+`F`/`PolicyExpr` pi AST dicts directly from `reports/distill_4pc.json`
+(`lean/CheckersSynth/Emit.lean`'s `bitboardExprToAstJson`/
+`policyExprToAstJson`, loaded via plain `json.loads` -- no Python AST
+reconstruction of either), and CEGAR-refines each against the exact
+retrograde oracle.
 
 All full-turn move generation lives in `cpp/cegar/cegar_close.cpp` (compiled
 and run once per `hybrid_cegar.py` invocation): it builds a flat origin-tagged
@@ -17,9 +19,10 @@ CEGAR fixpoint as pure array arithmetic over that one CSR -- zero Python-side
 move generation anywhere in this pipeline. `hybrid_cegar.py`'s own job is
 strictly to evaluate each candidate's real `BitboardExpr`/`PolicyExpr` (the
 thing under test) over every board via a vectorized interpreter
-(`eval_bexpr_vec`/`select_vec`, cross-checked against the scalar `.eval`/
-`.select` on a real random sample every run) and hand the resulting
-membership/move arrays to `cegar_close`.
+(`eval_bexpr_vec`/`select_vec`, cross-checked against the REAL Lean
+`CheckersCore.BitboardExpr.eval`/`PolicyExpr.select` via
+`lake exe synth_cli --eval-check` on a real random sample every run) and hand
+the resulting membership/move arrays to `cegar_close`.
 
 - **True loss** (`F` claims a board safe but a real state on it is a forced
   loss for Black) strengthens `F` by excluding the board — exhaustive and

@@ -471,7 +471,7 @@ class PieceHypergraphLayer(nn.Module):
         self.norm = nn.LayerNorm(d)
 
     def forward(self, h: torch.Tensor, e: torch.Tensor, g: torch.Tensor,
-                mask: torch.Tensor, pair_mask: torch.Tensor) -> torch.Tensor:
+                mask: torch.Tensor, pair_mask: torch.Tensor, return_gate: bool = False):
         # h: (B, 4, d), e: (B, 4, 4, d), g: (B, d), mask: (B, 4), pair_mask: (B, 4, 4)
         hi = h.unsqueeze(2).expand(-1, -1, MAX_PIECES, -1)
         hj = h.unsqueeze(1).expand(-1, MAX_PIECES, -1, -1)
@@ -489,7 +489,14 @@ class PieceHypergraphLayer(nn.Module):
         g_exp = g.unsqueeze(1).expand(-1, MAX_PIECES, -1)
         upd = F.silu(self.upd_fc(torch.cat([h, msg_sum, msg_max, g_exp], dim=-1)))
         out = self.norm(h + upd)
-        return out * mask.unsqueeze(-1)
+        out = out * mask.unsqueeze(-1)
+        if return_gate:
+            # `ml.train_az_sae.batched_export_distill`'s attention-edge export:
+            # the per-pair attention gate and message norm THIS layer computed,
+            # zero new parameters/weights -- same `gate`/`wmsg` tensors `out`
+            # itself was already built from, just also handed back.
+            return out, gate.squeeze(-1), wmsg.norm(dim=-1)
+        return out
 
 
 class PieceHypergraphAZ(nn.Module):
@@ -522,15 +529,27 @@ class PieceHypergraphAZ(nn.Module):
         self.register_buffer("_not_eye", ~eye, persistent=False)
 
     def _encode_nodes(self, nf: torch.Tensor, nm: torch.Tensor,
-                      gf: torch.Tensor, ef: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+                      gf: torch.Tensor, ef: torch.Tensor, *, collect_gates: bool = False):
         mask_f = nm.to(nf.dtype)
         pair_mask = (nm.unsqueeze(2) & nm.unsqueeze(1) & self._not_eye.unsqueeze(0)).to(nf.dtype)
         h = F.silu(self.node_embed(nf)) * mask_f.unsqueeze(-1)
         g = F.silu(self.glob_embed(gf))
         e = F.silu(self.edge_embed(ef)) * pair_mask.unsqueeze(-1)
+        if not collect_gates:
+            for layer in self.layers:
+                h = layer(h, e, g, mask_f, pair_mask)
+            return h, g
+        # `forward_export`'s attention-edge path: every layer's own gate/
+        # message-norm, stacked over a new layer axis (`gate_stack`,
+        # `msgnorm_stack`: (B, N_LAYERS, 4, 4)) so the caller can read both
+        # the mean-over-layers and the final-layer signal without a second
+        # forward pass.
+        gates, msgnorms = [], []
         for layer in self.layers:
-            h = layer(h, e, g, mask_f, pair_mask)
-        return h, g
+            h, gate, msgnorm = layer(h, e, g, mask_f, pair_mask, return_gate=True)
+            gates.append(gate)
+            msgnorms.append(msgnorm)
+        return h, g, torch.stack(gates, dim=1), torch.stack(msgnorms, dim=1)
 
     def _readout(self, h: torch.Tensor, g: torch.Tensor, nm: torch.Tensor) -> torch.Tensor:
         """Fixed-size `D_MODEL`-dim relational board embedding: sum+max node
@@ -543,6 +562,25 @@ class PieceHypergraphAZ(nn.Module):
         neg_inf = torch.full_like(h, -1e4)
         h_max = torch.where(mask_f > 0.5, h, neg_inf).max(dim=1).values
         return self.readout_norm(F.silu(self.readout_fc(torch.cat([h_sum, h_max, g], dim=-1))))
+
+    def _policy_logits(self, h: torch.Tensor, g: torch.Tensor, nf: torch.Tensor,
+                       ns: torch.Tensor, nm: torch.Tensor) -> torch.Tensor:
+        """Per-piece relational policy-head scatter into canonical
+        `fromSq * 4 + dir` logits. Shared by `forward_with_features` and
+        `forward_export` -- one scatter implementation, never a second copy."""
+        g_exp = g.unsqueeze(1).expand(-1, MAX_PIECES, -1)
+        piece_dir_logits = self.policy_fc2(F.silu(self.policy_fc1(torch.cat([h, g_exp], dim=-1))))  # (B, 4, 4)
+
+        B = nf.shape[0]
+        policy = torch.full((B, POLICY_CLASSES), -20.0, dtype=piece_dir_logits.dtype, device=nf.device)
+        # Scatter active side-to-move piece logits into `fromSq * 4 + dir`.
+        is_mine = (nf[:, :, 0] > 0.5) & nm
+        base_idx = ns.to(torch.long) * 4  # (B, 4)
+        offsets = torch.arange(4, device=nf.device, dtype=torch.long).view(1, 1, 4)
+        scatter_idx = (base_idx.unsqueeze(-1) + offsets).clamp(0, POLICY_CLASSES - 1)  # (B, 4, 4)
+        masked_logits = torch.where(is_mine.unsqueeze(-1), piece_dir_logits, torch.full_like(piece_dir_logits, -20.0))
+        policy.scatter_(1, scatter_idx.reshape(B, -1), masked_logits.reshape(B, -1))
+        return policy
 
     def trunk_vector(self, nf: torch.Tensor, nm: torch.Tensor,
                      gf: torch.Tensor, ef: torch.Tensor) -> torch.Tensor:
@@ -564,20 +602,23 @@ class PieceHypergraphAZ(nn.Module):
         h, g = self._encode_nodes(nf, nm, gf, ef)
         trunk = self._readout(h, g, nm)
         value = self.value_head(trunk)
-
-        g_exp = g.unsqueeze(1).expand(-1, MAX_PIECES, -1)
-        piece_dir_logits = self.policy_fc2(F.silu(self.policy_fc1(torch.cat([h, g_exp], dim=-1))))  # (B, 4, 4)
-
-        B = nf.shape[0]
-        policy = torch.full((B, POLICY_CLASSES), -20.0, dtype=piece_dir_logits.dtype, device=nf.device)
-        # Scatter active side-to-move piece logits into `fromSq * 4 + dir`.
-        is_mine = (nf[:, :, 0] > 0.5) & nm
-        base_idx = ns.to(torch.long) * 4  # (B, 4)
-        offsets = torch.arange(4, device=nf.device, dtype=torch.long).view(1, 1, 4)
-        scatter_idx = (base_idx.unsqueeze(-1) + offsets).clamp(0, POLICY_CLASSES - 1)  # (B, 4, 4)
-        masked_logits = torch.where(is_mine.unsqueeze(-1), piece_dir_logits, torch.full_like(piece_dir_logits, -20.0))
-        policy.scatter_(1, scatter_idx.reshape(B, -1), masked_logits.reshape(B, -1))
+        policy = self._policy_logits(h, g, nf, ns, nm)
         return value, policy, h, g, trunk
+
+    def forward_export(self, nf: torch.Tensor, nm: torch.Tensor, ns: torch.Tensor,
+                        gf: torch.Tensor, ef: torch.Tensor
+                        ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        """`ml.train_az_sae.batched_export_distill`'s forward pass: identical
+        value/policy/trunk computation as `forward_with_features` (same
+        `_encode_nodes`/`_policy_logits`, zero duplicated pooling or scatter
+        logic), plus every layer's own attention gate and message norm
+        (`PieceHypergraphLayer.forward(..., return_gate=True)`) stacked over
+        the layer axis."""
+        h, g, gate_stack, msgnorm_stack = self._encode_nodes(nf, nm, gf, ef, collect_gates=True)
+        trunk = self._readout(h, g, nm)
+        value = self.value_head(trunk)
+        policy = self._policy_logits(h, g, nf, ns, nm)
+        return value, policy, trunk, h, gate_stack, msgnorm_stack
 
     def forward(self, nf: torch.Tensor, nm: torch.Tensor, ns: torch.Tensor,
                 gf: torch.Tensor, ef: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
@@ -795,6 +836,142 @@ def compute_node_sae_attribution(
 
     attribution = (node_grad_mag * decoder_alignment) * nm_t.to(node_grad_mag.dtype)
     return attribution.cpu().numpy().astype(np.float32)
+
+
+def batched_value_probs(model: PieceHypergraphAZ, so_path: Path,
+                        bm: np.ndarray, wm: np.ndarray, kg: np.ndarray, white_turn: np.ndarray,
+                        device: torch.device, batch: int = EVAL_BATCH) -> np.ndarray:
+    """Value-head-only GPU export for `ml/distill_ir.py`'s 1-ply VIPER
+    Q-lookahead leaf states: reuses `_extract_chunk` (zero duplicated
+    feature extraction) + `PieceHypergraphAZ.forward`'s own value head,
+    never the full `batched_export_distill` attention/SAE export machinery
+    a mere `V(s')` scalar lookup does not need. Returns softmax `(N, 3)`
+    `[draw, win, loss]` probabilities, side-to-move-at-`s'` perspective."""
+    n = int(bm.shape[0])
+    if n == 0:
+        return np.zeros((0, 3), dtype=np.float32)
+    nf, nm, ns, gf, ef, _yp = _extract_chunk((str(so_path), bm, wm, kg, white_turn, None, False))
+    parts = []
+    model.eval()
+    with torch.no_grad():
+        for start in range(0, n, batch):
+            end = min(start + batch, n)
+            v, _p = model(
+                torch.from_numpy(nf[start:end]).to(device),
+                torch.from_numpy(nm[start:end]).to(device),
+                torch.from_numpy(ns[start:end]).to(device),
+                torch.from_numpy(gf[start:end]).to(device),
+                torch.from_numpy(ef[start:end]).to(device),
+            )
+            parts.append(F.softmax(v, dim=-1).cpu().numpy())
+    return np.concatenate(parts, axis=0)
+
+
+def _physical_slots(bm: int, wm: int, white_turn: bool) -> list[int]:
+    """Active-piece PHYSICAL (never 180-degree-rotated) squares in the
+    EXACT slot order `_extract_chunk` assigns (side-to-move bits first,
+    then opponent, each LSB-to-MSB, truncated to `MAX_PIECES`) --
+    `_extract_chunk` itself only ever stores the CANONICAL (White-turn-
+    rotated) square into `node_sq` for the policy-head scatter and
+    discards the real board square entirely, so a consumer needing
+    `CheckersSynth.Types.PieceSlot.physSq`/`AttentionEdge.{srcSq,dstSq}`
+    (always real board coordinates, never rotated) reading `node_sq`
+    instead gets every White-turn board's mirrored squares -- the bug
+    this helper fixes by attaching the physical square to the same slot
+    layout independently, without touching `_extract_chunk`'s own
+    performance-critical training-path code at all."""
+    mine_bits = wm if white_turn else bm
+    their_bits = bm if white_turn else wm
+    phys: list[int] = []
+    for bits in (mine_bits, their_bits):
+        tmp = bits
+        while tmp:
+            lsb = tmp & -tmp
+            if len(phys) < MAX_PIECES:
+                phys.append(lsb.bit_length() - 1)
+            tmp ^= lsb
+    return phys
+
+
+def batched_export_distill(model: PieceHypergraphAZ, sae: "TopKSAE", so_path: Path,
+                           bm: np.ndarray, wm: np.ndarray, kg: np.ndarray, white_turn: np.ndarray,
+                           device: torch.device, batch: int = EVAL_BATCH) -> dict[str, np.ndarray]:
+    """`ml/distill_ir.py`'s thin GPU export driver's one authoritative
+    inference path: extracts sparse Piece-Hypergraph tensors
+    (`_extract_chunk`, zero duplicated feature code) for an arbitrary raw
+    `(bm, wm, kg, white_turn)` board batch -- never routed through
+    `encode_piece_hypergraph_dataset`'s dense-rank-indexed training path,
+    which does not cover DAgger-reached terminal boards -- runs the real
+    trained value/policy/attention/SAE heads under `torch.no_grad()`, and
+    emits every raw tensor the driver needs to assemble
+    `CheckersSynth.Types.BoardSample` JSON:
+      - `value_probs` (N, 3) softmax `[draw, win, loss]`;
+      - `policy_logits` (N, 128);
+      - `edge_gates`/`edge_msg_norms` (N, N_LAYERS, 4, 4): every layer's own
+        `PieceHypergraphLayer.forward(..., return_gate=True)` signal (the
+        driver reduces this to `gateMean`/`gateLast`/`msgNorm`, never a
+        second forward pass per aggregation);
+      - sparse `sae_top_idx`/`sae_top_val` (N, `sae.k`): `TopKSAE`'s own
+        top-k activations, recovered from `h_sparse.topk` rather than a
+        second encoder pass;
+      - `node_sae_align` (N, MAX_PIECES): the forward-only decoder-
+        alignment term of `compute_node_sae_attribution` against each
+        sample's OWN top-1 active latent -- deliberately WITHOUT that
+        function's per-sample `torch.autograd.grad` backward pass (cheap
+        enough for the full export corpus, not just one chosen stratum
+        latent);
+      - `node_mask`/`node_sq` (canonical square, for policy-logit lookup)
+        and `phys_sq` (`_physical_slots`, real board squares)."""
+    n = int(bm.shape[0])
+    nf, nm, ns, gf, ef, _yp = _extract_chunk((str(so_path), bm, wm, kg, white_turn, None, False))
+
+    phys_sq = np.full((n, MAX_PIECES), -1, dtype=np.int16)
+    for i in range(n):
+        for slot, psq in enumerate(_physical_slots(int(bm[i]), int(wm[i]), bool(white_turn[i]))):
+            phys_sq[i, slot] = psq
+
+    value_parts, policy_parts = [], []
+    gate_parts, msgnorm_parts = [], []
+    sae_idx_parts, sae_val_parts, align_parts = [], [], []
+
+    model.eval()
+    sae.eval()
+    with torch.no_grad():
+        for start in range(0, n, batch):
+            end = min(start + batch, n)
+            nfb = torch.from_numpy(nf[start:end]).to(device)
+            nmb = torch.from_numpy(nm[start:end]).to(device)
+            nsb = torch.from_numpy(ns[start:end]).to(device)
+            gfb = torch.from_numpy(gf[start:end]).to(device)
+            efb = torch.from_numpy(ef[start:end]).to(device)
+
+            value, policy, trunk, h, gate_stack, msgnorm_stack = model.forward_export(nfb, nmb, nsb, gfb, efb)
+            value_parts.append(F.softmax(value, dim=-1).cpu().numpy())
+            policy_parts.append(policy.cpu().numpy())
+            gate_parts.append(gate_stack.cpu().numpy())
+            msgnorm_parts.append(msgnorm_stack.cpu().numpy())
+
+            _rec, h_sparse, _l0 = sae(trunk)
+            top_val, top_idx = h_sparse.topk(sae.k, dim=1)
+            sae_idx_parts.append(top_idx.cpu().numpy())
+            sae_val_parts.append(top_val.cpu().numpy())
+
+            dec_cols = sae.dec.weight[:, top_idx[:, 0]].transpose(0, 1)  # (b, D_MODEL): each sample's own top-1 latent
+            align = F.relu((h * dec_cols.unsqueeze(1)).sum(dim=-1)) * nmb.to(h.dtype)
+            align_parts.append(align.cpu().numpy())
+
+    return {
+        "value_probs": np.concatenate(value_parts, axis=0),
+        "policy_logits": np.concatenate(policy_parts, axis=0),
+        "edge_gates": np.concatenate(gate_parts, axis=0),
+        "edge_msg_norms": np.concatenate(msgnorm_parts, axis=0),
+        "sae_top_idx": np.concatenate(sae_idx_parts, axis=0),
+        "sae_top_val": np.concatenate(sae_val_parts, axis=0),
+        "node_sae_align": np.concatenate(align_parts, axis=0),
+        "node_mask": nm,
+        "node_sq": ns,
+        "phys_sq": phys_sq,
+    }
 
 
 def train_piece_hypergraph_4pc(
