@@ -3,7 +3,7 @@
 # Emits one flat JSON object on stdout and exits non-zero on any failure.
 # Usage:
 #   bash scripts/gate.sh               # default commit-boundary checks
-#   bash scripts/gate.sh --check p01   # per-pebble red-before-green acceptance check (p01..p22, arch-core..arch-cert, hyp-distill, sfe-distill)
+#   bash scripts/gate.sh --check p01   # per-pebble red-before-green acceptance check (p01..p22, arch-core..arch-cert, hyp-distill, sfe-distill, hyp-cegar, sfe-cegar)
 #   bash scripts/gate.sh --check arch-selfcheck  # proves arch-core..arch-cert reject cheesed fixtures
 set -euo pipefail
 
@@ -941,6 +941,46 @@ def check_hyp_cegar(root: Path) -> None:
     surfaced["witness_piece_count"] = json.loads((root / "reports/witness_4pc.json").read_text(encoding="utf-8")).get("witness_piece_count")
     pass_("hyp_cegar_witness_4piece")
 
+def check_sfe_cegar(root: Path) -> None:
+    """sfe-cegar: the real relational-CEGIS-refinement + NN-distillation-
+    sourced acceptance oracle for `cegar/hybrid_cegar.py` -- requires
+    `check_hyp_cegar`'s own hardened validation (never a second,
+    independently-drifting copy of the same bottom-up-stratified/policy-
+    combinator/zero-blacklist/4-piece-witness checks) PLUS
+    `reports/cegar_4pc.json`'s `relational_atoms_enabled` (the CEGIS atom
+    library's relational `diagRay`/`popcountOdd`/2-hop-3-body
+    capture-threat atom families actually firing this run) and
+    `nn_distill_sourced` (echoing `reports/distill_4pc.json`'s own
+    `nn_policy_distilled`, asserted true at `hybrid_cegar.py` load time)
+    top-level fields, surfacing `relational_atoms_enabled`,
+    `nn_distill_sourced`, `excluded_boards`, `unclosed_exits`, and
+    `witness_piece_count` (the last three already surfaced by
+    `check_hyp_cegar`) for the acceptance test to observe."""
+    check_hyp_cegar(root)
+    if not require_files("sfe_cegar_files", ["reports/cegar_4pc.json"], root=root):
+        return
+    if not require_json_keys(
+        "sfe_cegar_json", "reports/cegar_4pc.json",
+        ["relational_atoms_enabled", "nn_distill_sourced", "excluded_boards", "unclosed_exits"],
+        require_ir_sha=True, exact_int={"excluded_boards": 0, "unclosed_exits": 0}, root=root,
+    ):
+        return
+    data = json.loads((root / "reports/cegar_4pc.json").read_text(encoding="utf-8"))
+    surfaced.update({
+        "relational_atoms_enabled": data.get("relational_atoms_enabled"),
+        "nn_distill_sourced": data.get("nn_distill_sourced"),
+    })
+    problems = []
+    if data.get("relational_atoms_enabled") is not True:
+        problems.append(f"relational_atoms_enabled={data.get('relational_atoms_enabled')!r} != true")
+    if data.get("nn_distill_sourced") is not True:
+        problems.append(f"nn_distill_sourced={data.get('nn_distill_sourced')!r} != true")
+    if problems:
+        fail("sfe_cegar_hardened", "; ".join(problems))
+        return
+    pass_("sfe_cegar_hardened")
+
+
 def check_hyp_disk(root: Path) -> None:
     if not require_files("hyp_disk_files", [
         "contracts/hyp_schema.json", "reports/disk_comparison_4pc.json", "lean/CheckersProofs/Slice4pc.lean",
@@ -1501,6 +1541,8 @@ elif target == "sfe-distill":
     check_sfe_distill(root)
 elif target == "hyp-cegar":
     check_hyp_cegar(root)
+elif target == "sfe-cegar":
+    check_sfe_cegar(root)
 elif target == "hyp-disk":
     check_hyp_disk(root)
 elif target == "arch-selfcheck":

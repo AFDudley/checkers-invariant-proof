@@ -14,7 +14,7 @@
   "witness_piece_count": 4,
   "covers_canonical_opening": false,
   "fortress_expr": {
-    "lean": ".andE (.andE (.andE (.andE (.andE (.andE (.andE (.andE (.andE (.andE (.orE (.isEmpty (.and (.blackMask) (.const 0xf000#32))) (.isEmpty (.and (.whiteMask) (.const 0xf000000#32)))) (.andE (.isEmpty (.and (.blackMask) (.not (.kingsMask)))) (.andE (.andE (.popcountAtMost 2#6 (.and (.blackMask) (.kingsMask))) (.notE (.popcountAtMost 1#6 (.and (.blackMask) (.kingsMask))))) (.andE (.andE (.popcountAtMost 2#6 (.and (.whiteMask) (.not (.kingsMask)))) (.notE (.popcountAtMost 1#6 (.and (.whiteMask) (.not (.kingsMask)))))) (.isEmpty (.and (.whiteMask) (.kingsMask))))))) (.notE (.notE (.isSubset (.blackMask) (.const 0xf999999f#32))))) (.notE (.notE (.isSubset (.whiteMask) (.const 0xf0#32))))) (.notE (.notE (.adjacent (.northEast) (.blackMask) (.whiteMask))))) (.notE (.notE (.isEmpty (.and (.whiteMask) (.const 0x88000011#32)))))) (.notE (.notE (.isEmpty (.and (.blackMask) (.const 0x8000#32)))))) (.notE (.notE (.isEmpty (.and (.blackMask) (.const 0x10000#32)))))) (.notE (.notE (.isEmpty (.and (.blackMask) (.const 0x100000#32)))))) (.notE (.notE (.isEmpty (.and (.blackMask) (.const 0x1000000#32)))))) (.notE (.notE (.isSubset (.blackMask) (.const 0x11#32))))",
+    "lean": ".andE (.andE (.andE (.andE (.andE (.andE (.andE (.andE (.andE (.andE (.andE (.andE (.andE (.andE (.andE (.popcountAtMost 4#6 (.or (.blackMask) (.whiteMask))) (.andE (.isEmpty (.and (.blackMask) (.not (.kingsMask)))) (.andE (.andE (.popcountAtMost 2#6 (.and (.blackMask) (.kingsMask))) (.notE (.popcountAtMost 1#6 (.and (.blackMask) (.kingsMask))))) (.andE (.andE (.popcountAtMost 2#6 (.and (.whiteMask) (.not (.kingsMask)))) (.notE (.popcountAtMost 1#6 (.and (.whiteMask) (.not (.kingsMask)))))) (.isEmpty (.and (.whiteMask) (.kingsMask))))))) (.notE (.notE (.isSubset (.blackMask) (.const 0xf999999f#32))))) (.notE (.notE (.isSubset (.whiteMask) (.const 0xf0#32))))) (.notE (.isSubset (.blackMask) (.const 0x88888888#32)))) (.notE (.notE (.isEmpty (.and (.blackMask) (.const 0x8000#32)))))) (.notE (.notE (.isEmpty (.and (.shift (.northEast) (.and (.shift (.northEast) (.whiteMask)) (.blackMask))) (.not (.or (.blackMask) (.whiteMask)))))))) (.notE (.isSubset (.blackMask) (.const 0xf0000000#32)))) (.notE (.isSubset (.blackMask) (.const 0xf0000#32)))) (.notE (.isSubset (.blackMask) (.const 0xf00000#32)))) (.notE (.isSubset (.blackMask) (.const 0xf000000#32)))) (.notE (.isSubset (.blackMask) (.const 0xf00#32)))) (.notE (.isSubset (.blackMask) (.const 0xf0#32)))) (.notE (.notE (.adjacent (.northEast) (.blackMask) (.whiteMask))))) (.notE (.isSubset (.whiteMask) (.const 0xf999999f#32)))) (.notE (.notE (.isSubset (.blackMask) (.const 0x88000011#32))))",
     "ast": {
       "node": "andE",
       "l": {
@@ -36,101 +36,131 @@
                       "l": {
                         "node": "andE",
                         "l": {
-                          "node": "orE",
-                          "l": {
-                            "node": "isEmpty",
-                            "e": {
-                              "node": "and",
-                              "l": {
-                                "node": "blackMask"
-                              },
-                              "r": {
-                                "node": "const",
-                                "value": 61440
-                              }
-                            }
-                          },
-                          "r": {
-                            "node": "isEmpty",
-                            "e": {
-                              "node": "and",
-                              "l": {
-                                "node": "whiteMask"
-                              },
-                              "r": {
-                                "node": "const",
-                                "value": 251658240
-                              }
-                            }
-                          }
-                        },
-                        "r": {
                           "node": "andE",
                           "l": {
-                            "node": "isEmpty",
-                            "e": {
-                              "node": "and",
-                              "l": {
-                                "node": "blackMask"
-                              },
-                              "r": {
-                                "node": "not",
-                                "e": {
-                                  "node": "kingsMask"
-                                }
-                              }
-                            }
-                          },
-                          "r": {
                             "node": "andE",
                             "l": {
                               "node": "andE",
                               "l": {
-                                "node": "popcountAtMost",
-                                "bound": 2,
-                                "e": {
-                                  "node": "and",
-                                  "l": {
-                                    "node": "blackMask"
-                                  },
-                                  "r": {
-                                    "node": "kingsMask"
-                                  }
-                                }
-                              },
-                              "r": {
-                                "node": "notE",
-                                "e": {
-                                  "node": "popcountAtMost",
-                                  "bound": 1,
-                                  "e": {
-                                    "node": "and",
-                                    "l": {
-                                      "node": "blackMask"
-                                    },
-                                    "r": {
-                                      "node": "kingsMask"
-                                    }
-                                  }
-                                }
-                              }
-                            },
-                            "r": {
-                              "node": "andE",
-                              "l": {
                                 "node": "andE",
                                 "l": {
-                                  "node": "popcountAtMost",
-                                  "bound": 2,
-                                  "e": {
-                                    "node": "and",
+                                  "node": "andE",
+                                  "l": {
+                                    "node": "popcountAtMost",
+                                    "bound": 4,
+                                    "e": {
+                                      "node": "or",
+                                      "l": {
+                                        "node": "blackMask"
+                                      },
+                                      "r": {
+                                        "node": "whiteMask"
+                                      }
+                                    }
+                                  },
+                                  "r": {
+                                    "node": "andE",
                                     "l": {
-                                      "node": "whiteMask"
+                                      "node": "isEmpty",
+                                      "e": {
+                                        "node": "and",
+                                        "l": {
+                                          "node": "blackMask"
+                                        },
+                                        "r": {
+                                          "node": "not",
+                                          "e": {
+                                            "node": "kingsMask"
+                                          }
+                                        }
+                                      }
                                     },
                                     "r": {
-                                      "node": "not",
-                                      "e": {
-                                        "node": "kingsMask"
+                                      "node": "andE",
+                                      "l": {
+                                        "node": "andE",
+                                        "l": {
+                                          "node": "popcountAtMost",
+                                          "bound": 2,
+                                          "e": {
+                                            "node": "and",
+                                            "l": {
+                                              "node": "blackMask"
+                                            },
+                                            "r": {
+                                              "node": "kingsMask"
+                                            }
+                                          }
+                                        },
+                                        "r": {
+                                          "node": "notE",
+                                          "e": {
+                                            "node": "popcountAtMost",
+                                            "bound": 1,
+                                            "e": {
+                                              "node": "and",
+                                              "l": {
+                                                "node": "blackMask"
+                                              },
+                                              "r": {
+                                                "node": "kingsMask"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "r": {
+                                        "node": "andE",
+                                        "l": {
+                                          "node": "andE",
+                                          "l": {
+                                            "node": "popcountAtMost",
+                                            "bound": 2,
+                                            "e": {
+                                              "node": "and",
+                                              "l": {
+                                                "node": "whiteMask"
+                                              },
+                                              "r": {
+                                                "node": "not",
+                                                "e": {
+                                                  "node": "kingsMask"
+                                                }
+                                              }
+                                            }
+                                          },
+                                          "r": {
+                                            "node": "notE",
+                                            "e": {
+                                              "node": "popcountAtMost",
+                                              "bound": 1,
+                                              "e": {
+                                                "node": "and",
+                                                "l": {
+                                                  "node": "whiteMask"
+                                                },
+                                                "r": {
+                                                  "node": "not",
+                                                  "e": {
+                                                    "node": "kingsMask"
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "r": {
+                                          "node": "isEmpty",
+                                          "e": {
+                                            "node": "and",
+                                            "l": {
+                                              "node": "whiteMask"
+                                            },
+                                            "r": {
+                                              "node": "kingsMask"
+                                            }
+                                          }
+                                        }
                                       }
                                     }
                                   }
@@ -138,32 +168,106 @@
                                 "r": {
                                   "node": "notE",
                                   "e": {
-                                    "node": "popcountAtMost",
-                                    "bound": 1,
+                                    "node": "notE",
                                     "e": {
-                                      "node": "and",
+                                      "node": "isSubset",
                                       "l": {
-                                        "node": "whiteMask"
+                                        "node": "blackMask"
                                       },
                                       "r": {
-                                        "node": "not",
-                                        "e": {
-                                          "node": "kingsMask"
-                                        }
+                                        "node": "const",
+                                        "value": 4187593119
                                       }
                                     }
                                   }
                                 }
                               },
                               "r": {
+                                "node": "notE",
+                                "e": {
+                                  "node": "notE",
+                                  "e": {
+                                    "node": "isSubset",
+                                    "l": {
+                                      "node": "whiteMask"
+                                    },
+                                    "r": {
+                                      "node": "const",
+                                      "value": 240
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "r": {
+                              "node": "notE",
+                              "e": {
+                                "node": "isSubset",
+                                "l": {
+                                  "node": "blackMask"
+                                },
+                                "r": {
+                                  "node": "const",
+                                  "value": 2290649224
+                                }
+                              }
+                            }
+                          },
+                          "r": {
+                            "node": "notE",
+                            "e": {
+                              "node": "notE",
+                              "e": {
                                 "node": "isEmpty",
                                 "e": {
                                   "node": "and",
                                   "l": {
-                                    "node": "whiteMask"
+                                    "node": "blackMask"
                                   },
                                   "r": {
-                                    "node": "kingsMask"
+                                    "node": "const",
+                                    "value": 32768
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "r": {
+                          "node": "notE",
+                          "e": {
+                            "node": "notE",
+                            "e": {
+                              "node": "isEmpty",
+                              "e": {
+                                "node": "and",
+                                "l": {
+                                  "node": "shift",
+                                  "dir": 1,
+                                  "e": {
+                                    "node": "and",
+                                    "l": {
+                                      "node": "shift",
+                                      "dir": 1,
+                                      "e": {
+                                        "node": "whiteMask"
+                                      }
+                                    },
+                                    "r": {
+                                      "node": "blackMask"
+                                    }
+                                  }
+                                },
+                                "r": {
+                                  "node": "not",
+                                  "e": {
+                                    "node": "or",
+                                    "l": {
+                                      "node": "blackMask"
+                                    },
+                                    "r": {
+                                      "node": "whiteMask"
+                                    }
                                   }
                                 }
                               }
@@ -174,16 +278,13 @@
                       "r": {
                         "node": "notE",
                         "e": {
-                          "node": "notE",
-                          "e": {
-                            "node": "isSubset",
-                            "l": {
-                              "node": "blackMask"
-                            },
-                            "r": {
-                              "node": "const",
-                              "value": 4187593119
-                            }
+                          "node": "isSubset",
+                          "l": {
+                            "node": "blackMask"
+                          },
+                          "r": {
+                            "node": "const",
+                            "value": 4026531840
                           }
                         }
                       }
@@ -191,16 +292,13 @@
                     "r": {
                       "node": "notE",
                       "e": {
-                        "node": "notE",
-                        "e": {
-                          "node": "isSubset",
-                          "l": {
-                            "node": "whiteMask"
-                          },
-                          "r": {
-                            "node": "const",
-                            "value": 240
-                          }
+                        "node": "isSubset",
+                        "l": {
+                          "node": "blackMask"
+                        },
+                        "r": {
+                          "node": "const",
+                          "value": 983040
                         }
                       }
                     }
@@ -208,16 +306,13 @@
                   "r": {
                     "node": "notE",
                     "e": {
-                      "node": "notE",
-                      "e": {
-                        "node": "adjacent",
-                        "dir": 1,
-                        "from": {
-                          "node": "blackMask"
-                        },
-                        "to": {
-                          "node": "whiteMask"
-                        }
+                      "node": "isSubset",
+                      "l": {
+                        "node": "blackMask"
+                      },
+                      "r": {
+                        "node": "const",
+                        "value": 15728640
                       }
                     }
                   }
@@ -225,19 +320,13 @@
                 "r": {
                   "node": "notE",
                   "e": {
-                    "node": "notE",
-                    "e": {
-                      "node": "isEmpty",
-                      "e": {
-                        "node": "and",
-                        "l": {
-                          "node": "whiteMask"
-                        },
-                        "r": {
-                          "node": "const",
-                          "value": 2281701393
-                        }
-                      }
+                    "node": "isSubset",
+                    "l": {
+                      "node": "blackMask"
+                    },
+                    "r": {
+                      "node": "const",
+                      "value": 251658240
                     }
                   }
                 }
@@ -245,19 +334,13 @@
               "r": {
                 "node": "notE",
                 "e": {
-                  "node": "notE",
-                  "e": {
-                    "node": "isEmpty",
-                    "e": {
-                      "node": "and",
-                      "l": {
-                        "node": "blackMask"
-                      },
-                      "r": {
-                        "node": "const",
-                        "value": 32768
-                      }
-                    }
+                  "node": "isSubset",
+                  "l": {
+                    "node": "blackMask"
+                  },
+                  "r": {
+                    "node": "const",
+                    "value": 3840
                   }
                 }
               }
@@ -265,19 +348,13 @@
             "r": {
               "node": "notE",
               "e": {
-                "node": "notE",
-                "e": {
-                  "node": "isEmpty",
-                  "e": {
-                    "node": "and",
-                    "l": {
-                      "node": "blackMask"
-                    },
-                    "r": {
-                      "node": "const",
-                      "value": 65536
-                    }
-                  }
+                "node": "isSubset",
+                "l": {
+                  "node": "blackMask"
+                },
+                "r": {
+                  "node": "const",
+                  "value": 240
                 }
               }
             }
@@ -287,16 +364,13 @@
             "e": {
               "node": "notE",
               "e": {
-                "node": "isEmpty",
-                "e": {
-                  "node": "and",
-                  "l": {
-                    "node": "blackMask"
-                  },
-                  "r": {
-                    "node": "const",
-                    "value": 1048576
-                  }
+                "node": "adjacent",
+                "dir": 1,
+                "from": {
+                  "node": "blackMask"
+                },
+                "to": {
+                  "node": "whiteMask"
                 }
               }
             }
@@ -305,19 +379,13 @@
         "r": {
           "node": "notE",
           "e": {
-            "node": "notE",
-            "e": {
-              "node": "isEmpty",
-              "e": {
-                "node": "and",
-                "l": {
-                  "node": "blackMask"
-                },
-                "r": {
-                  "node": "const",
-                  "value": 16777216
-                }
-              }
+            "node": "isSubset",
+            "l": {
+              "node": "whiteMask"
+            },
+            "r": {
+              "node": "const",
+              "value": 4187593119
             }
           }
         }
@@ -333,7 +401,7 @@
             },
             "r": {
               "node": "const",
-              "value": 17
+              "value": 2281701393
             }
           }
         }
@@ -341,7 +409,7 @@
     }
   },
   "policy_expr": {
-    "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.northWest) false))))",
+    "lean": ".orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.and (.blackMask) (.kingsMask)) (.northWest) false) (.orElse (.firstLegalMoveFrom (.and (.blackMask) (.kingsMask)) (.northEast) false) (.orElse (.firstLegalMoveFrom (.and (.blackMask) (.kingsMask)) (.southWest) false) (.orElse (.firstLegalMoveFrom (.and (.blackMask) (.kingsMask)) (.southEast) false) (.ite (.notE (.isEmpty (.and (.blackMask) (.const 0x75761520#32)))) (.orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.northEast) false))))) (.ite (.notE (.isEmpty (.and (.blackMask) (.const 0xa4da6c9#32)))) (.orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.northEast) false))))) (.orElse (.firstLegalJump) (.orElse (.firstLegalMoveFrom (.blackMask) (.southEast) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.northWest) false) (.orElse (.firstLegalMoveFrom (.blackMask) (.southWest) false) (.firstLegalMoveFrom (.blackMask) (.northEast) false)))))))))))",
     "ast": {
       "node": "orElse",
       "primary": {
@@ -352,9 +420,15 @@
         "primary": {
           "node": "firstLegalMoveFrom",
           "fromMask": {
-            "node": "blackMask"
+            "node": "and",
+            "l": {
+              "node": "blackMask"
+            },
+            "r": {
+              "node": "kingsMask"
+            }
           },
-          "dir": 1,
+          "dir": 0,
           "isJump": false
         },
         "fallback": {
@@ -362,9 +436,15 @@
           "primary": {
             "node": "firstLegalMoveFrom",
             "fromMask": {
-              "node": "blackMask"
+              "node": "and",
+              "l": {
+                "node": "blackMask"
+              },
+              "r": {
+                "node": "kingsMask"
+              }
             },
-            "dir": 3,
+            "dir": 1,
             "isJump": false
           },
           "fallback": {
@@ -372,18 +452,212 @@
             "primary": {
               "node": "firstLegalMoveFrom",
               "fromMask": {
-                "node": "blackMask"
+                "node": "and",
+                "l": {
+                  "node": "blackMask"
+                },
+                "r": {
+                  "node": "kingsMask"
+                }
               },
               "dir": 2,
               "isJump": false
             },
             "fallback": {
-              "node": "firstLegalMoveFrom",
-              "fromMask": {
-                "node": "blackMask"
+              "node": "orElse",
+              "primary": {
+                "node": "firstLegalMoveFrom",
+                "fromMask": {
+                  "node": "and",
+                  "l": {
+                    "node": "blackMask"
+                  },
+                  "r": {
+                    "node": "kingsMask"
+                  }
+                },
+                "dir": 3,
+                "isJump": false
               },
-              "dir": 0,
-              "isJump": false
+              "fallback": {
+                "node": "ite",
+                "cond": {
+                  "node": "notE",
+                  "e": {
+                    "node": "isEmpty",
+                    "e": {
+                      "node": "and",
+                      "l": {
+                        "node": "blackMask"
+                      },
+                      "r": {
+                        "node": "const",
+                        "value": 1970672928
+                      }
+                    }
+                  }
+                },
+                "then": {
+                  "node": "orElse",
+                  "primary": {
+                    "node": "firstLegalJump"
+                  },
+                  "fallback": {
+                    "node": "orElse",
+                    "primary": {
+                      "node": "firstLegalMoveFrom",
+                      "fromMask": {
+                        "node": "blackMask"
+                      },
+                      "dir": 3,
+                      "isJump": false
+                    },
+                    "fallback": {
+                      "node": "orElse",
+                      "primary": {
+                        "node": "firstLegalMoveFrom",
+                        "fromMask": {
+                          "node": "blackMask"
+                        },
+                        "dir": 0,
+                        "isJump": false
+                      },
+                      "fallback": {
+                        "node": "orElse",
+                        "primary": {
+                          "node": "firstLegalMoveFrom",
+                          "fromMask": {
+                            "node": "blackMask"
+                          },
+                          "dir": 2,
+                          "isJump": false
+                        },
+                        "fallback": {
+                          "node": "firstLegalMoveFrom",
+                          "fromMask": {
+                            "node": "blackMask"
+                          },
+                          "dir": 1,
+                          "isJump": false
+                        }
+                      }
+                    }
+                  }
+                },
+                "else": {
+                  "node": "ite",
+                  "cond": {
+                    "node": "notE",
+                    "e": {
+                      "node": "isEmpty",
+                      "e": {
+                        "node": "and",
+                        "l": {
+                          "node": "blackMask"
+                        },
+                        "r": {
+                          "node": "const",
+                          "value": 172861129
+                        }
+                      }
+                    }
+                  },
+                  "then": {
+                    "node": "orElse",
+                    "primary": {
+                      "node": "firstLegalJump"
+                    },
+                    "fallback": {
+                      "node": "orElse",
+                      "primary": {
+                        "node": "firstLegalMoveFrom",
+                        "fromMask": {
+                          "node": "blackMask"
+                        },
+                        "dir": 0,
+                        "isJump": false
+                      },
+                      "fallback": {
+                        "node": "orElse",
+                        "primary": {
+                          "node": "firstLegalMoveFrom",
+                          "fromMask": {
+                            "node": "blackMask"
+                          },
+                          "dir": 3,
+                          "isJump": false
+                        },
+                        "fallback": {
+                          "node": "orElse",
+                          "primary": {
+                            "node": "firstLegalMoveFrom",
+                            "fromMask": {
+                              "node": "blackMask"
+                            },
+                            "dir": 2,
+                            "isJump": false
+                          },
+                          "fallback": {
+                            "node": "firstLegalMoveFrom",
+                            "fromMask": {
+                              "node": "blackMask"
+                            },
+                            "dir": 1,
+                            "isJump": false
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "else": {
+                    "node": "orElse",
+                    "primary": {
+                      "node": "firstLegalJump"
+                    },
+                    "fallback": {
+                      "node": "orElse",
+                      "primary": {
+                        "node": "firstLegalMoveFrom",
+                        "fromMask": {
+                          "node": "blackMask"
+                        },
+                        "dir": 3,
+                        "isJump": false
+                      },
+                      "fallback": {
+                        "node": "orElse",
+                        "primary": {
+                          "node": "firstLegalMoveFrom",
+                          "fromMask": {
+                            "node": "blackMask"
+                          },
+                          "dir": 0,
+                          "isJump": false
+                        },
+                        "fallback": {
+                          "node": "orElse",
+                          "primary": {
+                            "node": "firstLegalMoveFrom",
+                            "fromMask": {
+                              "node": "blackMask"
+                            },
+                            "dir": 2,
+                            "isJump": false
+                          },
+                          "fallback": {
+                            "node": "firstLegalMoveFrom",
+                            "fromMask": {
+                              "node": "blackMask"
+                            },
+                            "dir": 1,
+                            "isJump": false
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
             }
           }
         }
@@ -391,6 +665,138 @@
     }
   },
   "tablebase": [
+    {
+      "blackMen": 1048576,
+      "whiteMen": 2048,
+      "kings": 1050624,
+      "turn": "black"
+    },
+    {
+      "blackMen": 1048576,
+      "whiteMen": 1024,
+      "kings": 1049600,
+      "turn": "black"
+    },
+    {
+      "blackMen": 1048576,
+      "whiteMen": 512,
+      "kings": 1049088,
+      "turn": "black"
+    },
+    {
+      "blackMen": 1048576,
+      "whiteMen": 256,
+      "kings": 1048832,
+      "turn": "black"
+    },
+    {
+      "blackMen": 1048576,
+      "whiteMen": 128,
+      "kings": 1048704,
+      "turn": "white"
+    },
+    {
+      "blackMen": 65536,
+      "whiteMen": 128,
+      "kings": 65664,
+      "turn": "black"
+    },
+    {
+      "blackMen": 1048576,
+      "whiteMen": 64,
+      "kings": 1048640,
+      "turn": "white"
+    },
+    {
+      "blackMen": 65536,
+      "whiteMen": 64,
+      "kings": 65600,
+      "turn": "black"
+    },
+    {
+      "blackMen": 1048576,
+      "whiteMen": 32,
+      "kings": 1048608,
+      "turn": "white"
+    },
+    {
+      "blackMen": 65536,
+      "whiteMen": 32,
+      "kings": 65568,
+      "turn": "black"
+    },
+    {
+      "blackMen": 1048576,
+      "whiteMen": 8,
+      "kings": 1048584,
+      "turn": "black"
+    },
+    {
+      "blackMen": 65536,
+      "whiteMen": 8,
+      "kings": 65544,
+      "turn": "white"
+    },
+    {
+      "blackMen": 8192,
+      "whiteMen": 8,
+      "kings": 8200,
+      "turn": "black"
+    },
+    {
+      "blackMen": 1048576,
+      "whiteMen": 4,
+      "kings": 1048580,
+      "turn": "black"
+    },
+    {
+      "blackMen": 65536,
+      "whiteMen": 4,
+      "kings": 65540,
+      "turn": "white"
+    },
+    {
+      "blackMen": 8192,
+      "whiteMen": 4,
+      "kings": 8196,
+      "turn": "black"
+    },
+    {
+      "blackMen": 1048576,
+      "whiteMen": 2,
+      "kings": 1048578,
+      "turn": "black"
+    },
+    {
+      "blackMen": 65536,
+      "whiteMen": 2,
+      "kings": 65538,
+      "turn": "white"
+    },
+    {
+      "blackMen": 8192,
+      "whiteMen": 2,
+      "kings": 8194,
+      "turn": "black"
+    },
+    {
+      "blackMen": 1048576,
+      "whiteMen": 1,
+      "kings": 1048577,
+      "turn": "black"
+    },
+    {
+      "blackMen": 8192,
+      "whiteMen": 128,
+      "kings": 8192,
+      "turn": "white"
+    },
+    {
+      "blackMen": 8192,
+      "whiteMen": 64,
+      "kings": 8192,
+      "turn": "white"
+    },
     {
       "blackMen": 16,
       "whiteMen": 384,
@@ -404,57 +810,33 @@
       "turn": "black"
     },
     {
-      "blackMen": 528,
-      "whiteMen": 128,
-      "kings": 656,
+      "blackMen": 134217744,
+      "whiteMen": 10,
+      "kings": 134217754,
       "turn": "black"
     },
     {
-      "blackMen": 528,
-      "whiteMen": 64,
-      "kings": 592,
+      "blackMen": 134217744,
+      "whiteMen": 6,
+      "kings": 134217750,
       "turn": "black"
     },
     {
-      "blackMen": 528,
-      "whiteMen": 32,
-      "kings": 560,
+      "blackMen": 134217744,
+      "whiteMen": 192,
+      "kings": 134217808,
       "turn": "black"
     },
     {
-      "blackMen": 528,
-      "whiteMen": 8,
-      "kings": 536,
-      "turn": "black"
-    },
-    {
-      "blackMen": 528,
-      "whiteMen": 8,
-      "kings": 536,
+      "blackMen": 134217744,
+      "whiteMen": 130,
+      "kings": 134217746,
       "turn": "white"
     },
     {
-      "blackMen": 528,
-      "whiteMen": 4,
-      "kings": 532,
-      "turn": "black"
-    },
-    {
-      "blackMen": 528,
-      "whiteMen": 4,
-      "kings": 532,
-      "turn": "white"
-    },
-    {
-      "blackMen": 528,
-      "whiteMen": 2,
-      "kings": 530,
-      "turn": "white"
-    },
-    {
-      "blackMen": 528,
-      "whiteMen": 128,
-      "kings": 528,
+      "blackMen": 134217744,
+      "whiteMen": 66,
+      "kings": 134217746,
       "turn": "white"
     },
     {
@@ -470,15 +852,45 @@
       "turn": "white"
     },
     {
+      "blackMen": 134217729,
+      "whiteMen": 40,
+      "kings": 134217737,
+      "turn": "black"
+    },
+    {
       "blackMen": 17,
       "whiteMen": 40,
       "kings": 25,
       "turn": "black"
     },
     {
+      "blackMen": 134217729,
+      "whiteMen": 36,
+      "kings": 134217733,
+      "turn": "black"
+    },
+    {
       "blackMen": 17,
       "whiteMen": 36,
       "kings": 21,
+      "turn": "black"
+    },
+    {
+      "blackMen": 134217729,
+      "whiteMen": 130,
+      "kings": 134217731,
+      "turn": "black"
+    },
+    {
+      "blackMen": 134217729,
+      "whiteMen": 66,
+      "kings": 134217731,
+      "turn": "black"
+    },
+    {
+      "blackMen": 134217729,
+      "whiteMen": 34,
+      "kings": 134217731,
       "turn": "black"
     },
     {
@@ -502,19 +914,19 @@
   ],
   "certified_lower_strata": [
     {
-      "candidate_id": "stratum_02_1Kv1M",
+      "candidate_id": "stratum_01_1Mv1K",
       "material_stratum": {
-        "label": "1Kv1M",
-        "order_index": 2,
+        "label": "1Mv1K",
+        "order_index": 1,
         "piece_count": 2,
-        "black_men": 0,
-        "black_kings": 1,
-        "white_men": 1,
-        "white_kings": 0
+        "black_men": 1,
+        "black_kings": 0,
+        "white_men": 0,
+        "white_kings": 1
       },
-      "boards_in_F": 12,
-      "closing_T_boards": 179,
-      "proof_size": 271
+      "boards_in_F": 24,
+      "closing_T_boards": 73,
+      "proof_size": 241
     },
     {
       "candidate_id": "stratum_03_1Kv1K",
@@ -527,9 +939,9 @@
         "white_men": 0,
         "white_kings": 1
       },
-      "boards_in_F": 12,
-      "closing_T_boards": 152,
-      "proof_size": 263
+      "boards_in_F": 2,
+      "closing_T_boards": 0,
+      "proof_size": 94
     },
     {
       "candidate_id": "stratum_05_1Mv1K1M",
@@ -542,9 +954,9 @@
         "white_men": 1,
         "white_kings": 1
       },
-      "boards_in_F": 1,
-      "closing_T_boards": 125,
-      "proof_size": 288
+      "boards_in_F": 2,
+      "closing_T_boards": 183,
+      "proof_size": 281
     },
     {
       "candidate_id": "stratum_07_1Kv2M",
@@ -557,39 +969,9 @@
         "white_men": 2,
         "white_kings": 0
       },
-      "boards_in_F": 11,
-      "closing_T_boards": 329,
-      "proof_size": 481
-    },
-    {
-      "candidate_id": "stratum_08_1Kv1K1M",
-      "material_stratum": {
-        "label": "1Kv1K1M",
-        "order_index": 8,
-        "piece_count": 3,
-        "black_men": 0,
-        "black_kings": 1,
-        "white_men": 1,
-        "white_kings": 1
-      },
-      "boards_in_F": 8,
-      "closing_T_boards": 180,
-      "proof_size": 363
-    },
-    {
-      "candidate_id": "stratum_09_1Kv2K",
-      "material_stratum": {
-        "label": "1Kv2K",
-        "order_index": 9,
-        "piece_count": 3,
-        "black_men": 0,
-        "black_kings": 1,
-        "white_men": 0,
-        "white_kings": 2
-      },
-      "boards_in_F": 4,
-      "closing_T_boards": 128,
-      "proof_size": 341
+      "boards_in_F": 2,
+      "closing_T_boards": 157,
+      "proof_size": 365
     },
     {
       "candidate_id": "stratum_10_2Mv1M",
@@ -603,8 +985,8 @@
         "white_kings": 0
       },
       "boards_in_F": 104,
-      "closing_T_boards": 1683,
-      "proof_size": 1775
+      "closing_T_boards": 1687,
+      "proof_size": 1822
     },
     {
       "candidate_id": "stratum_11_2Mv1K",
@@ -617,9 +999,9 @@
         "white_men": 0,
         "white_kings": 1
       },
-      "boards_in_F": 37,
-      "closing_T_boards": 545,
-      "proof_size": 685
+      "boards_in_F": 2,
+      "closing_T_boards": 6,
+      "proof_size": 143
     },
     {
       "candidate_id": "stratum_12_1K1Mv1M",
@@ -633,8 +1015,8 @@
         "white_kings": 0
       },
       "boards_in_F": 328,
-      "closing_T_boards": 1706,
-      "proof_size": 1809
+      "closing_T_boards": 1179,
+      "proof_size": 1310
     },
     {
       "candidate_id": "stratum_13_1K1Mv1K",
@@ -647,9 +1029,9 @@
         "white_men": 0,
         "white_kings": 1
       },
-      "boards_in_F": 412,
-      "closing_T_boards": 202,
-      "proof_size": 301
+      "boards_in_F": 1560,
+      "closing_T_boards": 243,
+      "proof_size": 352
     },
     {
       "candidate_id": "stratum_14_2Kv1M",
@@ -662,9 +1044,9 @@
         "white_men": 1,
         "white_kings": 0
       },
-      "boards_in_F": 2928,
-      "closing_T_boards": 2271,
-      "proof_size": 2363
+      "boards_in_F": 3111,
+      "closing_T_boards": 1818,
+      "proof_size": 1914
     },
     {
       "candidate_id": "stratum_15_2Kv1K",
@@ -677,24 +1059,39 @@
         "white_men": 0,
         "white_kings": 1
       },
-      "boards_in_F": 6,
-      "closing_T_boards": 153,
-      "proof_size": 263
+      "boards_in_F": 187,
+      "closing_T_boards": 557,
+      "proof_size": 705
     },
     {
-      "candidate_id": "stratum_25_2Mv1K1M",
+      "candidate_id": "stratum_21_1Kv1K2M",
       "material_stratum": {
-        "label": "2Mv1K1M",
-        "order_index": 25,
+        "label": "1Kv1K2M",
+        "order_index": 21,
         "piece_count": 4,
-        "black_men": 2,
-        "black_kings": 0,
-        "white_men": 1,
+        "black_men": 0,
+        "black_kings": 1,
+        "white_men": 2,
         "white_kings": 1
       },
-      "boards_in_F": 5,
-      "closing_T_boards": 63,
-      "proof_size": 229
+      "boards_in_F": 3,
+      "closing_T_boards": 230,
+      "proof_size": 426
+    },
+    {
+      "candidate_id": "stratum_22_1Kv2K1M",
+      "material_stratum": {
+        "label": "1Kv2K1M",
+        "order_index": 22,
+        "piece_count": 4,
+        "black_men": 0,
+        "black_kings": 1,
+        "white_men": 1,
+        "white_kings": 2
+      },
+      "boards_in_F": 1,
+      "closing_T_boards": 16,
+      "proof_size": 170
     },
     {
       "candidate_id": "stratum_27_1K1Mv2M",
@@ -708,23 +1105,53 @@
         "white_kings": 0
       },
       "boards_in_F": 1,
-      "closing_T_boards": 158,
-      "proof_size": 271
+      "closing_T_boards": 125,
+      "proof_size": 458
+    },
+    {
+      "candidate_id": "stratum_28_1K1Mv1K1M",
+      "material_stratum": {
+        "label": "1K1Mv1K1M",
+        "order_index": 28,
+        "piece_count": 4,
+        "black_men": 1,
+        "black_kings": 1,
+        "white_men": 1,
+        "white_kings": 1
+      },
+      "boards_in_F": 25,
+      "closing_T_boards": 2835,
+      "proof_size": 2986
+    },
+    {
+      "candidate_id": "stratum_29_1K1Mv2K",
+      "material_stratum": {
+        "label": "1K1Mv2K",
+        "order_index": 29,
+        "piece_count": 4,
+        "black_men": 1,
+        "black_kings": 1,
+        "white_men": 0,
+        "white_kings": 2
+      },
+      "boards_in_F": 58,
+      "closing_T_boards": 317,
+      "proof_size": 453
     }
   ],
-  "lower_stratum_hits": 5,
+  "lower_stratum_hits": 32,
   "start_state": {
-    "blackMen": 17,
+    "blackMen": 2147483649,
     "whiteMen": 160,
-    "kings": 17,
+    "kings": 2147483649,
     "turn": "black"
   },
-  "boards_in_F": 2,
-  "closing_T_boards": 16,
-  "proof_size": 132,
-  "cegar_passes": 4,
+  "boards_in_F": 8,
+  "closing_T_boards": 41,
+  "proof_size": 238,
+  "cegar_passes": 10,
   "unresolved_exits": 0,
-  "exit_boundary_states_examined": 29,
+  "exit_boundary_states_examined": 86,
   "boards_checked": 6408836,
   "ir_sha256": "ab7aa2899441c12549f1512f28f6b81524396b3afcaaa997e87554cfc5247b91"
 }

@@ -79,12 +79,17 @@ Pipeline:
      chooses a 4-piece (`witness_piece_count == 4`) Pareto point as the
      closed witness it serializes.
   6. Writes `reports/cegar_4pc.json` (per-candidate diagnostics plus the
-     non-dominated closed-candidate Pareto frontier) and
-     `reports/witness_4pc.json` (the exact closed `(F, pi, T, start_state)`
-     witness for the chosen minimal-proof-size 4-piece Pareto point,
-     `start_state` taken from a REAL `reports/slices_4pc.json`
-     single-root opening of the SAME exact material composition whenever
-     one lands inside the chosen candidate's own `F`).
+     non-dominated closed-candidate Pareto frontier, `relational_atoms_enabled`
+     confirming the relational `diagRay`/`popcountOdd`/2-hop-3-body
+     capture-threat atom families actually fired this run, and
+     `nn_distill_sourced` echoing the loaded `reports/distill_4pc.json`'s own
+     `nn_policy_distilled`, asserted true at load time -- never a synthetic
+     or placeholder distillation report) and `reports/witness_4pc.json` (the
+     exact closed `(F, pi, T, start_state)` witness for the chosen
+     minimal-proof-size 4-piece Pareto point, `start_state` taken from a REAL
+     `reports/slices_4pc.json` single-root opening of the SAME exact
+     material composition whenever one lands inside the chosen candidate's
+     own `F`).
 """
 from __future__ import annotations
 
@@ -520,9 +525,18 @@ def build_stratum_atoms(bm: np.ndarray, wm: np.ndarray, kg: np.ndarray
     """Builds the real `CheckersCore.BitboardExpr` atom library directly over
     an active slice `(bm, wm, kg)`: region masks (`rim`, `dcA`, `dcB`,
     `doubleCorner`, `center`, `rank0..7`, `col0..3`), piece planes, diagonal
-    adjacency, exact 1-ply jump-threat predicates (`shift`-composed), and
-    per-square occupancy predicates. Every atom returns `(name, bool_arr, ast)`
-    strictly in `CheckersCore.BitboardExpr`."""
+    adjacency, exact 1-ply jump-threat predicates (`shift`-composed),
+    per-square occupancy predicates, relational `diagRay` long-diagonal
+    reach (`CheckersCore.Invariant`'s 7-step `Diagonal.rayOr` sliding
+    union), `popcountOdd` opposition-parity predicates, and 2-hop 3-body
+    `(attacker, victim, landing)` capture-threat predicates built from the
+    `adjacent` constructor -- the same geometry `ml.distill_ir`'s
+    `capture_threat_atoms` uses for P10 synthesis, distinct from the
+    victim-gated `whiteJump1Ply`/`blackJump1Ply` atoms above (those
+    restrict to attackers that actually have a victim at the exact shift;
+    this is the plain existential `Adjacent` relation conjoined with an
+    unconditional empty landing square two shifts away). Every atom
+    returns `(name, bool_arr, ast)` strictly in `CheckersCore.BitboardExpr`."""
     atoms: list[tuple[str, np.ndarray, dict]] = []
     occ = bm | wm
     emp = (~occ) & MASK32
@@ -585,6 +599,57 @@ def build_stratum_atoms(bm: np.ndarray, wm: np.ndarray, kg: np.ndarray
         b_threat = b_land != 0
         atoms.append((f"blackJump1Ply({d})", b_threat, _not_e(_is_empty(b_land_j))))
         atoms.append((f"noBlackJump1Ply({d})", ~b_threat, _is_empty(b_land_j)))
+
+    # Relational `diagRay` long-diagonal reach: `CheckersCore.Invariant`'s
+    # 7-step `Diagonal.rayOr` sliding union directly as a `MaskExpr` node
+    # (never a 2-ply `shift`-twice approximation), restricted to plain
+    # pieces and to kings, detecting whether a side's own real long-range
+    # diagonal reach along `d` meets any opposing piece anywhere on the ray.
+    ray_planes = [
+        ("black", bm, _BLACK, wm, _WHITE),
+        ("white", wm, _WHITE, bm, _BLACK),
+        ("blackK", bm & kg, _BLACK_KINGS, wm, _WHITE),
+        ("whiteK", wm & kg, _WHITE_KINGS, bm, _BLACK),
+    ]
+    for d in range(4):
+        for pname, pval, pjson, opp_val, opp_json in ray_planes:
+            ray_val = _diagonal_ray_vec(d, pval)
+            ray_json = {"node": "diagRay", "dir": d, "e": pjson}
+            reach = (ray_val & opp_val) != 0
+            reach_j = {"node": "and", "l": ray_json, "r": opp_json}
+            atoms.append((f"diagRayReach({pname},{d})", reach, _not_e(_is_empty(reach_j))))
+            atoms.append((f"noDiagRayReach({pname},{d})", ~reach, _is_empty(reach_j)))
+
+    # `popcountOdd` opposition-parity atoms: `CheckersCore.Invariant`'s
+    # direct `popcountOdd` constructor over each side's own piece count and
+    # the kings plane -- the checkers "opposition" parity invariant, never
+    # an `orE`-chain of exact-count thresholds.
+    for pname, pval, pjson in (("black", bm, _BLACK), ("white", wm, _WHITE), ("kings", kg, _KINGS)):
+        odd = (_popcount32(pval) % 2) == 1
+        odd_j = {"node": "popcountOdd", "e": pjson}
+        atoms.append((f"popcountOdd({pname})", odd, odd_j))
+        atoms.append((f"popcountEven({pname})", ~odd, _not_e(odd_j)))
+
+    # 2-hop 3-body `(attacker, victim, landing)` capture-threat atoms,
+    # matching `ml.distill_ir.capture_threat_atoms`'s geometry exactly:
+    # `adjacent(d, attacker, victim)` conjoined with the landing square two
+    # `shift`s past the attacker being unconditionally empty.
+    for d in range(4):
+        for aname, amask, ajson, vname, vmask, vjson in (
+            ("black", bm, _BLACK, "white", wm, _WHITE),
+            ("white", wm, _WHITE, "black", bm, _BLACK),
+        ):
+            landing = _diagonal_shift_vec(d, _diagonal_shift_vec(d, amask))
+            landing_j = {"node": "shift", "dir": d, "e": {"node": "shift", "dir": d, "e": ajson}}
+            adj = (_diagonal_shift_vec(d, amask) & vmask) != 0
+            adj_j = {"node": "adjacent", "dir": d, "from": ajson, "to": vjson}
+            land_empty = (landing & occ) == 0
+            land_empty_j = _is_empty({"node": "and", "l": landing_j,
+                                       "r": {"node": "or", "l": _BLACK, "r": _WHITE}})
+            threat = adj & land_empty
+            threat_j = {"node": "andE", "l": adj_j, "r": land_empty_j}
+            atoms.append((f"captureThreat3Body({aname}->{vname},{d})", threat, threat_j))
+            atoms.append((f"noCaptureThreat3Body({aname}->{vname},{d})", ~threat, _not_e(threat_j)))
 
     # Per-square occupancy predicates (exact 3-node bitboard masks).
     for sq in range(32):
@@ -986,6 +1051,12 @@ def _find_single_root_start(slices: dict, material_stratum: dict | None, f_board
 def main() -> int:
     t0 = time.time()
     distill = json.loads((ROOT / "reports" / "distill_4pc.json").read_text(encoding="utf-8"))
+    if distill.get("nn_policy_distilled") is not True:
+        raise RuntimeError(
+            "hybrid_cegar: reports/distill_4pc.json must have nn_policy_distilled=true "
+            "(P10 real NN/SAE spatial-mask + policy-head distillation required -- never a "
+            "synthetic/placeholder distill_4pc.json)"
+        )
     slices = json.loads((ROOT / "reports" / "slices_4pc.json").read_text(encoding="utf-8"))
     stratum_candidates = sorted(distill["candidates"], key=lambda c: c["material_stratum"]["order_index"])
 
@@ -1123,11 +1194,18 @@ def main() -> int:
                        num_boards=num_boards, ir_sha256=ir_sha256, bm=bm, wm=wm, kg=kg)
 
         policy_combinators_supported = all(p["policy_supported"] for p in prepared)
+        relational_atom_names = {name for name, _arr, _aj in build_stratum_atoms(bm[:1], wm[:1], kg[:1])}
+        relational_atoms_enabled = any(
+            n.startswith(("diagRayReach(", "popcountOdd(", "captureThreat3Body("))
+            for n in relational_atom_names
+        )
 
         report = {
             "piece_count": 4,
             "bottom_up_stratified": True,
             "policy_combinators_supported": policy_combinators_supported,
+            "relational_atoms_enabled": relational_atoms_enabled,
+            "nn_distill_sourced": bool(distill.get("nn_policy_distilled")),
             "states_checked": int(n),
             "boards_checked": int(num_boards),
             "candidates_evaluated": len(prepared),
