@@ -110,11 +110,27 @@ def Diagonal.raySmtFnName : Diagonal → String
   | .southWest => "diagRaySW"
   | .southEast => "diagRaySE"
 
-/-- All four diagonals' `rayDefineFun`s, concatenated for
-`obligationPreamble`. -/
+/-- `d`'s single-step shift rendered as a `define-fun` (`shiftNW`/`shiftNE`/
+`shiftSW`/`shiftSE`) so bit-parallel move-generation helpers call it by name
+instead of duplicating the mask/shift expression. -/
+def Diagonal.shiftSmtFnName : Diagonal → String
+  | .northWest => "shiftNW"
+  | .northEast => "shiftNE"
+  | .southWest => "shiftSW"
+  | .southEast => "shiftSE"
+
+def Diagonal.shiftDefineFun (d : Diagonal) : String :=
+  s!"(define-fun {d.shiftSmtFnName} ((b (_ BitVec 32))) (_ BitVec 32) {d.toSmtShiftOf "b"})\n"
+
+/-- All four diagonals' single-step `shift*` and 7-step `diagRay*`
+`define-fun`s, concatenated for `obligationPreamble`. -/
 def diagRayDefineFuns : String :=
   String.join
-    [ Diagonal.northWest.rayDefineFun Diagonal.northWest.raySmtFnName
+    [ Diagonal.northWest.shiftDefineFun
+    , Diagonal.northEast.shiftDefineFun
+    , Diagonal.southWest.shiftDefineFun
+    , Diagonal.southEast.shiftDefineFun
+    , Diagonal.northWest.rayDefineFun Diagonal.northWest.raySmtFnName
     , Diagonal.northEast.rayDefineFun Diagonal.northEast.raySmtFnName
     , Diagonal.southWest.rayDefineFun Diagonal.southWest.raySmtFnName
     , Diagonal.southEast.rayDefineFun Diagonal.southEast.raySmtFnName
@@ -615,11 +631,51 @@ def MoveSmtTerms.iteMerge (cond : String) (thenM elseM : MoveSmtTerms) : MoveSmt
   , dirE := s!"(ite {cond} {thenM.dirE} {elseM.dirE})"
   , isJumpE := s!"(ite {cond} {thenM.isJumpE} {elseM.isJumpE})" }
 
+def bv8T : String := "(_ BitVec 8)"
+
+/-- Pack `(fromSq : 5 bits, dir : 2 bits, isJump : 1 bit)` into a single
+8-bit SMT-LIB2 bitvector literal: `(fromSq << 3) | (dir << 1) | isJump`. -/
+def packMoveNat (fromSq dir : Nat) (isJump : Bool) : Nat :=
+  (fromSq * 8) + (dir * 2) + (if isJump then 1 else 0)
+
+def packedMoveLit (fromSq dir : Nat) (isJump : Bool) : String :=
+  smtBv (packMoveNat fromSq dir isJump) 8
+
+def defaultPackedMoveSmt : String := packedMoveLit 0 0 false
+
+def literalPackedMoveSmt (m : AtomicMove) : String :=
+  packedMoveLit m.fromSq.toNat m.dir.toNat m.isJump
+
+/-- `PolicyExpr.select`, compiled to a compact packed `(_ BitVec 8)` SMT term
+over `bArgs` (`bm`, `wm`, `kg`, `wt`, `mj`, `js`). Each `.orElse` binds its
+primary move once via `let` and `.firstLegalJump` calls the shared
+`firstLegalJumpPackedAt` `define-fun`, avoiding exponential term duplication
+on deeply nested policy trees. -/
+partial def PolicyExpr.toSmtPackedMove (b : BoardSmtTerms) : PolicyExpr → String
+  | .choose m => literalPackedMoveSmt m
+  | .ite cond t e =>
+      s!"(ite {cond.toSmtB b} {t.toSmtPackedMove b} {e.toSmtPackedMove b})"
+  | .firstLegalJump =>
+      s!"(firstLegalJumpPackedAt {b.blackMenE} {b.whiteMenE} {b.kingsE} {b.whiteTurnE} {b.midJumpE} {b.jumperSqE})"
+  | .firstLegalMoveFrom fromMask dir isJump =>
+      let dBits := dir.toDir
+      let isJumpStr := if isJump then "true" else "false"
+      let body := allSquares.foldr (fun sq acc =>
+        let sqLit := smtBv sq.toNat 5
+        let legalE := s!"(isLegalAt {b.blackMenE} {b.whiteMenE} {b.kingsE} {b.whiteTurnE} {b.midJumpE} {b.jumperSqE} {sqLit} {smtBv dBits.toNat 2} {isJumpStr})"
+        let cond := s!"(and {testSquareSmt "fm" sqLit} {legalE})"
+        s!"(ite {cond} {packedMoveLit sq.toNat dBits.toNat isJump} {acc})")
+        defaultPackedMoveSmt
+      s!"(let ((fm {fromMask.toSmtB b})) {body})"
+  | .orElse primary fallback =>
+      let pE := primary.toSmtPackedMove b
+      let fE := fallback.toSmtPackedMove b
+      s!"(let ((p {pE})) (ite (isLegalPackedAt {b.blackMenE} {b.whiteMenE} {b.kingsE} {b.whiteTurnE} {b.midJumpE} {b.jumperSqE} p) p {fE}))"
+
 /-- `PolicyExpr.select`, compiled to a symbolic `MoveSmtTerms` against board
 `b`, given a legality predicate `isLegalPred` over candidate `MoveSmtTerms`.
-Matches `Invariant.lean`'s `PolicyExpr.select` exactly: `firstLegalJump`/
-`firstLegalMoveFrom` fold over the same finite candidate enumeration,
-falling back to `defaultMoveSmt` when nothing matches. -/
+Retained for backwards compatibility with any direct callers; `blackClosureSmt`
+uses `policyMoveAt` (`PolicyExpr.toSmtPackedMove`). -/
 partial def PolicyExpr.toSmtMove (isLegalPred : MoveSmtTerms → String) (b : BoardSmtTerms) :
     PolicyExpr → MoveSmtTerms
   | .choose m => literalMoveSmt m
@@ -749,14 +805,46 @@ def canJumpFromAtBodySmt (b : BoardSmtTerms) (sqE : String) : String :=
 def canJumpFromAtCall (bmE wmE kgE wtE sqE : String) : String :=
   callFn "canJumpFromAt" [bmE, wmE, kgE, wtE, sqE]
 
-/-- `hasAnyJump`'s body for `hasAnyJumpAt`'s `define-fun`, calling
-`canJumpFromAt` by name (not re-inlining it) at each of the 32 concrete
-candidate squares plus the symbolic pinned `js`. -/
+/-- Bit-parallel `hasAnyJump` body matching `CheckersProofs.BVBridge.hasAnyJumpBV_eq`:
+when `midJump = true`, checks `canJumpFromAt` on `js`; otherwise checks the
+4 diagonal 2-step bit-parallel shifts over `side` (forward) and `side & kg`
+(backward) into `opp` then `~occ`. -/
 def hasAnyJumpAtBodySmt (b : BoardSmtTerms) : String :=
   let midCase := canJumpFromAtCall b.blackMenE b.whiteMenE b.kingsE b.whiteTurnE b.jumperSqE
-  let notMidCase := orAll <| allSquares.map fun sq =>
-    let sqLit := smtBv sq.toNat 5
-    andAll [testSquareSmt b.sideE sqLit, canJumpFromAtCall b.blackMenE b.whiteMenE b.kingsE b.whiteTurnE sqLit]
+  let jumpDir (d : Diagonal) (movers : String) : String :=
+    s!"(bvand ({d.shiftSmtFnName} (bvand ({d.shiftSmtFnName} {movers}) opp)) empty)"
+  let blackJumps := bvOrAll
+    [ jumpDir .northWest "side", jumpDir .northEast "side"
+    , jumpDir .southWest "sk",   jumpDir .southEast "sk" ]
+  let whiteJumps := bvOrAll
+    [ jumpDir .southWest "side", jumpDir .southEast "side"
+    , jumpDir .northWest "sk",   jumpDir .northEast "sk" ]
+  let notMidCase :=
+    s!"(let ((side {b.sideE}) (opp {b.oppE}) (empty (bvnot {b.occE}))) " ++
+    s!"(let ((sk (bvand side {b.kingsE}))) " ++
+    s!"(not (= (ite {b.whiteTurnE} {whiteJumps} {blackJumps}) #x00000000))))"
+  s!"(ite {b.midJumpE} {midCase} {notMidCase})"
+
+/-- Bit-parallel `existsLegalMoveAt` body: when `midJump = true`, requires
+`testSquare side js ∧ canJumpFromAt js`; otherwise true iff `hasAnyJumpAt`
+holds or any piece in `side`/`side & kg` has a legal quiet step into `~occ`. -/
+def existsLegalMoveAtBodySmt (b : BoardSmtTerms) : String :=
+  let midCase := andAll
+    [ testSquareSmt b.sideE b.jumperSqE
+    , canJumpFromAtCall b.blackMenE b.whiteMenE b.kingsE b.whiteTurnE b.jumperSqE ]
+  let stepDir (d : Diagonal) (movers : String) : String :=
+    s!"(bvand ({d.shiftSmtFnName} {movers}) empty)"
+  let blackSteps := bvOrAll
+    [ stepDir .northWest "side", stepDir .northEast "side"
+    , stepDir .southWest "sk",   stepDir .southEast "sk" ]
+  let whiteSteps := bvOrAll
+    [ stepDir .southWest "side", stepDir .southEast "side"
+    , stepDir .northWest "sk",   stepDir .northEast "sk" ]
+  let anyStep :=
+    s!"(let ((side {b.sideE}) (empty (bvnot {b.occE}))) " ++
+    s!"(let ((sk (bvand side {b.kingsE}))) " ++
+    s!"(not (= (ite {b.whiteTurnE} {whiteSteps} {blackSteps}) #x00000000))))"
+  let notMidCase := s!"(or {callFn "hasAnyJumpAt" boardArgNames} {anyStep})"
   s!"(ite {b.midJumpE} {midCase} {notMidCase})"
 
 /-- `isLegal`'s body for `isLegalAt`'s `define-fun`. `hasAnyJumpCallE` is a
@@ -859,24 +947,44 @@ def boardEqSmt (b : BoardSmtTerms) (s : BoardState) : String :=
     , s!"(= {b.jumperSqE} {smtBv s.jumperSq.toNat 5})"
     ]
 
+/-- Packed `firstLegalJump` body over `bArgs`, emitted once as
+`firstLegalJumpPackedAt`. -/
+def firstLegalJumpPackedBodySmt : String :=
+  let candidates := allSquares.flatMap fun sq => allDirBits.map fun d => (sq, d)
+  candidates.foldr (fun (sq, d) acc =>
+    let legalE := callFn "isLegalAt" (boardArgNames ++ [smtBv sq.toNat 5, smtBv d.toNat 2, "true"])
+    s!"(ite {legalE} {packedMoveLit sq.toNat d.toNat true} {acc})")
+    defaultPackedMoveSmt
+
+/-- Packed policy move body over `bArgs` (`tablebasePolicy` falling back to
+`h.policy.toSmtPackedMove bArgs`), emitted once as `policyMoveAt`. -/
+def policyMoveAtBodySmt (h : HybridProof) : String :=
+  let fallback := h.policy.toSmtPackedMove bArgs
+  h.tablebasePolicy.foldr (fun (board, move) acc =>
+    s!"(ite {boardEqSmt bArgs board} {literalPackedMoveSmt move} {acc})")
+    fallback
+
 /-- All shared `define-fun`s for one `HybridProof` witness `h`, in
 dependency order (`canJumpFromAt` before `hasAnyJumpAt` before `isLegalAt`
-before `existsLegalMoveAt`/`applyXAt`; `fortressAt`/`inTablebaseAt` before
+before `isLegalPackedAt`/`firstLegalJumpPackedAt`/`policyMoveAt`/
+`existsLegalMoveAt`/`applyXAt`; `fortressAt`/`inTablebaseAt` before
 `invariantAt`). -/
 def sharedDefineFuns (h : HybridProof) : String :=
   let hasAnyJumpCall := callFn "hasAnyJumpAt" boardArgNames
-  let existsLegalMoveBody :=
-    orAll <| allSquares.flatMap fun sq => allDirBits.flatMap fun d =>
-      [true, false].map fun isJump =>
-        callFn "isLegalAt" (boardArgNames ++ [smtBv sq.toNat 5, smtBv d.toNat 2, if isJump then "true" else "false"])
   let applied := applyAllFieldsSmt bArgs "fromSq" "dir" "isJump"
+  let isLegalPackedBody :=
+    callFn "isLegalAt"
+      (boardArgNames ++ ["((_ extract 7 3) mv)", "((_ extract 2 1) mv)", "(= ((_ extract 0 0) mv) #b1)"])
   String.intercalate "\n"
     [ defineFun "canJumpFromAt" [("bm", bv32T), ("wm", bv32T), ("kg", bv32T), ("wt", "Bool"), ("sq", bv5T)]
         "Bool" (canJumpFromAtBodySmt { blackMenE := "bm", whiteMenE := "wm", kingsE := "kg", whiteTurnE := "wt", midJumpE := "mj", jumperSqE := "js" } "sq")
     , defineFun "hasAnyJumpAt" boardParams "Bool" (hasAnyJumpAtBodySmt bArgs)
     , defineFun "isLegalAt" (boardParams ++ moveParams) "Bool"
         (isLegalAtBodySmt bArgs hasAnyJumpCall "fromSq" "dir" "isJump")
-    , defineFun "existsLegalMoveAt" boardParams "Bool" existsLegalMoveBody
+    , defineFun "isLegalPackedAt" (boardParams ++ [("mv", bv8T)]) "Bool" isLegalPackedBody
+    , defineFun "firstLegalJumpPackedAt" boardParams bv8T firstLegalJumpPackedBodySmt
+    , defineFun "policyMoveAt" boardParams bv8T (policyMoveAtBodySmt h)
+    , defineFun "existsLegalMoveAt" boardParams "Bool" (existsLegalMoveAtBodySmt bArgs)
     , defineFun "applyBlackMenAt" (boardParams ++ moveParams) bv32T applied.blackMenE
     , defineFun "applyWhiteMenAt" (boardParams ++ moveParams) bv32T applied.whiteMenE
     , defineFun "applyKingsAt" (boardParams ++ moveParams) bv32T applied.kingsE
@@ -946,14 +1054,10 @@ def policySmtMove (h : HybridProof) (isLegalPred : MoveSmtTerms → String) (b :
     fallback
 
 /-- `BlackClosure h Step isLegal`, as a `QF_BV` `unsat` refutation query.
-The chosen move's (possibly large, `PolicyExpr`-AST-proportional) term is
-`let`-bound once and referenced by name at every use, so its size is never
-duplicated by `isLegalAt`/`applyXAt`'s own internal dispatch tables (those
-operate on the bound names, not the move's literal expression). -/
+Evaluates the shared `policyMoveAt` `define-fun` once on `freeBoardArgs` and
+unpacks `(chosenFromSq, chosenDir, chosenIsJump)` via `let`, so all symbols
+are properly bound to `freeBoardDecls` and policy evaluation stays linear. -/
 def blackClosureSmt (h : HybridProof) : String :=
-  let isLegalPred : MoveSmtTerms → String := fun m =>
-    callFn "isLegalAt" (freeBoardArgs ++ [m.fromSqE, m.dirE, m.isJumpE])
-  let chosen := policySmtMove h isLegalPred bArgs
   let va := callFn "validStateAt" freeBoardArgs
   let mg := s!"(=> midJump {callFn "existsLegalMoveAt" freeBoardArgs})"
   let iv := callFn "invariantAt" freeBoardArgs
@@ -965,9 +1069,13 @@ def blackClosureSmt (h : HybridProof) : String :=
     , callFn "applyKingsAt" chosenArgs, callFn "applyWhiteTurnAt" chosenArgs
     , callFn "applyMidJumpAt" chosenArgs, callFn "applyJumperSqAt" chosenArgs ]
   let concl := s!"(and {legal} {callFn "invariantAt" newArgs})"
-  let letBindings := s!"((chosenFromSq {chosen.fromSqE}) (chosenDir {chosen.dirE}) (chosenIsJump {chosen.isJumpE}))"
+  let letMove := s!"((chosenMove {callFn "policyMoveAt" freeBoardArgs}))"
+  let letFields :=
+    "((chosenFromSq ((_ extract 7 3) chosenMove)) " ++
+    "(chosenDir ((_ extract 2 1) chosenMove)) " ++
+    "(chosenIsJump (= ((_ extract 0 0) chosenMove) #b1)))"
   obligationPreamble h ++ freeBoardDecls ++
-  s!"(assert (let {letBindings} (not (=> (and {va} {mg} {iv} {turnBlack}) {concl}))))\n" ++
+  s!"(assert (let {letMove} (let {letFields} (not (=> (and {va} {mg} {iv} {turnBlack}) {concl})))))\n" ++
   "(check-sat)\n"
 
 /-- `WhiteClosure h Step`, as a `QF_BV` `unsat` refutation query. `m`'s
@@ -1009,14 +1117,42 @@ def decodeSide (j : Lean.Json) : Except String Side := do
   | "white" => pure .white
   | s => throw s!"invalid Side: {s}"
 
+def getObjValAlt? (j : Lean.Json) (k1 k2 : String) : Except String Lean.Json :=
+  match j.getObjVal? k1 with
+  | .ok v => pure v
+  | .error _ => j.getObjVal? k2
+
+def getTag? (j : Lean.Json) : Except String String := do
+  (← getObjValAlt? j "tag" "node").getStr?
+
+def unwrapAst (j : Lean.Json) : Lean.Json :=
+  match j.getObjVal? "ast" with
+  | .ok inner => inner
+  | .error _ => j
+
 def decodeBoardState (j : Lean.Json) : Except String BoardState := do
+  let turn ←
+    match j.getObjVal? "turn" with
+    | .ok tv => decodeSide tv
+    | .error _ =>
+        match j.getObjVal? "whiteTurn" with
+        | .ok wv => pure (if (← wv.getBool?) then .white else .black)
+        | .error e => throw e
+  let midJump ←
+    match j.getObjVal? "midJump" with
+    | .ok mjv => mjv.getBool?
+    | .error _ => pure false
+  let jumperSq ←
+    match j.getObjVal? "jumperSq" with
+    | .ok jsv => decodeBitVec 5 jsv
+    | .error _ => pure 0#5
   pure
     { blackMen := (← decodeBitVec 32 (← j.getObjVal? "blackMen"))
     , whiteMen := (← decodeBitVec 32 (← j.getObjVal? "whiteMen"))
     , kings := (← decodeBitVec 32 (← j.getObjVal? "kings"))
-    , turn := (← decodeSide (← j.getObjVal? "turn"))
-    , midJump := (← (← j.getObjVal? "midJump").getBool?)
-    , jumperSq := (← decodeBitVec 5 (← j.getObjVal? "jumperSq")) }
+    , turn := turn
+    , midJump := midJump
+    , jumperSq := jumperSq }
 
 def decodeAtomicMove (j : Lean.Json) : Except String AtomicMove := do
   pure
@@ -1025,35 +1161,43 @@ def decodeAtomicMove (j : Lean.Json) : Except String AtomicMove := do
     , isJump := (← (← j.getObjVal? "isJump").getBool?) }
 
 def decodeDiagonal (j : Lean.Json) : Except String Diagonal := do
-  match (← j.getStr?) with
-  | "northEast" => pure .northEast
-  | "northWest" => pure .northWest
-  | "southEast" => pure .southEast
-  | "southWest" => pure .southWest
-  | s => throw s!"invalid Diagonal: {s}"
+  match j.getStr? with
+  | .ok "northEast" => pure .northEast
+  | .ok "northWest" => pure .northWest
+  | .ok "southEast" => pure .southEast
+  | .ok "southWest" => pure .southWest
+  | .ok s => throw s!"invalid Diagonal: {s}"
+  | .error _ =>
+      match j.getNat? with
+      | .ok 0 => pure .northWest
+      | .ok 1 => pure .northEast
+      | .ok 2 => pure .southWest
+      | .ok 3 => pure .southEast
+      | .ok n => throw s!"invalid Diagonal index: {n}"
+      | .error e => throw e
 
 partial def decodeMaskExpr (j : Lean.Json) : Except String MaskExpr := do
-  match (← (← j.getObjVal? "tag").getStr?) with
+  match (← getTag? j) with
   | "blackMask" => pure .blackMask
   | "whiteMask" => pure .whiteMask
   | "kingsMask" => pure .kingsMask
   | "jumperMask" => pure .jumperMask
-  | "const" => pure (.const (← decodeBitVec 32 (← j.getObjVal? "m")))
+  | "const" => pure (.const (← decodeBitVec 32 (← getObjValAlt? j "m" "value")))
   | "and" => pure (.and (← decodeMaskExpr (← j.getObjVal? "l")) (← decodeMaskExpr (← j.getObjVal? "r")))
   | "or" => pure (.or (← decodeMaskExpr (← j.getObjVal? "l")) (← decodeMaskExpr (← j.getObjVal? "r")))
   | "not" => pure (.not (← decodeMaskExpr (← j.getObjVal? "e")))
-  | "shift" => pure (.shift (← decodeDiagonal (← j.getObjVal? "d")) (← decodeMaskExpr (← j.getObjVal? "e")))
-  | "diagRay" => pure (.diagRay (← decodeDiagonal (← j.getObjVal? "d")) (← decodeMaskExpr (← j.getObjVal? "e")))
+  | "shift" => pure (.shift (← decodeDiagonal (← getObjValAlt? j "d" "dir")) (← decodeMaskExpr (← j.getObjVal? "e")))
+  | "diagRay" => pure (.diagRay (← decodeDiagonal (← getObjValAlt? j "d" "dir")) (← decodeMaskExpr (← j.getObjVal? "e")))
   | tag => throw s!"invalid MaskExpr tag: {tag}"
 
 partial def decodeBitboardExpr (j : Lean.Json) : Except String BitboardExpr := do
-  match (← (← j.getObjVal? "tag").getStr?) with
+  match (← getTag? j) with
   | "isEmpty" => pure (.isEmpty (← decodeMaskExpr (← j.getObjVal? "e")))
   | "isSubset" => pure (.isSubset (← decodeMaskExpr (← j.getObjVal? "l")) (← decodeMaskExpr (← j.getObjVal? "r")))
   | "popcountAtMost" =>
       pure (.popcountAtMost (← decodeBitVec 6 (← j.getObjVal? "bound")) (← decodeMaskExpr (← j.getObjVal? "e")))
   | "adjacent" =>
-      pure (.adjacent (← decodeDiagonal (← j.getObjVal? "d")) (← decodeMaskExpr (← j.getObjVal? "from"))
+      pure (.adjacent (← decodeDiagonal (← getObjValAlt? j "d" "dir")) (← decodeMaskExpr (← j.getObjVal? "from"))
         (← decodeMaskExpr (← j.getObjVal? "to")))
   | "isMidJump" => pure .isMidJump
   | "isBlackTurn" => pure .isBlackTurn
@@ -1064,14 +1208,15 @@ partial def decodeBitboardExpr (j : Lean.Json) : Except String BitboardExpr := d
   | tag => throw s!"invalid BitboardExpr tag: {tag}"
 
 partial def decodePolicyExpr (j : Lean.Json) : Except String PolicyExpr := do
-  match (← (← j.getObjVal? "tag").getStr?) with
+  match (← getTag? j) with
   | "choose" => pure (.choose (← decodeAtomicMove (← j.getObjVal? "m")))
   | "ite" =>
       pure (.ite (← decodeBitboardExpr (← j.getObjVal? "cond")) (← decodePolicyExpr (← j.getObjVal? "then"))
         (← decodePolicyExpr (← j.getObjVal? "else")))
   | "firstLegalJump" => pure .firstLegalJump
   | "firstLegalMoveFrom" =>
-      pure (.firstLegalMoveFrom (← decodeMaskExpr (← j.getObjVal? "fromMask")) (← decodeDiagonal (← j.getObjVal? "dir"))
+      pure (.firstLegalMoveFrom (← decodeMaskExpr (← j.getObjVal? "fromMask"))
+        (← decodeDiagonal (← getObjValAlt? j "dir" "d"))
         (← (← j.getObjVal? "isJump").getBool?))
   | "orElse" =>
       pure (.orElse (← decodePolicyExpr (← j.getObjVal? "primary")) (← decodePolicyExpr (← j.getObjVal? "fallback")))
@@ -1087,12 +1232,21 @@ structure Witness where
   proof : HybridProof
 
 def decodeWitness (j : Lean.Json) : Except String Witness := do
-  let fortress ← decodeBitboardExpr (← j.getObjVal? "fortress")
-  let policy ← decodePolicyExpr (← j.getObjVal? "policy")
-  let tablebase ← (← (← j.getObjVal? "tablebase").getArr?).toList.mapM decodeBoardState
-  let tablebasePolicy ← (← (← j.getObjVal? "tablebasePolicy").getArr?).toList.mapM decodeTablebasePair
+  let fortressJson := unwrapAst (← getObjValAlt? j "fortress" "fortress_expr")
+  let policyJson := unwrapAst (← getObjValAlt? j "policy" "policy_expr")
+  let fortress ← decodeBitboardExpr fortressJson
+  let policy ← decodePolicyExpr policyJson
+  let tablebase ←
+    match j.getObjVal? "tablebase" with
+    | .ok tb => (← tb.getArr?).toList.mapM decodeBoardState
+    | .error _ => pure []
+  let tablebasePolicy ←
+    match j.getObjVal? "tablebasePolicy" with
+    | .ok tbp => (← tbp.getArr?).toList.mapM decodeTablebasePair
+    | .error _ => pure []
+  let start ← decodeBoardState (← getObjValAlt? j "start" "start_state")
   pure
-    { start := (← decodeBoardState (← j.getObjVal? "start"))
+    { start := start
     , proof := { fortress := fortress, policy := policy, tablebase := tablebase, tablebasePolicy := tablebasePolicy } }
 
 /-!
