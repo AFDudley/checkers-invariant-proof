@@ -13,6 +13,10 @@ lean_lib «CheckersProofs» where
   globs := #[.submodules `CheckersProofs]
 
 @[default_target]
+lean_lib «GenericSFE» where
+  globs := #[.submodules `GenericSFE]
+
+@[default_target]
 lean_lib «CheckersSynth» where
   globs := #[.submodules `CheckersSynth]
 

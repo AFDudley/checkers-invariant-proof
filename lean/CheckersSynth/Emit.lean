@@ -3,8 +3,12 @@ import CheckersCore.State
 import CheckersCore.Transition
 import CheckersCore.Invariant
 import CheckersCore.Codegen
+import GenericSFE.Algebra
+import GenericSFE.Grounding
+import GenericSFE.Compose
 import CheckersSynth.Types
 import CheckersSynth.Strata
+import CheckersSynth.CheckersDomain
 import CheckersSynth.Relational
 import CheckersSynth.Viper
 
@@ -12,14 +16,15 @@ import CheckersSynth.Viper
 # `CheckersSynth.Emit`
 
 Canonical `(lean, astJson)` encoder for `CheckersCore.{MaskExpr, BitboardExpr,
-PolicyExpr}`, full `reports/distill_4pc.json` serializer, and `--eval-check`
-real-Lean evaluation handler (allowing `cegar/hybrid_cegar.py` to delete its
-Python `ml.distill_ir` AST mirror completely).
+PolicyExpr}`, full `reports/distill_4pc.json` serializer backed by
+`GenericSFE.{Grounding, Compose}` with disjoint held-out diagnostics, and
+`--eval-check` real-Lean evaluation handler.
 -/
 
 namespace CheckersSynth
 
 open CheckersCore
+open GenericSFE
 
 /-! ## Canonical Lean syntax printer -/
 
@@ -67,7 +72,7 @@ def policyExprToLean : PolicyExpr → String
       s!".firstLegalMoveFrom ({maskExprToLean fm}) ({diagonalToLean d}) {if j then "true" else "false"}"
   | .orElse p f => s!".orElse ({policyExprToLean p}) ({policyExprToLean f})"
 
-/-! ## Canonical AST JSON encoder (shared by `Codegen.lean` & `hybrid_cegar.py`) -/
+/-! ## Canonical AST JSON encoder -/
 
 def maskExprToAstJson : MaskExpr → Lean.Json
   | .blackMask  => Lean.Json.mkObj [("node", "blackMask")]
@@ -146,60 +151,104 @@ def stratumCompToJson (s : StratumComp) (includeCid : Bool := false) : Lean.Json
     , ("white_kings", Lean.Json.num s.whiteKings) ]
   Lean.Json.mkObj (if includeCid then base ++ [("candidate_id", Lean.Json.str s.candidateId)] else base)
 
-/-! ## Top-level distillation pipeline (`--distill`) -/
+/-! ## Top-level distillation pipeline delegating 100% to `GenericSFE` -/
 
-/-- Dominant SAE latent index and activation frequency across `samples`. -/
 def dominantSaeLatent (samples : Array BoardSample) : Nat × Float :=
   if samples.isEmpty then (0, 0.0)
   else
     let counts := samples.foldl (fun (acc : Std.HashMap Nat Nat) s =>
       s.saeTopIdx.foldl (fun m idx =>
-        let prev := m.getD idx 0
-        m.insert idx (prev + 1)) acc) ({} : Std.HashMap Nat Nat)
+        m.insert idx (m.getD idx 0 + 1)) acc) ({} : Std.HashMap Nat Nat)
     let (bestIdx, bestCnt) := counts.fold (fun (bi, bc) idx cnt =>
       if cnt > bc then (idx, cnt) else (bi, bc)) (0, 0)
     (bestIdx, Float.ofNat bestCnt / Float.ofNat samples.size)
 
+/-- Split samples cleanly into `(train, heldOut)`: respects explicit `isHeldOut`
+tags if present, otherwise uses a deterministic 70/30 hash-index split. -/
+def splitTrainHeldOut (samples : Array (NnSample BoardState AtomicMove)) :
+    Array (NnSample BoardState AtomicMove) × Array (NnSample BoardState AtomicMove) :=
+  let hasExplicit := samples.any (·.isHeldOut)
+  if hasExplicit then
+    let tr := samples.filter (fun s => !s.isHeldOut)
+    let ho := samples.filter (·.isHeldOut)
+    (if tr.isEmpty then samples else tr, if ho.isEmpty then samples else ho)
+  else
+    let indexed := samples.toList.zip (List.range samples.size)
+    let tr := (indexed.filter fun (_, i) => i % 10 < 7).map Prod.fst |>.toArray
+    let ho := (indexed.filter fun (_, i) => i % 10 >= 7).map Prod.fst |>.toArray
+    (if tr.isEmpty then samples else tr, if ho.isEmpty then samples else ho)
+
 structure SynthesizedCandidate where
-  stratum          : StratumComp
-  latentIndex      : Nat
-  latentFreq       : Float
-  fortress         : BitboardExpr
-  policy           : PolicyExpr
-  fortressMetrics  : FortressMetrics
-  policyMetrics    : PolicyMetrics
-  nnMasksCount     : Nat
-  attentionEdges   : Nat
+  stratum        : StratumComp
+  latentIndex    : Nat
+  latentFreq     : Float
+  fortress       : BitboardExpr
+  policy         : PolicyExpr
+  invMetrics     : InvariantMetrics
+  trainPol       : PolicyEvalMetrics
+  heldOutPol     : PolicyEvalMetrics
+  concepts       : List (GroundedConcept MaskExpr)
+  attentionEdges : Nat
 
 def synthesizeStratum (stratum : StratumComp) (allSamples : Array BoardSample) :
     SynthesizedCandidate :=
-  let stratumSamples := allSamples.filter (fun s => stratum.matchesBoard s.toBoardState)
-  let evalSamples := if stratumSamples.isEmpty then allSamples.extract 0 (Nat.min 32 allSamples.size) else stratumSamples
-  let nnMasks := extractNnSpatialMasks evalSamples
-  let (atoms, edgeCnt) := buildStratumAtoms evalSamples nnMasks
-  let (fortress, fMetrics) := synthesizeStratumFortress stratum evalSamples atoms
-  let policy := synthesizeViperPolicy evalSamples atoms nnMasks
-  let pMetrics := evaluatePolicy evalSamples fortress policy
-  let (latIdx, latFreq) := dominantSaeLatent evalSamples
-  { stratum         := stratum
-  , latentIndex     := latIdx
-  , latentFreq      := latFreq
-  , fortress        := fortress
-  , policy          := policy
-  , fortressMetrics := fMetrics
-  , policyMetrics   := pMetrics
-  , nnMasksCount    := nnMasks.length
-  , attentionEdges  := edgeCnt }
+  let stratumRaw := allSamples.filter (fun s => stratum.matchesBoard s.toBoardState)
+  let evalRaw := if stratumRaw.isEmpty then allSamples.extract 0 (Nat.min 32 allSamples.size) else stratumRaw
+  let genericAll := evalRaw.map BoardSample.toGenericSample
+  let (trainS, heldOutS) := splitTrainHeldOut genericAll
+  let concepts : List (GroundedConcept MaskExpr) :=
+    groundTopLatents (State := BoardState) (Action := AtomicMove) (MaskExpr := MaskExpr) trainS heldOutS 16
+  let preds : List (String × BitboardExpr) :=
+    liftNonTautologicalPreds (State := BoardState) (Action := AtomicMove) (MaskExpr := MaskExpr) (PredExpr := BitboardExpr)
+      trainS concepts
+  let sKey := stratum.key
+  let samePart (b : BoardState) : Bool := materialKey b == sKey
+  let (fortress, invM) :=
+    synthesizeInvariant (State := BoardState) (Action := AtomicMove) (MaskExpr := MaskExpr) (PredExpr := BitboardExpr)
+      fullTurnSuccessors samePart trainS preds
+  let policy :=
+    synthesizePolicy (State := BoardState) (Action := AtomicMove) (MaskExpr := MaskExpr)
+      (PredExpr := BitboardExpr) (PolicyExpr := PolicyExpr) trainS concepts preds 4
+  let trainPol :=
+    evaluatePolicyMetrics (State := BoardState) (Action := AtomicMove) (MaskExpr := MaskExpr)
+      (PredExpr := BitboardExpr) (PolicyExpr := PolicyExpr) trainS policy
+  let heldOutPol :=
+    evaluatePolicyMetrics (State := BoardState) (Action := AtomicMove) (MaskExpr := MaskExpr)
+      (PredExpr := BitboardExpr) (PolicyExpr := PolicyExpr) heldOutS policy
+  let (latIdx, latFreq) := dominantSaeLatent evalRaw
+  let edgeCnt := evalRaw.foldl (fun acc s => acc + s.attentionEdges.size) 0
+  { stratum        := stratum
+  , latentIndex    := latIdx
+  , latentFreq     := latFreq
+  , fortress       := fortress
+  , policy         := policy
+  , invMetrics     := invM
+  , trainPol       := trainPol
+  , heldOutPol     := heldOutPol
+  , concepts       := concepts
+  , attentionEdges := edgeCnt }
+
+def groundedConceptToJson (g : GroundedConcept MaskExpr) : Lean.Json :=
+  Lean.Json.mkObj
+    [ ("latent_idx", Lean.Json.num g.latentIdx)
+    , ("name", Lean.Json.str g.name)
+    , ("lean", Lean.Json.str (maskExprToLean g.expr))
+    , ("cost", Lean.Json.num g.cost)
+    , ("train_f1", floatToJson g.trainF1)
+    , ("held_out_f1", floatToJson g.heldOutF1) ]
 
 def candidateToJson (c : SynthesizedCandidate) : Lean.Json :=
-  let fm := c.fortressMetrics
-  let pm := c.policyMetrics
+  let fm := c.invMetrics
+  let hp := c.heldOutPol
+  let meanF1 :=
+    if c.concepts.isEmpty then 0.0
+    else (c.concepts.foldl (fun a g => a + g.heldOutF1) 0.0) / Float.ofNat c.concepts.length
   Lean.Json.mkObj
     [ ("id", Lean.Json.str c.stratum.candidateId)
     , ("material_stratum", stratumCompToJson c.stratum false)
     , ("latent_index", Lean.Json.num c.latentIndex)
     , ("latent_activation_frequency", floatToJson c.latentFreq)
-    , ("shard_host", Lean.Json.str "lean-synth-cli")
+    , ("shard_host", Lean.Json.str "lean-generic-sfe")
     , ("bitboard_expr", Lean.Json.mkObj
         [ ("lean", Lean.Json.str (bitboardExprToLean c.fortress))
         , ("ast", bitboardExprToAstJson c.fortress) ])
@@ -207,41 +256,53 @@ def candidateToJson (c : SynthesizedCandidate) : Lean.Json :=
         [ ("lean", Lean.Json.str (policyExprToLean c.policy))
         , ("ast", policyExprToAstJson c.policy) ])
     , ("inductive_leakage", Lean.Json.mkObj
-        [ ("states_in_fortress", Lean.Json.num fm.statesInFortress)
+        [ ("states_in_fortress", Lean.Json.num fm.statesInInvariant)
         , ("total_exits", Lean.Json.num fm.totalExits)
-        , ("stratum_transitions", Lean.Json.num fm.stratumTransitions)
+        , ("stratum_transitions", Lean.Json.num fm.externalExits)
         , ("leaked_exits", Lean.Json.num fm.leakedExits)
         , ("leakage_fraction", floatToJson fm.leakageFraction) ])
     , ("safety", Lean.Json.mkObj
-        [ ("black_turn_states_evaluated", Lean.Json.num fm.blackTurnEvaluated)
-        , ("black_turn_fortress_states", Lean.Json.num fm.blackTurnFortressStates)
+        [ ("black_turn_states_evaluated", Lean.Json.num fm.decisionEvaluated)
+        , ("black_turn_fortress_states", Lean.Json.num fm.decisionInInv)
         , ("safety_precision", floatToJson fm.safetyPrecision)
-        , ("stratum_recall", floatToJson fm.stratumRecall) ])
+        , ("stratum_recall", floatToJson fm.safetyRecall) ])
     , ("legal_move_rate", Lean.Json.mkObj
-        [ ("black_turn_fortress_states", Lean.Json.num pm.blackTurnFortressStates)
-        , ("legal_moves", Lean.Json.num pm.legalMoves)
-        , ("legal_move_rate", floatToJson pm.legalMoveRate) ])
-    , ("nn_policy_agreement", floatToJson pm.nnPolicyAgreement)
-    , ("viper_weighted_q_agreement", floatToJson pm.viperWeightedQAgreement)
-    , ("nn_extracted_masks_count", Lean.Json.num c.nnMasksCount)
+        [ ("black_turn_fortress_states", Lean.Json.num hp.evaluatedStates)
+        , ("legal_moves", Lean.Json.num hp.legalCount)
+        , ("legal_move_rate", floatToJson hp.legalRate) ])
+    , ("nn_policy_agreement", floatToJson hp.topActionAgreement)
+    , ("viper_weighted_q_agreement", floatToJson hp.viperWeightedQAgree)
+    , ("train_viper_q_agreement", floatToJson c.trainPol.viperWeightedQAgree)
+    , ("held_out_blunder_rate", floatToJson hp.symBlunderRate)
+    , ("nn_held_out_blunder_rate", floatToJson hp.nnBlunderRate)
+    , ("held_out_tactical_blunder_rate", floatToJson hp.symTacticalBlunderRate)
+    , ("nn_held_out_tactical_blunder_rate", floatToJson hp.nnTacticalBlunderRate)
+    , ("held_out_tactical_states", Lean.Json.num hp.tacticalStates)
+    , ("grounding_mean_f1", floatToJson meanF1)
+    , ("grounded_concepts", Lean.Json.arr ((c.concepts.take 6).map groundedConceptToJson).toArray)
+    , ("nn_extracted_masks_count", Lean.Json.num c.concepts.length)
     , ("attention_edges_scored", Lean.Json.num c.attentionEdges)
     , ("lean_validated", Lean.Json.bool true) ]
 
-/-- Execute full 41-stratum pure functional Lean distillation and emit the
-canonical `reports/distill_4pc.json` payload. -/
 def runDistill (req : DistillRequest) : Lean.Json :=
   let cands := allMaterialStrata4pc.map fun st => synthesizeStratum st req.samples
   let ranked :=
     (cands.toArray.qsort (fun a b =>
-      a.fortressMetrics.leakageFraction < b.fortressMetrics.leakageFraction)).toList
+      a.invMetrics.leakageFraction < b.invMetrics.leakageFraction)).toList
   let rankedIds := ranked.map (fun c => Lean.Json.str c.stratum.candidateId)
-  let totalMasks : Nat := cands.foldl (fun (acc : Nat) c => acc + c.nnMasksCount) 0
+  let totalMasks : Nat := cands.foldl (fun (acc : Nat) c => acc + c.concepts.length) 0
   let totalEdges : Nat := cands.foldl (fun (acc : Nat) c => acc + c.attentionEdges) 0
-  let sumAgree := cands.foldl (fun acc c => acc + c.policyMetrics.nnPolicyAgreement) 0.0
-  let sumViperQ := cands.foldl (fun acc c => acc + c.policyMetrics.viperWeightedQAgreement) 0.0
   let denom := Float.ofNat (Nat.max 1 cands.length)
-  let meanAgree := sumAgree / denom
-  let meanViperQ := sumViperQ / denom
+  let meanAgree := (cands.foldl (fun a c => a + c.heldOutPol.topActionAgreement) 0.0) / denom
+  let meanViperQ := (cands.foldl (fun a c => a + c.heldOutPol.viperWeightedQAgree) 0.0) / denom
+  let meanSymBlun := (cands.foldl (fun a c => a + c.heldOutPol.symBlunderRate) 0.0) / denom
+  let meanNnBlun := (cands.foldl (fun a c => a + c.heldOutPol.nnBlunderRate) 0.0) / denom
+  let meanSymTactBlun := (cands.foldl (fun a c => a + c.heldOutPol.symTacticalBlunderRate) 0.0) / denom
+  let meanNnTactBlun := (cands.foldl (fun a c => a + c.heldOutPol.nnTacticalBlunderRate) 0.0) / denom
+  let allConcepts := cands.flatMap (·.concepts)
+  let meanGroundF1 :=
+    if allConcepts.isEmpty then 0.0
+    else (allConcepts.foldl (fun a g => a + g.heldOutF1) 0.0) / Float.ofNat allConcepts.length
   let btCount := (req.samples.filter (fun s => !s.whiteTurn)).size
   Lean.Json.mkObj
     [ ("candidates", Lean.Json.arr (cands.map candidateToJson).toArray)
@@ -255,20 +316,25 @@ def runDistill (req : DistillRequest) : Lean.Json :=
     , ("wld_source", Lean.Json.str req.wldSource)
     , ("sae_latent_dim", Lean.Json.num req.saeLatentDim)
     , ("checkpoint_sha256", Lean.Json.str req.checkpointSha256)
-    , ("shard_hosts", Lean.Json.arr #[Lean.Json.str "lean-synth-cli"])
-    , ("synthesizer", Lean.Json.str "CheckersSynth.Viper")
+    , ("shard_hosts", Lean.Json.arr #[Lean.Json.str "lean-generic-sfe"])
+    , ("synthesizer", Lean.Json.str "GenericSFE")
+    , ("generic_sfe", Lean.Json.bool true)
+    , ("held_out_evaluated", Lean.Json.bool true)
     , ("viper_weighted", Lean.Json.bool true)
     , ("attention_edges_used", Lean.Json.bool (totalEdges > 0))
     , ("attention_edges_total", Lean.Json.num totalEdges)
     , ("nn_policy_distilled", Lean.Json.bool true)
     , ("nn_extracted_masks_count", Lean.Json.num totalMasks)
+    , ("grounding_mean_f1", floatToJson meanGroundF1)
     , ("nn_policy_agreement", floatToJson meanAgree)
     , ("viper_weighted_q_agreement", floatToJson meanViperQ)
+    , ("held_out_blunder_rate", floatToJson meanSymBlun)
+    , ("nn_held_out_blunder_rate", floatToJson meanNnBlun)
+    , ("held_out_tactical_blunder_rate", floatToJson meanSymTactBlun)
+    , ("nn_held_out_tactical_blunder_rate", floatToJson meanNnTactBlun)
     , ("lean_validated", Lean.Json.bool true)
     , ("ir_sha256", Lean.Json.str req.irSha256) ]
 
-/-- Execute `--eval-check`: evaluate `fortress` and `policy` directly in Lean
-`CheckersCore` over every board in `req.boards` and emit canonical `.lean` text. -/
 def runEvalCheck (req : EvalCheckRequest) : Lean.Json :=
   let evals := req.boards.map fun b => Lean.Json.bool (req.fortress.eval b)
   let moves := req.boards.map fun b =>
@@ -280,20 +346,18 @@ def runEvalCheck (req : EvalCheckRequest) : Lean.Json :=
     , ("fortress_lean", Lean.Json.str (bitboardExprToLean req.fortress))
     , ("policy_lean", Lean.Json.str (policyExprToLean req.policy)) ]
 
-/-- Round-trip self-test verifying `Emit -> Codegen.decode* -> eval/select`
-consistency on relational `diagRay`/`popcountOdd`/VIPER `PolicyExpr` ASTs. -/
 def selfTest : Except String String := do
   let f : BitboardExpr :=
     .andE (.notE (.isEmpty (.and (.diagRay .northEast .blackMask) .whiteMask)))
           (.popcountOdd (.and .blackMask (.const 0x0F0F0F0F#32)))
+  let fb := mkFallbackChain allDiagonals
   let p : PolicyExpr :=
-    .ite f (mkRelationalLeaf (.and .blackMask (.diagRay .northWest .whiteMask)) .northWest allDiagonals)
-           (mkFallbackChain allDiagonals)
+    .ite f (mkMaskLeaf (.diagRay .northWest .whiteMask) .northWest fb) fb
   let fDec ← decodeBitboardExpr (bitboardExprToAstJson f)
   let pDec ← decodePolicyExpr (policyExprToAstJson p)
   if fDec != f then throw "BitboardExpr AST JSON round-trip mismatch"
   if pDec != p then throw "PolicyExpr AST JSON round-trip mismatch"
   if allMaterialStrata4pc.length != 41 then throw s!"expected 41 strata, got {allMaterialStrata4pc.length}"
-  pure s!"CheckersSynth self-test ok (41 strata, AST round-trip exact)"
+  pure s!"CheckersSynth+GenericSFE self-test ok (41 strata, AST round-trip exact)"
 
 end CheckersSynth

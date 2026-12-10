@@ -2,6 +2,7 @@ import Lean.Data.Json
 import CheckersCore.State
 import CheckersCore.Invariant
 import CheckersCore.Codegen
+import GenericSFE.Algebra
 
 /-!
 # `CheckersSynth.Types`
@@ -56,17 +57,18 @@ structure AttentionEdge where
   msgNorm    : Float
 deriving Repr, Inhabited
 
-/-- 1-ply value-head lookahead `Q(s, a) = -V(s')` and NN policy probability for
-one legal move `a`. -/
+/-- 1-ply value-head lookahead `Q(s, a) = -V(s')`, NN policy probability, and
+optional exact oracle safety flag `isSafe` for one legal move `a`. -/
 structure ActionQ where
   move       : AtomicMove
   qVal       : Float
   policyProb : Float
+  isSafe     : Bool := true
 deriving Repr
 
-instance : Inhabited ActionQ := ⟨{ move := defaultMove, qVal := 0.0, policyProb := 0.0 }⟩
+instance : Inhabited ActionQ := ⟨{ move := defaultMove, qVal := 0.0, policyProb := 0.0, isSafe := true }⟩
 
-/-- One board sample exported from GPU inference on `PieceHypergraphAZ` + `TopKSAE`. -/
+/-- One board sample exported from GPU inference on `PieceHypergraphAZ` + in-layer transcoder. -/
 structure BoardSample where
   blackMen        : BitVec 32
   whiteMen        : BitVec 32
@@ -80,6 +82,8 @@ structure BoardSample where
   attentionEdges  : Array AttentionEdge
   saeTopIdx       : Array Nat
   saeTopVal       : Array Float
+  entityLatents   : Array GenericSFE.EntityLatent := #[]
+  isHeldOut       : Bool := false
 deriving Repr, Inhabited
 
 def BoardSample.toBoardState (s : BoardSample) : BoardState :=
@@ -156,12 +160,26 @@ def decodeAttentionEdge (j : Lean.Json) : Except String AttentionEdge := do
     , gateLast   := (← getOptFloat j "gateLast" 0.0)
     , msgNorm    := (← getOptFloat j "msgNorm" 0.0) }
 
+def getOptBool (j : Lean.Json) (k : String) (default : Bool) : Except String Bool :=
+  match j.getObjVal? k with
+  | .ok v => v.getBool?
+  | .error _ => pure default
+
+def decodeEntityLatent (j : Lean.Json) : Except String GenericSFE.EntityLatent := do
+  pure
+    { entityIdx  := (← (← j.getObjVal? "entityIdx").getNat?)
+    , latentIdx  := (← (← j.getObjVal? "latentIdx").getNat?)
+    , activation := (← getOptFloat j "activation" 0.0) }
+
 def decodeActionQ (j : Lean.Json) : Except String ActionQ := do
   let m ← decodeAtomicMove j
+  let q ← getOptFloat j "q" 0.0
+  let safe ← getOptBool j "isSafe" (q >= -0.2)
   pure
     { move       := m
-    , qVal       := (← getOptFloat j "q" 0.0)
-    , policyProb := (← getOptFloat j "policyProb" 0.0) }
+    , qVal       := q
+    , policyProb := (← getOptFloat j "policyProb" 0.0)
+    , isSafe     := safe }
 
 def decodeOptMove (j : Lean.Json) (k : String) : Except String (Option AtomicMove) := do
   match j.getObjVal? k with
@@ -190,6 +208,11 @@ def decodeBoardSample (j : Lean.Json) : Except String BoardSample := do
     match j.getObjVal? "saeTopVal" with
     | .ok a => (← a.getArr?).mapM jsonToFloat?
     | .error _ => pure #[]
+  let entLatArr ←
+    match j.getObjVal? "entityLatents" with
+    | .ok a => (← a.getArr?).mapM decodeEntityLatent
+    | .error _ => pure #[]
+  let heldOut ← getOptBool j "isHeldOut" false
   pure
     { blackMen        := BitVec.ofNat 32 (← (← j.getObjVal? "blackMen").getNat?)
     , whiteMen        := BitVec.ofNat 32 (← (← j.getObjVal? "whiteMen").getNat?)
@@ -202,7 +225,9 @@ def decodeBoardSample (j : Lean.Json) : Except String BoardSample := do
     , pieces          := piecesArr
     , attentionEdges  := edgesArr
     , saeTopIdx       := saeIdxArr
-    , saeTopVal       := saeValArr }
+    , saeTopVal       := saeValArr
+    , entityLatents   := entLatArr
+    , isHeldOut       := heldOut }
 
 def decodeDistillRequest (j : Lean.Json) : Except String DistillRequest := do
   let samples ← (← (← j.getObjVal? "samples").getArr?).mapM decodeBoardSample
