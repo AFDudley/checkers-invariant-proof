@@ -129,17 +129,6 @@ BEAM_WIDTH = 4                      # beam/enumerative synthesis width
 SHARD_WORKERS = 3                   # local OS-process parallelism degree
 PIECE_COUNTS = (2, 3, 4)            # non-terminal <=4pc slices this corpus covers
 
-# Must match `ml/train_az_sae.py`'s own `ResNetAZ`/`TopKSAE` architecture
-# (`RESNET_BLOCKS`, the 2D 8x8 conv trunk, the Top-k SAE). Duplicated as
-# plain numpy inference below (not imported) because `ml/train_az_sae.py`
-# unconditionally `import torch`s at module scope -- unimportable in this
-# CPU-only, torch-less sandbox. The duplication is a mechanical restatement
-# of already-trained-weight inference math (conv2d/batchnorm/relu residual
-# blocks; linear+relu+topk SAE encoder), not an independent reimplementation
-# of a decision that could silently drift.
-RESNET_BLOCKS = 6
-TOPK = 128
-
 CLS_UNKNOWN, CLS_WIN, CLS_LOSS = 0, 1, 2   # matches `cpp/retrograde/solve_tb.cu`'s enum
 
 BLACK_PROMO_SQS = frozenset(range(28, 32))
@@ -726,7 +715,7 @@ def build_corpus(seed: int = DISTILL_SEED, samples_per: int = SAMPLES_PER_COMPOS
 _BRIDGE: Optional[ckr_bridge.CkrBridge] = None
 
 
-def init_bridge(build_dir: Path) -> None:
+def init_bridge(build_dir: Path) -> Path:
     """Compiles and loads `baselines/ckr_bridge.so` once into a module-level
     global *before* the `ProcessPoolExecutor` below forks: every worker
     inherits the already-`dlopen`ed library via `fork()` copy-on-write, so
@@ -734,6 +723,7 @@ def init_bridge(build_dir: Path) -> None:
     global _BRIDGE
     so_path = ckr_bridge.compile_bridge(build_dir)
     _BRIDGE = ckr_bridge.CkrBridge(so_path)
+    return so_path
 
 
 def init_wld(build_dir: Path) -> np.ndarray:
@@ -1132,125 +1122,41 @@ def validate_in_lean(candidates: list[dict]) -> None:
 
 
 # ---------------------------------------------------------------------------
-# A6 checkpoint loading + pure-numpy inference (2D conv ResNet trunk +
-# Top-k SAE encoder). No training happens here: `main()` below loads the
-# real trained weights and runs the real corpus through them, never a
-# freshly-trained approximation.
+# H1 Sparse Piece-Hypergraph checkpoint loading + shared trunk inference
+# (delegated directly to `ml/train_az_sae.py` -- single authoritative trunk,
+# zero duplicated inference code).
 # ---------------------------------------------------------------------------
 
-def load_p09_checkpoint() -> tuple[dict[str, np.ndarray], np.ndarray, np.ndarray, str]:
-    """Loads A6's real trained 2D conv ResNet trunk weights + Top-k SAE
-    encoder from `ml/train_4pc_checkpoint.npz`, hard-verified against the
-    `checkpoint_sha256` `reports/train_4pc.json` committed for that exact
-    file. Raises (no silent fallback) if either artifact is missing or the
-    hash does not match."""
+def load_p09_checkpoint():
+    """Loads H1's real trained Sparse Piece-Hypergraph trunk + Top-k SAE
+    encoder from `ml/train_4pc_checkpoint.npz` via `ml.train_az_sae`'s single
+    authoritative loader, hard-verified against `reports/train_4pc.json`'s
+    `checkpoint_sha256`."""
+    import ml.train_az_sae as train_az_sae
+
     train_report_path = ROOT / "reports" / "train_4pc.json"
     if not train_report_path.exists():
-        raise FileNotFoundError(f"{train_report_path} missing; P09 must run first")
+        raise FileNotFoundError(f"{train_report_path} missing; H1/P09 must run first")
     expected_sha = json.loads(train_report_path.read_text(encoding="utf-8")).get("checkpoint_sha256")
     if not expected_sha:
         raise RuntimeError(f"{train_report_path} missing checkpoint_sha256")
 
     ckpt_path = ROOT / "ml" / "train_4pc_checkpoint.npz"
     if not ckpt_path.exists():
-        raise FileNotFoundError(f"{ckpt_path} missing; P09 must run first")
-    ckpt_bytes = ckpt_path.read_bytes()
-    actual_sha = sha256(ckpt_bytes).hexdigest()
+        raise FileNotFoundError(f"{ckpt_path} missing; H1/P09 must run first")
+    actual_sha = sha256(ckpt_path.read_bytes()).hexdigest()
     if actual_sha != expected_sha:
         raise RuntimeError(
             f"{ckpt_path} sha256={actual_sha!r} != "
             f"reports/train_4pc.json checkpoint_sha256={expected_sha!r}"
         )
 
-    npz = np.load(BytesIO(ckpt_bytes))
-    resnet_weights = {k: npz[k].astype(np.float32) for k in npz.files if k.startswith("resnet.")}
-    sae_w_enc = npz["sae.enc.weight"].astype(np.float32)
-    sae_b_enc = npz["sae.enc.bias"].astype(np.float32)
-    return resnet_weights, sae_w_enc, sae_b_enc, actual_sha
-
-
-def conv2d_same(x: np.ndarray, w: np.ndarray) -> np.ndarray:
-    """`nn.Conv2d(..., kernel_size=3, padding=1, bias=False)`: same-padded
-    3x3 convolution via a 9-tap accumulation, each tap a real BLAS matmul
-    (`(N*H*W, Cin) @ (Cin, Cout)`) rather than a hand-rolled inner loop."""
-    n, cin, h, w_dim = x.shape
-    cout = w.shape[0]
-    xp = np.pad(x, ((0, 0), (0, 0), (1, 1), (1, 1)))
-    out = np.zeros((n, h, w_dim, cout), dtype=np.float32)
-    for dy in range(3):
-        for dx in range(3):
-            patch = xp[:, :, dy:dy + h, dx:dx + w_dim].transpose(0, 2, 3, 1).reshape(-1, cin)
-            out += (patch @ w[:, :, dy, dx].T).reshape(n, h, w_dim, cout)
-    return out.transpose(0, 3, 1, 2)
-
-
-def batchnorm2d_eval(x: np.ndarray, weight: np.ndarray, bias: np.ndarray,
-                      running_mean: np.ndarray, running_var: np.ndarray, eps: float = 1e-5) -> np.ndarray:
-    """`nn.BatchNorm2d` in eval mode: the fixed affine transform from the
-    checkpoint's own running statistics (PyTorch's default `eps=1e-5`)."""
-    c = weight.shape[0]
-    inv_std = weight / np.sqrt(running_var + eps)
-    scale = inv_std.reshape(1, c, 1, 1)
-    shift = (bias - running_mean * inv_std).reshape(1, c, 1, 1)
-    return x * scale + shift
-
-
-def resnet_trunk(x: np.ndarray, weights: dict[str, np.ndarray]) -> np.ndarray:
-    """Mechanical numpy restatement of `ml/train_az_sae.py`'s
-    `ResNetAZ.trunk_vector` (stem conv+BN+ReLU, `RESNET_BLOCKS` real
-    `ConvResBlock`s, global-average-pool) against the loaded real weights --
-    inference only, no torch dependency."""
-    h = conv2d_same(x, weights["resnet.stem_conv.weight"])
-    h = batchnorm2d_eval(h, weights["resnet.stem_bn.weight"], weights["resnet.stem_bn.bias"],
-                          weights["resnet.stem_bn.running_mean"], weights["resnet.stem_bn.running_var"])
-    h = np.maximum(h, 0.0)
-    for i in range(RESNET_BLOCKS):
-        pfx = f"resnet.blocks.{i}."
-        h1 = conv2d_same(h, weights[pfx + "conv1.weight"])
-        h1 = batchnorm2d_eval(h1, weights[pfx + "bn1.weight"], weights[pfx + "bn1.bias"],
-                               weights[pfx + "bn1.running_mean"], weights[pfx + "bn1.running_var"])
-        h1 = np.maximum(h1, 0.0)
-        h2 = conv2d_same(h1, weights[pfx + "conv2.weight"])
-        h2 = batchnorm2d_eval(h2, weights[pfx + "bn2.weight"], weights[pfx + "bn2.bias"],
-                               weights[pfx + "bn2.running_mean"], weights[pfx + "bn2.running_var"])
-        h = np.maximum(h2 + h, 0.0)
-    return h.mean(axis=(2, 3))
-
-
-_SQ_ROW = np.array([s // 4 for s in range(32)], dtype=np.int64)
-_SQ_K = np.array([s % 4 for s in range(32)], dtype=np.int64)
-_SQ_COL = np.where(_SQ_ROW % 2 == 0, 2 * _SQ_K + 1, 2 * _SQ_K)
-
-
-def encode_states_canonical(bm: np.ndarray, wm: np.ndarray, kg: np.ndarray, white_turn: np.ndarray) -> np.ndarray:
-    """Mechanical numpy restatement of `ml/train_az_sae.py`'s
-    `encode_states_2d`: side-to-move-canonical `(N, 4, 8, 8)` planes
-    (mine/their occupancy + mine/their king planes), 180-degree-rotated for
-    White-to-move states -- exactly the encoding the loaded ResNet trunk was
-    trained against."""
-    mine_all = np.where(white_turn, wm, bm)
-    their_all = np.where(white_turn, bm, wm)
-    mine_kings = kg & mine_all
-    their_kings = kg & their_all
-    shifts = np.arange(32, dtype=np.uint32)
-
-    def bitplane(x: np.ndarray) -> np.ndarray:
-        return ((x[:, None] >> shifts[None, :]) & 1).astype(np.float32)
-
-    n = bm.shape[0]
-    grids = np.zeros((n, 4, 8, 8), dtype=np.float32)
-    for ch, plane_bits in enumerate((mine_all, their_all, mine_kings, their_kings)):
-        grids[:, ch, _SQ_ROW, _SQ_COL] = bitplane(plane_bits)
-    wt = np.asarray(white_turn, dtype=bool)
-    if wt.any():
-        grids[wt] = grids[wt][:, :, ::-1, ::-1]
-    return grids
+    model, sae_w_enc, sae_b_enc = train_az_sae.load_piece_hypergraph_checkpoint(ckpt_path)
+    return model, sae_w_enc, sae_b_enc, actual_sha, train_az_sae.TOPK
 
 
 def sae_encode(trunk_vec: np.ndarray, w_enc: np.ndarray, b_enc: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray]:
-    """Mechanical numpy restatement of `ml/train_az_sae.py`'s `TopKSAE.forward`
-    encoder half: `relu(enc(x))` then an exact top-k mask (ties broken
-    arbitrarily, identically to `torch.topk`). Returns `(fire_mask, h)`."""
+    """Top-k SAE encoder half: `relu(enc(x))` then exact top-k mask."""
     h = np.maximum(trunk_vec @ w_enc.T + b_enc, 0.0)
     k = min(k, h.shape[1])
     top_idx = np.argpartition(-h, k - 1, axis=1)[:, :k]
@@ -1260,11 +1166,14 @@ def sae_encode(trunk_vec: np.ndarray, w_enc: np.ndarray, b_enc: np.ndarray, k: i
 
 
 def main() -> int:
-    resnet_weights, sae_w_enc, sae_b_enc, checkpoint_sha256 = load_p09_checkpoint()
+    import torch
+    import ml.train_az_sae as train_az_sae
+
+    model, sae_w_enc, sae_b_enc, checkpoint_sha256, sae_topk = load_p09_checkpoint()
 
     with tempfile.TemporaryDirectory(prefix="ckr_distill_") as tmp:
         tmp_path = Path(tmp)
-        init_bridge(tmp_path)
+        so_path = init_bridge(tmp_path)
         cls_array = init_wld(tmp_path)
 
         corpus = build_corpus()
@@ -1275,10 +1184,14 @@ def main() -> int:
         wm_arr = np.array([wm for (_bm, wm, _kg, _wt) in corpus], dtype=np.uint32)
         kg_arr = np.array([kg for (_bm, _wm, kg, _wt) in corpus], dtype=np.uint32)
         white_turn_arr = np.array([wt for (*_b, wt) in corpus], dtype=bool)
-        x = encode_states_canonical(bm_arr, wm_arr, kg_arr, white_turn_arr)
-        trunk = resnet_trunk(x, resnet_weights)
 
-        fire_mask, _h = sae_encode(trunk, sae_w_enc, sae_b_enc, TOPK)
+        nf, nm, _ns, gf, ef, _yp = train_az_sae._extract_chunk(
+            (str(so_path), bm_arr, wm_arr, kg_arr, white_turn_arr, None, False)
+        )
+        with torch.no_grad():
+            trunk = train_az_sae._batched_trunk(model, nf, nm, gf, ef, torch.device("cpu"))
+
+        fire_mask, _h = sae_encode(trunk, sae_w_enc, sae_b_enc, sae_topk)
         freq = fire_mask.mean(axis=0)
 
         global_nondegenerate = np.where((freq > 0) & (freq < 1))[0]
