@@ -1,0 +1,125 @@
+{
+  "id": "derived-chk-378",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a cegar-loop closes an exit-boundary then the cegar-loop reports a pareto-frontier.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check sfe-cegar exits 1 with unknown target, and reports/cegar_4pc.json lacks relational_atoms_enabled and nn_distill_sourced fields.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check sfe-cegar; it exits 1 today and exits 0 with ok=true, relational_atoms_enabled=true, nn_distill_sourced=true, excluded_boards=0, unclosed_exits=0, and witness_piece_count=4 once satisfied.\nWhat constraints apply? State them in plain prose. Extend build_stratum_atoms in cegar/hybrid_cegar.py with relational MDiagRay, PopcountOdd (opposition parity), and 2-hop 3-body capture-threat atoms matching CheckersCore.Invariant (and cross-checked scalar vs vectorized). Run cegar/hybrid_cegar.py against the new NN-extracted reports/distill_4pc.json (verifying reports/distill_4pc.json has nn_policy_distilled=true) to regenerate reports/cegar_4pc.json (recording relational_atoms_enabled=true and nn_distill_sourced=true at top level) and reports/witness_4pc.json. Add --check sfe-cegar to scripts/gate.sh surfacing relational_atoms_enabled, nn_distill_sourced, excluded_boards, unclosed_exits, and witness_piece_count. Keep p11, arch-cegar, and hyp-cegar passing.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) cegar/hybrid_cegar.py, reports/cegar_4pc.json, reports/witness_4pc.json, scripts/gate.sh\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary already fixed\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Closed Lean core types already landed\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariants already landed\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Codegen already landed\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability already proved\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential checks already landed\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Extend CEGIS refinement atoms with diagRay/popcountOdd/capture-hyperedge predicates, regenerate cegar_4pc.json and witness_4pc.json from real NN-extracted distill_4pc.json, and add --check sfe-cegar gate",
+  "restatement": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier."
+    }
+  ],
+  "goal": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier.",
+  "acceptance_criteria": [
+    "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a cegar-loop X1 closes an exit-boundary then the cegar-loop X1 reports a pareto-frontier. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "relational_atoms_enabled",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "nn_distill_sourced",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "excluded_boards",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "unclosed_exits",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "witness_piece_count",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": 4
+        }
+      ],
+      "timeout_seconds": 120,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "sfe-cegar"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary already fixed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Closed Lean core types already landed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariants already landed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Codegen already landed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability already proved"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential checks already landed"
+    },
+    {
+      "acceptance": "Extend CEGIS refinement atoms with diagRay/popcountOdd/capture-hyperedge predicates, regenerate cegar_4pc.json and witness_4pc.json from real NN-extracted distill_4pc.json, and add --check sfe-cegar gate",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-005"
+  ]
+}
