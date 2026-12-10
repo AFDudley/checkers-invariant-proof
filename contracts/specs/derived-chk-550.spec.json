@@ -1,0 +1,107 @@
+{
+  "id": "derived-chk-550",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a hybrid-proof certifies a lrat-certificate then the hybrid-proof satisfies alternating-closure.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check full-4pc-cert exits non-zero, and contracts/hyp_schema.json does not require hybrid_coverage_fraction == 1.0 on disk_comparison_4pc.json slices.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check full-4pc-cert; it exits 0 with ok=true, hybrid_coverage_fraction=1.0, and hyp_disk_partial_coverage=true.\nWhat constraints apply? State them in plain prose. In contracts/hyp_schema.json, add hybrid_coverage_fraction (number) to slice_measurement required and properties. In scripts/gate.sh: (1) inside check_hyp_disk enforce hybrid_coverage_fraction == 1.0 (not bool) on both 4pc_all_draws and 4pc_single_root_10; (2) add negative fixture _build_hyp_disk_partial_coverage (hybrid_coverage_fraction: 0.001) and run it inside hyp-selfcheck (updating _build_hyp_disk_estimated with hybrid_coverage_fraction: 1.0); (3) add --check full-4pc-cert validating reports/full_4pc_lean_cert.json (41/41 strata, 10/10 roots, axioms_clean=true, zero_sorryAx=true, zero_native_decide=true, hybrid_coverage_fraction==1.0 on both slices, ir_sha256 lock), running check_hyp_disk, check_p12, and the hyp_disk_partial_coverage negative fixture, and surfacing top-level JSON fields hybrid_coverage_fraction=1.0 and hyp_disk_partial_coverage=true. Update scripts/write_cert_4pc.py to read reports/full_4pc_lean_cert.json alongside lean_facts.json, and add scripts/assemble_full_4pc_cert.py plus scripts/verify_2pc_lean.py, scripts/verify_3pc_lean.py, scripts/verify_4pc_imbalanced_lean.py, scripts/verify_4pc_2v2_lean.py, and scripts/verify_sr10_lean.py (already verified in git branch hand-full-4pc-proof commit 80fde46).\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) contracts/hyp_schema.json, scripts/gate.sh, scripts/write_cert_4pc.py, scripts/assemble_full_4pc_cert.py, scripts/verify_2pc_lean.py, scripts/verify_3pc_lean.py, scripts/verify_4pc_imbalanced_lean.py, scripts/verify_4pc_2v2_lean.py, scripts/verify_sr10_lean.py\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary already fixed\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Closed Lean core types already landed\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: CheckersProofs.Full4pcCore and SingleRoot10 already landed on integrated\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Enforce hybrid_coverage_fraction == 1.0 in contracts/hyp_schema.json and scripts/gate.sh (--check full-4pc-cert + hyp_disk_partial_coverage) and add 4pc Lean verification scripts\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability already proved\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential checks already landed\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Verify scripts/gate.sh --check full-4pc-cert, hyp-disk, hyp-selfcheck, gate-selfcheck, and arch-selfcheck all exit 0",
+  "restatement": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure."
+    }
+  ],
+  "goal": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "acceptance_criteria": [
+    "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "hybrid_coverage_fraction",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": 1
+        },
+        {
+          "field": "hyp_disk_partial_coverage",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 120,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "full-4pc-cert"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary already fixed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Closed Lean core types already landed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "CheckersProofs.Full4pcCore and SingleRoot10 already landed on integrated"
+    },
+    {
+      "acceptance": "Enforce hybrid_coverage_fraction == 1.0 in contracts/hyp_schema.json and scripts/gate.sh (--check full-4pc-cert + hyp_disk_partial_coverage) and add 4pc Lean verification scripts",
+      "form": "work",
+      "phase": "stratum_3"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability already proved"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential checks already landed"
+    },
+    {
+      "acceptance": "Verify scripts/gate.sh --check full-4pc-cert, hyp-disk, hyp-selfcheck, gate-selfcheck, and arch-selfcheck all exit 0",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}
