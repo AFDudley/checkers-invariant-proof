@@ -86,6 +86,7 @@
       "type": "object",
       "required": [
         "measurement_method",
+        "hybrid_coverage_fraction",
         "explicit_raw_bytes",
         "explicit_zstd_bytes",
         "cudd_bdd_bytes",
@@ -97,6 +98,7 @@
       ],
       "properties": {
         "measurement_method": { "type": "string", "enum": ["measured"] },
+        "hybrid_coverage_fraction": { "type": "number" },
         "explicit_raw_bytes": { "type": "integer" },
         "explicit_zstd_bytes": { "type": "integer" },
         "cudd_bdd_bytes": { "type": "integer" },

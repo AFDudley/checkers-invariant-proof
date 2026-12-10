@@ -1013,6 +1013,12 @@ def check_hyp_disk(root: Path) -> None:
             fail("hyp_disk_measured_not_estimated", f"slices.{slice_name}.measurement_method={measured!r} must be 'measured' (actual on-disk bytes, not an estimate)")
             return
     pass_("hyp_disk_measured_not_estimated")
+    for slice_name in ("4pc_all_draws", "4pc_single_root_10"):
+        cov = slices.get(slice_name, {}).get("hybrid_coverage_fraction")
+        if not (isinstance(cov, (int, float)) and not isinstance(cov, bool) and cov == 1.0):
+            fail("hyp_disk_full_coverage", f"slices.{slice_name}.hybrid_coverage_fraction={cov!r} must be 1.0 (full 100% slice coverage, no partial sub-slice placeholder)")
+            return
+    pass_("hyp_disk_full_coverage")
     if data.get("disk_comparison_complete") is not True:
         fail("hyp_disk_complete", f"disk_comparison_complete={data.get('disk_comparison_complete')!r} != true")
         return
@@ -1306,6 +1312,7 @@ def _build_hyp_disk_estimated(tmp: Path) -> None:
     _write_text(tmp / "lean" / "CheckersProofs" / "Slice4pc.lean", "-- #print axioms stub\ntheorem placeholder : True := trivial\n")
     bad_slice = {
         "measurement_method": "estimated",
+        "hybrid_coverage_fraction": 1.0,
         "explicit_raw_bytes": 1000, "explicit_zstd_bytes": 100,
         "cudd_bdd_bytes": 100, "abc_aig_bytes": 100,
         "hand_crafted_plus_repair_bytes": 100, "hybrid_proof_plus_lrat_bytes": 100,
@@ -1314,6 +1321,23 @@ def _build_hyp_disk_estimated(tmp: Path) -> None:
     _write_json(tmp / "reports" / "disk_comparison_4pc.json", {
         "disk_comparison_complete": True,
         "slices": {"4pc_all_draws": dict(bad_slice), "4pc_single_root_10": dict(bad_slice)},
+    })
+
+def _build_hyp_disk_partial_coverage(tmp: Path) -> None:
+    schema_src = (root / "contracts" / "hyp_schema.json").read_text(encoding="utf-8")
+    _write_text(tmp / "contracts" / "hyp_schema.json", schema_src)
+    _write_text(tmp / "lean" / "CheckersProofs" / "Slice4pc.lean", "-- #print axioms stub\ntheorem placeholder : True := trivial\n")
+    partial_slice = {
+        "measurement_method": "measured",
+        "hybrid_coverage_fraction": 0.001,
+        "explicit_raw_bytes": 1000, "explicit_zstd_bytes": 100,
+        "cudd_bdd_bytes": 100, "abc_aig_bytes": 100,
+        "hand_crafted_plus_repair_bytes": 100, "hybrid_proof_plus_lrat_bytes": 100,
+        "bitwuzla_unsat_seconds": 1.0, "lrat_bytes": 100,
+    }
+    _write_json(tmp / "reports" / "disk_comparison_4pc.json", {
+        "disk_comparison_complete": True,
+        "slices": {"4pc_all_draws": dict(partial_slice), "4pc_single_root_10": dict(partial_slice)},
     })
 
 # --- Always-on Stratum 0 checks ----------------------------------------------
@@ -1592,6 +1616,7 @@ elif target == "hyp-selfcheck":
         run_against_fixture("hyp_distill_hardcoded_regions", lambda t: _build_hyp_distill_hardcoded_regions(t, ir_sha=ir_sha), check_hyp_distill)
         run_against_fixture("hyp_cegar_bad_witness", lambda t: _build_hyp_cegar_bad_witness(t, ir_sha=ir_sha), check_hyp_cegar)
         run_against_fixture("hyp_disk_estimated_bytes", _build_hyp_disk_estimated, check_hyp_disk)
+        run_against_fixture("hyp_disk_partial_coverage", _build_hyp_disk_partial_coverage, check_hyp_disk)
 elif target:
     fail("unknown_target", f"unknown --check target: {target}")
 
