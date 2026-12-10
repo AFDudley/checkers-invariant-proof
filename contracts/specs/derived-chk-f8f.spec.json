@@ -1,0 +1,131 @@
+{
+  "id": "derived-chk-f8f",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a hybrid-proof certifies a lrat-certificate then the hybrid-proof satisfies alternating-closure.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check smt-cert exits non-zero, and reports/witness_4pc.json has lower_stratum_hits > 0 and fails black-closure and white-closure certification.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check smt-cert; it exits 0 with ok=true, initiation_unsat=true, safety_unsat=true, black_closure_unsat=true, white_closure_unsat=true, lower_stratum_hits=0, and witness_piece_count=4.\nWhat constraints apply? State them in plain prose. Keep lean/CheckersCore/ untouched (Lean remains the sole authoritative kernel). Fix all three atomic-closure gaps in cpp/cegar/cegar_close.cpp and cegar/hybrid_cegar.py: (1) delete certifiedLower/certifiedMask bypass logic in cpp/cegar/cegar_close.cpp so every reachable <4pc capture landing is closed self-contained inside closing_T (lower_stratum_hits == 0 structurally; zero metadata-only lower-stratum escapes); (2) in cegar/hybrid_cegar.py wrap every emitted fortress AST as orE(andE(notE(isMidJump), F_active), andE(notE(isBlackTurn), andE(notE(isMidJump), isEmpty(whiteMask)))) so F excludes phantom midJump=true states and includes the exact whiteMen==0 winning terminal image when Black captures White's last piece; (3) replace generateFullTurnSuccessorsTagged in cpp/cegar/cegar_close.cpp with direct single-hop calls to Lean-generated checkers_is_legal and checkers_apply (cpp/generated/checkers_ir.cuh), admitting every reachable midJump=true intermediate 6-tuple (bm, wm, kg, whiteTurn, true, jumperSq) into closing_T/tablebase (emitting explicit midJump and jumperSq on every tablebase entry and midJump=false, jumperSq=0 on start_state) and ensuring pi_emitted selects firstLegalJump on midJump=true (e.g. top-level orElse(firstLegalJump, ...) or ite(isMidJump, firstLegalJump, pi)). Rebuild the C++ CEGAR binary/shared library, re-run cegar/hybrid_cegar.py on reports/distill_4pc.json (nn_policy_distilled=true) to regenerate reports/cegar_4pc.json and reports/witness_4pc.json (witness_piece_count=4, lower_stratum_hits=0, unclosed_exits=0, excluded_boards=0). Add --check smt-cert in scripts/gate.sh that runs lake exe codegen_cli --emit-smt ../reports/witness_4pc.json <tmpdir> in lean/, runs bitwuzla on initiation.smt2, safety.smt2, black_closure.smt2, and white_closure.smt2, asserts all four return unsat, verifies lower_stratum_hits==0 and witness_piece_count==4, and prints top-level JSON ok=true, initiation_unsat=true, safety_unsat=true, black_closure_unsat=true, white_closure_unsat=true, lower_stratum_hits=0, witness_piece_count=4. Also verify --check sfe-cegar, hyp-cegar, p11, arch-cegar, and default gates still exit 0.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) cpp/cegar/cegar_close.cpp, cegar/hybrid_cegar.py, reports/cegar_4pc.json, reports/witness_4pc.json, scripts/gate.sh\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary already fixed\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Closed Lean core types already landed\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: CheckersCore transition and HybridClosure theorems already proved\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Close atomic single-hop transitions, midJump intermediates, wonTerminal, and lower-stratum landings in cegar_close.cpp and hybrid_cegar.py and add scripts/gate.sh --check smt-cert\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability already proved\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential checks already landed\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Verify scripts/gate.sh --check smt-cert certifies all 4 Bitwuzla SMT obligations unsat on reports/witness_4pc.json and sfe-cegar/hyp-cegar/default gates exit 0",
+  "restatement": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure."
+    }
+  ],
+  "goal": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "acceptance_criteria": [
+    "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "initiation_unsat",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "safety_unsat",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "black_closure_unsat",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "white_closure_unsat",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "lower_stratum_hits",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "witness_piece_count",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": 4
+        }
+      ],
+      "timeout_seconds": 600,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "smt-cert"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary already fixed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Closed Lean core types already landed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "CheckersCore transition and HybridClosure theorems already proved"
+    },
+    {
+      "acceptance": "Close atomic single-hop transitions, midJump intermediates, wonTerminal, and lower-stratum landings in cegar_close.cpp and hybrid_cegar.py and add scripts/gate.sh --check smt-cert",
+      "form": "work",
+      "phase": "stratum_3"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability already proved"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential checks already landed"
+    },
+    {
+      "acceptance": "Verify scripts/gate.sh --check smt-cert certifies all 4 Bitwuzla SMT obligations unsat on reports/witness_4pc.json and sfe-cegar/hyp-cegar/default gates exit 0",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-005"
+  ]
+}
