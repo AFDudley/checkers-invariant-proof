@@ -269,8 +269,9 @@ def label_corpus(corpus: list[tuple[int, int, int, bool]], cls_array: np.ndarray
 # ---------------------------------------------------------------------------
 
 def load_p09_checkpoint():
-    """Loads H1's real trained Sparse Piece-Hypergraph trunk + FULL Top-k
-    SAE (encoder AND decoder) from `ml/train_4pc_checkpoint.npz` via
+    """Loads H1's real trained weight-tied recurrent Sparse Piece-Hypergraph
+    trunk (its in-layer Top-k sparse transcoder included, as part of the
+    SAME shared layer's state dict) from `ml/train_4pc_checkpoint.npz` via
     `ml.train_az_sae`'s single authoritative loader, hard-verified against
     `reports/train_4pc.json`'s `checkpoint_sha256`."""
     import ml.train_az_sae as train_az_sae
@@ -292,8 +293,8 @@ def load_p09_checkpoint():
             f"reports/train_4pc.json checkpoint_sha256={expected_sha!r}"
         )
 
-    model, sae = train_az_sae.load_piece_hypergraph_checkpoint(ckpt_path)
-    return model, sae, actual_sha
+    model = train_az_sae.load_piece_hypergraph_checkpoint(ckpt_path)
+    return model, actual_sha
 
 
 # ---------------------------------------------------------------------------
@@ -333,7 +334,7 @@ def _first_move_groups(
 
 
 def _compute_black_turn_q(
-    model, sae, so_path: Path, bridge: "ckr_bridge.CkrBridge", train_az_sae,
+    model, so_path: Path, bridge: "ckr_bridge.CkrBridge", train_az_sae,
     black_boards: list[tuple[int, int, int]], device,
 ) -> list[list[tuple[int, int, int, float]]]:
     """For every Black-to-move `(bm, wm, kg)` in `black_boards`, returns the
@@ -404,24 +405,25 @@ def _nn_top_legal_move(train_az_sae, policy_row: np.ndarray,
 # ---------------------------------------------------------------------------
 
 def _export_samples(
-    model, sae, so_path: Path, bridge: "ckr_bridge.CkrBridge", train_az_sae,
+    model, so_path: Path, bridge: "ckr_bridge.CkrBridge", train_az_sae,
     boards: list[tuple[int, int, int, bool]], labels: list[int], device,
 ) -> list[dict]:
     """GPU-exports `boards` (`ml.train_az_sae.batched_export_distill`) and
     assembles each into a `CheckersSynth.Types.BoardSample` JSON dict:
     ground-truth `wld` (`labels`), every active piece's physical square/
-    color/king flag/forward-only SAE-decoder-alignment, every ordered
-    occupied-piece-pair attention edge (layer-mean/last-layer gate, mean
-    message norm), sparse SAE top-k activations, and -- for Black-to-move
-    boards only -- the exact 1-ply VIPER `actionsQ`/`advantageWeight`/
-    `nnTopLegalMove` (`_compute_black_turn_q`/`_nn_top_legal_move`)."""
+    color/king flag/forward-only in-layer-transcoder-decoder-alignment,
+    every ordered occupied-piece-pair attention edge (step-mean/last-step
+    gate, mean message norm), sparse in-layer transcoder top-k
+    activations, and -- for Black-to-move boards only -- the exact 1-ply
+    VIPER `actionsQ`/`advantageWeight`/`nnTopLegalMove`
+    (`_compute_black_turn_q`/`_nn_top_legal_move`)."""
     n = len(boards)
     bm_arr = np.array([b[0] for b in boards], dtype=np.uint32)
     wm_arr = np.array([b[1] for b in boards], dtype=np.uint32)
     kg_arr = np.array([b[2] for b in boards], dtype=np.uint32)
     wt_arr = np.array([b[3] for b in boards], dtype=bool)
 
-    exp = train_az_sae.batched_export_distill(model, sae, so_path, bm_arr, wm_arr, kg_arr, wt_arr, device)
+    exp = train_az_sae.batched_export_distill(model, so_path, bm_arr, wm_arr, kg_arr, wt_arr, device)
     policy_logits = exp["policy_logits"]
     edge_gates = exp["edge_gates"]
     edge_msg_norms = exp["edge_msg_norms"]
@@ -435,7 +437,7 @@ def _export_samples(
     black_q: dict[int, list[tuple[int, int, int, float]]] = {}
     if black_idx:
         black_boards = [(int(bm_arr[i]), int(wm_arr[i]), int(kg_arr[i])) for i in black_idx]
-        q_lists = _compute_black_turn_q(model, sae, so_path, bridge, train_az_sae, black_boards, device)
+        q_lists = _compute_black_turn_q(model, so_path, bridge, train_az_sae, black_boards, device)
         for pos, i in enumerate(black_idx):
             black_q[i] = q_lists[pos]
 
@@ -473,9 +475,11 @@ def _export_samples(
                     "msgNorm": float(msg_layers.mean()),
                 })
 
-        keep = sae_top_val[i] > 1e-12
-        sae_idx_out = sae_top_idx[i][keep].astype(int).tolist()
-        sae_val_out = sae_top_val[i][keep].astype(float).tolist()
+        flat_idx = sae_top_idx[i].reshape(-1)
+        flat_val = sae_top_val[i].reshape(-1)
+        keep = flat_val > 1e-12
+        sae_idx_out = flat_idx[keep].astype(int).tolist()
+        sae_val_out = flat_val[keep].astype(float).tolist()
 
         actions_q = []
         nn_top_move = None
@@ -545,7 +549,7 @@ def main() -> int:
     import torch
     import ml.train_az_sae as train_az_sae
 
-    model, sae, checkpoint_sha256 = load_p09_checkpoint()
+    model, checkpoint_sha256 = load_p09_checkpoint()
     device = torch.device("cpu")
 
     with tempfile.TemporaryDirectory(prefix="ckr_distill_") as tmp:
@@ -556,7 +560,7 @@ def main() -> int:
 
         corpus = build_corpus()
         corpus_cls = label_corpus(corpus, cls_array)
-        samples = _export_samples(model, sae, so_path, bridge, train_az_sae, corpus, corpus_cls, device)
+        samples = _export_samples(model, so_path, bridge, train_az_sae, corpus, corpus_cls, device)
         seen_boards = {(b[0], b[1], b[2], b[3]) for b in corpus}
         rollout_boards_merged = 0
 
@@ -569,7 +573,7 @@ def main() -> int:
             req = {
                 "checkpoint_sha256": checkpoint_sha256,
                 "ir_sha256": compute_ir_sha256(),
-                "sae_latent_dim": int(sae.enc.out_features),
+                "sae_latent_dim": int(train_az_sae.D_SPARSE),
                 "wld_source": "solve_tb_host_backend_dump",
                 "rollout_boards_merged": rollout_boards_merged,
                 "samples": samples,
@@ -603,7 +607,7 @@ def main() -> int:
             for t in fresh_tuples:
                 seen_boards.add(t)
             fresh_cls = label_corpus(fresh_tuples, cls_array)
-            fresh_samples = _export_samples(model, sae, so_path, bridge, train_az_sae, fresh_tuples, fresh_cls, device)
+            fresh_samples = _export_samples(model, so_path, bridge, train_az_sae, fresh_tuples, fresh_cls, device)
             samples.extend(fresh_samples)
             rollout_boards_merged += len(fresh_tuples)
 

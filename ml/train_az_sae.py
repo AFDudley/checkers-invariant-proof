@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""H1 / P09: Train a compact Sparse Piece-Hypergraph Network (<300 KB on disk)
-and a held-out Relational Top-k SAE against the real retrograde 4-piece oracle.
+"""H1 / P09 / chk-83f: Train a compact Weight-Tied Recurrent Sparse
+Piece-Hypergraph Network (<300 KB on disk) with an IN-LAYER Top-k sparse
+transcoder against the real retrograde 4-piece oracle.
 
 Deletes the monolithic 2D pixel grid ResNet (745 KB) in favor of an explicit
 sparse piece-hypergraph over ONLY the k <= 4 active pieces on the board:
@@ -18,15 +19,27 @@ sparse piece-hypergraph over ONLY the k <= 4 active pieces on the board:
     plus exact legal capture hyperedge flags and normalized landing coordinates
     `(land_row, land_col)` derived strictly from `baselines/ckr_bridge.py`
     (zero duplicate move generators).
-  - 4-layer residual Piece-Hypergraph message-passing backbone (`d_model=48`)
-    feeding a 3-class WLD value head, a per-piece 128-class (`fromSq*4+dir`)
-    optimal-move policy head (scattering logits exclusively onto occupied
-    canonical piece squares), and a held-out PyTorch Top-k relational SAE
-    (`TopKSAE`: linear encoder/decoder with biases, 8x expansion, unit_norm
-    decoder columns, evaluated strictly on held-out `val` activations).
+  - A SINGLE weight-tied `PieceHypergraphLayer` (`d_model=48`) iterated
+    `RECURRENT_STEPS` (>=8) times with a per-step embedding -- never an
+    unshared `nn.ModuleList` stack -- feeding a 3-class WLD value head and a
+    per-piece 128-class (`fromSq*4+dir`) multi-label optimal-move policy
+    head (every move achieving `V*(s)`, not one arbitrary tie-break).
+  - An IN-LAYER Top-k sparse transcoder (`D_SPARSE=256`, `TRANSCODER_TOPK`
+    active per piece per step) embedded directly inside the shared layer's
+    own per-piece update -- replacing the deleted post-hoc `TopKSAE` bolted
+    on after `_readout` pooling. The transcoder's reconstruction IS the
+    layer's residual contribution (jointly trained with the value/policy
+    losses), evaluated strictly on held-out `val` activations
+    (`sae_eval_split='val'`).
+
+Training additionally mines hard examples: a first training phase on the
+stratified split, then a second phase that oversamples training "boundary
+trap" states the first phase misclassified (hard-example mining over the
+real `solve_tb` dump, never a synthetic fixture).
 
 Device selection integrates `scripts/fleet_schedule.py` (`decide_placement`:
-kelce GPU 1 RTX 5070 / GPU 0 when free / marks MPS / clean CPU fallback).
+kelce GPU 1 RTX 5070 / GPU 0 only when free of a resident vLLM server /
+marks MPS / clean CPU fallback).
 """
 from __future__ import annotations
 
@@ -61,27 +74,24 @@ NODE_DIM = 14
 GLOB_DIM = 10
 EDGE_DIM = 16  # 10 pairwise geometric/opposition features + 6 3-body capture hyperedge features
 
-D_MODEL = 48
-N_LAYERS = 4
-EPOCHS = 18
+D_MODEL = 64
+RECURRENT_STEPS = 10  # weight-tied recurrent depth (>=8 required); single shared layer, never an unshared nn.ModuleList stack
+EPOCHS = 20            # phase 1: standard stratified-split epochs
+HARD_EXAMPLE_EPOCHS = 8   # phase 2: fine-tune over oversampled misclassified boundary traps
+HARD_EXAMPLE_OVERSAMPLE = 4  # replication factor for mined hard examples in phase 2
 BATCH_SIZE = 4096
 LR = 3e-3
 WEIGHT_DECAY = 1e-4
 EVAL_BATCH = 16_384
 
-EXPANSION = 8        # 8x latent expansion: 48 -> 384 relational latents
-TOPK = 32            # Top-k sparsity on relational SAE
+D_SPARSE = 256          # in-layer Top-k sparse transcoder dictionary size
+TRANSCODER_TOPK = 24    # active transcoder features per piece per step (16..32)
+TRANSCODER_RECON_WEIGHT = 1.0  # auxiliary reconstruction loss weight, jointly trained
+
 POLICY_CLASSES = 128  # fromSq(32) * dir(4)
-POLICY_IGNORE_INDEX = -100
 
-TRAIN_TOTAL = 1_200_000   # >= 1,000,000 required by gate p09
+TRAIN_TOTAL = 2_400_000   # >= 1,000,000 required by gate p09
 VAL_TOTAL = 300_000       # disjoint held-out split
-
-SAE_TRUNK_SAMPLE = 200_000
-SAE_VAL_SAMPLE = 50_000
-SAE_STEPS = 2_500
-SAE_BATCH = 1_024
-SAE_LR = 1e-3
 
 CLS_DRAW, CLS_WIN, CLS_LOSS = 0, 1, 2
 CLASS_NAMES = {CLS_DRAW: "draw", CLS_WIN: "win", CLS_LOSS: "loss"}
@@ -187,13 +197,18 @@ def stratified_split(cls_full: np.ndarray, rng: np.random.Generator, train_total
 
 # ---------------------------------------------------------------------------
 # Stage 2: Sparse Piece-Hypergraph encoding + ckr_bridge capture hyperedges
-# and 1-ply optimal policy labels (parallelized across CPU workers).
+# and multi-label 1-ply optimal policy targets (parallelized across CPU
+# workers).
 # ---------------------------------------------------------------------------
 
 def _extract_chunk(args):
     """Worker function: extracts sparse Piece-Hypergraph tensors + exact
-    3-body `(attacker, victim, landing)` capture hyperedges + 1-ply optimal
-    policy labels strictly via `ckr_bridge` (compiled `checkers_ir.cuh`)."""
+    3-body `(attacker, victim, landing)` capture hyperedges + MULTI-LABEL
+    1-ply optimal policy targets strictly via `ckr_bridge` (compiled
+    `checkers_ir.cuh`). Every legal top-level move achieving the exact
+    retrograde `V*(s)` (not one arbitrary tie-break) is marked in the
+    returned multi-hot `(fromSq*4+dir)` target, so a position with several
+    equally-optimal moves supervises all of them."""
     so_path, bms, wms, kgs, wts, cls_ref, compute_labels = args
     bridge = ckr_bridge.CkrBridge(Path(so_path))
 
@@ -203,7 +218,7 @@ def _extract_chunk(args):
     node_sq = np.zeros((m, MAX_PIECES), dtype=np.int16)  # canonical square 0..31 for policy scatter
     glob_feat = np.zeros((m, GLOB_DIM), dtype=np.float32)
     edge_feat = np.zeros((m, MAX_PIECES, MAX_PIECES, EDGE_DIM), dtype=np.float32)
-    y_policy = np.full(m, POLICY_IGNORE_INDEX, dtype=np.int64) if compute_labels else None
+    y_policy_multi = np.zeros((m, POLICY_CLASSES), dtype=np.float32) if compute_labels else None
 
     sq_row = _SQ_ROW
     sq_col = _SQ_COL
@@ -253,7 +268,7 @@ def _extract_chunk(args):
         # Query real ckr_bridge legal atomic moves for BOTH sides to populate:
         # (a) exact 3-body `(attacker, victim, landing)` capture hyperedges,
         # (b) `is_jumper` node flags & mobility, and
-        # (c) 1-ply optimal policy label (when `compute_labels` is True).
+        # (c) multi-label 1-ply optimal policy target (when `compute_labels` is True).
         my_moves = bridge.atomic_successors(bm, wm, kg, wt, False, 0)
         opp_moves = bridge.atomic_successors(bm, wm, kg, not wt, False, 0)
 
@@ -383,14 +398,16 @@ def _extract_chunk(args):
                     ef[14] = 1.0 if cap_ji[0] > 0 else 0.0
                     ef[15] = 1.0 if cap_ji[0] < 0 else 0.0
 
-        # Exact 1-ply optimal policy label via ckr_bridge + retrograde oracle.
+        # Exact MULTI-LABEL 1-ply optimal policy target via ckr_bridge + retrograde
+        # oracle: every top-level move reaching the same best rank is marked, not
+        # just the first one `walk` happens to visit.
         if compute_labels and my_moves:
-            best_fm: tuple[int, int] | None = None
             best_rank = -1
+            best_fms: list[tuple[int, int]] = []
 
             def walk(cbm: int, cwm: int, ckg: int, cturn: bool, mid: bool, jsq: int,
                      first: tuple[int, int] | None, moves_opt=None) -> None:
-                nonlocal best_fm, best_rank
+                nonlocal best_rank, best_fms
                 mlist = moves_opt if moves_opt is not None else bridge.atomic_successors(cbm, cwm, ckg, cturn, mid, jsq)
                 for fsq, d, is_jump in mlist:
                     applied = bridge.apply_atomic(cbm, cwm, ckg, cturn, mid, jsq, fsq, d, is_jump)
@@ -409,15 +426,17 @@ def _extract_chunk(args):
                     rank = _CLASS_RANK[_CLASS_INVERT[opp_cls]]
                     if rank > best_rank:
                         best_rank = rank
-                        best_fm = fm
+                        best_fms = [fm]
+                    elif rank == best_rank and fm not in best_fms:
+                        best_fms.append(fm)
 
             walk(bm, wm, kg, wt, False, 0, None, my_moves)
-            if best_fm is not None:
-                fs = int(rot_sq[best_fm[0]]) if wt else best_fm[0]
-                dr = int(dir_flip[best_fm[1]]) if wt else best_fm[1]
-                y_policy[idx] = fs * 4 + dr
+            for (fs0, d0) in best_fms:
+                fs = int(rot_sq[fs0]) if wt else fs0
+                dr = int(dir_flip[d0]) if wt else d0
+                y_policy_multi[idx, fs * 4 + dr] = 1.0
 
-    return node_feat, node_mask, node_sq, glob_feat, edge_feat, y_policy
+    return node_feat, node_mask, node_sq, glob_feat, edge_feat, y_policy_multi
 
 
 def encode_piece_hypergraph_dataset(
@@ -456,12 +475,49 @@ def encode_piece_hypergraph_dataset(
 
 
 # ---------------------------------------------------------------------------
-# Stage 3: Compact Sparse Piece-Hypergraph Network (<300 KB checkpoint).
+# Stage 3: Weight-tied recurrent Piece-Hypergraph layer with an IN-LAYER
+# Top-k sparse transcoder (<300 KB checkpoint).
 # ---------------------------------------------------------------------------
+
+class InLayerTranscoder(nn.Module):
+    """Top-k sparse transcoder embedded DIRECTLY inside the shared
+    `PieceHypergraphLayer`'s own per-piece update -- `D_SPARSE`-wide sparse
+    code, `TRANSCODER_TOPK` active per piece per step, decoder columns
+    renormalized to `unit_norm` after every optimizer step. The
+    reconstruction this produces IS the layer's residual contribution
+    (jointly trained with the value/policy losses via an auxiliary MSE
+    term), replacing the deleted post-hoc `TopKSAE` that used to be bolted
+    on after pooled readout."""
+
+    def __init__(self, d: int, d_sparse: int, k: int):
+        super().__init__()
+        self.k = min(k, d_sparse)
+        self.enc = nn.Linear(d, d_sparse, bias=True)
+        self.dec = nn.Linear(d_sparse, d, bias=True)
+        self.normalize_decoder_unit_norm()
+
+    def normalize_decoder_unit_norm(self) -> None:
+        with torch.no_grad():
+            w = self.dec.weight
+            w /= w.norm(dim=0, keepdim=True).clamp_min(1e-8)
+
+    def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        # x: (..., d) arbitrary leading dims (B, MAX_PIECES, d) per piece per step.
+        h = torch.relu(self.enc(x))
+        top = torch.topk(h, self.k, dim=-1)
+        mask = torch.zeros_like(h).scatter_(-1, top.indices, 1.0)
+        h_sparse = h * mask
+        rec = self.dec(h_sparse)
+        l0 = mask.sum(dim=-1).mean()
+        return rec, h_sparse, l0
+
 
 class PieceHypergraphLayer(nn.Module):
     """Typed relational + 3-body capture hyperedge message-passing layer over
-    the k <= 4 active piece nodes, conditioned on global material/opposition."""
+    the k <= 4 active piece nodes, conditioned on global material/opposition.
+    ONE instance of this class is weight-tied and iterated `RECURRENT_STEPS`
+    times by `PieceHypergraphAZ` -- never stacked unshared in an
+    `nn.ModuleList`."""
 
     def __init__(self, d: int):
         super().__init__()
@@ -469,10 +525,13 @@ class PieceHypergraphLayer(nn.Module):
         self.gate_fc = nn.Linear(3 * d, 1, bias=True)
         self.upd_fc = nn.Linear(4 * d, d, bias=True)
         self.norm = nn.LayerNorm(d)
+        self.transcoder = InLayerTranscoder(d, D_SPARSE, TRANSCODER_TOPK)
 
     def forward(self, h: torch.Tensor, e: torch.Tensor, g: torch.Tensor,
-                mask: torch.Tensor, pair_mask: torch.Tensor, return_gate: bool = False):
+                mask: torch.Tensor, pair_mask: torch.Tensor, step_bias: torch.Tensor,
+                return_extra: bool = False):
         # h: (B, 4, d), e: (B, 4, 4, d), g: (B, d), mask: (B, 4), pair_mask: (B, 4, 4)
+        # step_bias: (d,) -- this step's embedding, broadcast into the global conditioning.
         hi = h.unsqueeze(2).expand(-1, -1, MAX_PIECES, -1)
         hj = h.unsqueeze(1).expand(-1, MAX_PIECES, -1, -1)
         pair_in = torch.cat([hi, hj, e], dim=-1)
@@ -486,30 +545,55 @@ class PieceHypergraphLayer(nn.Module):
         has_nbr = (pair_mask.sum(dim=2, keepdim=True) > 0.5).to(h.dtype)
         msg_max = msg_max * has_nbr
 
-        g_exp = g.unsqueeze(1).expand(-1, MAX_PIECES, -1)
-        upd = F.silu(self.upd_fc(torch.cat([h, msg_sum, msg_max, g_exp], dim=-1)))
-        out = self.norm(h + upd)
+        g_exp = g.unsqueeze(1).expand(-1, MAX_PIECES, -1) + step_bias.view(1, 1, -1)
+        upd_dense = F.silu(self.upd_fc(torch.cat([h, msg_sum, msg_max, g_exp], dim=-1)))
+        upd_rec, upd_sparse, upd_l0 = self.transcoder(upd_dense)
+        out = self.norm(h + upd_rec)
         out = out * mask.unsqueeze(-1)
-        if return_gate:
-            # `ml.train_az_sae.batched_export_distill`'s attention-edge export:
-            # the per-pair attention gate and message norm THIS layer computed,
-            # zero new parameters/weights -- same `gate`/`wmsg` tensors `out`
-            # itself was already built from, just also handed back.
-            return out, gate.squeeze(-1), wmsg.norm(dim=-1)
+        if return_extra:
+            # `ml.train_az_sae.batched_export_distill`'s per-step attention-edge
+            # AND in-layer-transcoder export: the per-pair attention gate, message
+            # norm, and this step's sparse transcoder code/reconstruction target
+            # THIS layer application computed, zero new parameters/weights -- the
+            # same `gate`/`wmsg`/`upd_*` tensors `out` itself was already built
+            # from, just also handed back.
+            return out, gate.squeeze(-1), wmsg.norm(dim=-1), upd_dense, upd_sparse, upd_rec, upd_l0
         return out
+
+
+def multilabel_policy_loss(logits: torch.Tensor, target_multi: torch.Tensor) -> torch.Tensor:
+    """Multi-label optimal-move policy loss: supervises EVERY move achieving
+    `V*(s)` (every column set in `target_multi`), not one arbitrary
+    tie-break: `-log(sum_{c in target} exp(logit_c) / sum_c exp(logit_c))`,
+    averaged over rows with at least one optimal move (rows with none --
+    no legal top-level move -- are excluded, the multi-label analogue of
+    the deleted `ignore_index`)."""
+    valid = target_multi.sum(dim=1) > 0
+    if not bool(valid.any()):
+        return logits.sum() * 0.0
+    logits_v = logits[valid]
+    target_v = target_multi[valid]
+    logsumexp_all = torch.logsumexp(logits_v, dim=1)
+    masked = logits_v.masked_fill(target_v <= 0, float("-inf"))
+    logsumexp_pos = torch.logsumexp(masked, dim=1)
+    return (logsumexp_all - logsumexp_pos).mean()
 
 
 class PieceHypergraphAZ(nn.Module):
     """Compact sparse Piece-Hypergraph network (`model_architecture="piece_hypergraph"`):
-    value head (3-class WLD) + per-piece relational policy head (128-class
-    `fromSq*4+dir`), keeping total on-disk checkpoint strictly under 300 KB."""
+    a SINGLE weight-tied `PieceHypergraphLayer` iterated `RECURRENT_STEPS`
+    (>=8) times with a per-step embedding, feeding a value head (3-class
+    WLD) + per-piece relational policy head (128-class `fromSq*4+dir`),
+    keeping total on-disk checkpoint strictly under 300 KB."""
 
-    def __init__(self, d: int = D_MODEL, n_layers: int = N_LAYERS):
+    def __init__(self, d: int = D_MODEL, n_steps: int = RECURRENT_STEPS):
         super().__init__()
+        self.n_steps = n_steps
         self.node_embed = nn.Linear(NODE_DIM, d, bias=True)
         self.glob_embed = nn.Linear(GLOB_DIM, d, bias=True)
         self.edge_embed = nn.Linear(EDGE_DIM, d, bias=True)
-        self.layers = nn.ModuleList(PieceHypergraphLayer(d) for _ in range(n_layers))
+        self.layer = PieceHypergraphLayer(d)   # weight-tied: ONE instance, iterated below
+        self.step_embed = nn.Embedding(n_steps, d)
 
         self.readout_fc = nn.Linear(3 * d, d, bias=True)
         self.readout_norm = nn.LayerNorm(d)
@@ -536,27 +620,29 @@ class PieceHypergraphAZ(nn.Module):
         g = F.silu(self.glob_embed(gf))
         e = F.silu(self.edge_embed(ef)) * pair_mask.unsqueeze(-1)
         if not collect_gates:
-            for layer in self.layers:
-                h = layer(h, e, g, mask_f, pair_mask)
+            for step in range(self.n_steps):
+                h = self.layer(h, e, g, mask_f, pair_mask, self.step_embed.weight[step])
             return h, g
-        # `forward_export`'s attention-edge path: every layer's own gate/
-        # message-norm, stacked over a new layer axis (`gate_stack`,
-        # `msgnorm_stack`: (B, N_LAYERS, 4, 4)) so the caller can read both
-        # the mean-over-layers and the final-layer signal without a second
-        # forward pass.
-        gates, msgnorms = [], []
-        for layer in self.layers:
-            h, gate, msgnorm = layer(h, e, g, mask_f, pair_mask, return_gate=True)
+        # `forward_export`'s per-step attention-edge AND in-layer-transcoder
+        # path: every step's own gate/message-norm/sparse-transcoder-code,
+        # stacked over a new step axis, so the caller can read every signal
+        # without a second forward pass.
+        gates, msgnorms, sparses = [], [], []
+        for step in range(self.n_steps):
+            h, gate, msgnorm, _dense, upd_sparse, _rec, _l0 = self.layer(
+                h, e, g, mask_f, pair_mask, self.step_embed.weight[step], return_extra=True,
+            )
             gates.append(gate)
             msgnorms.append(msgnorm)
-        return h, g, torch.stack(gates, dim=1), torch.stack(msgnorms, dim=1)
+            sparses.append(upd_sparse)
+        return h, g, torch.stack(gates, dim=1), torch.stack(msgnorms, dim=1), torch.stack(sparses, dim=1)
 
     def _readout(self, h: torch.Tensor, g: torch.Tensor, nm: torch.Tensor) -> torch.Tensor:
         """Fixed-size `D_MODEL`-dim relational board embedding: sum+max node
         pooling concatenated with the global embedding `g`. Shared verbatim
-        by `trunk_vector`, `forward`, `forward_with_features`, and
-        `compute_node_sae_attribution` below -- one pooling implementation,
-        never a second copy that could silently diverge."""
+        by `trunk_vector`, `forward`, and `forward_with_features` below --
+        one pooling implementation, never a second copy that could silently
+        diverge."""
         mask_f = nm.to(h.dtype).unsqueeze(-1)
         h_sum = (h * mask_f).sum(dim=1)
         neg_inf = torch.full_like(h, -1e4)
@@ -584,7 +670,7 @@ class PieceHypergraphAZ(nn.Module):
 
     def trunk_vector(self, nf: torch.Tensor, nm: torch.Tensor,
                      gf: torch.Tensor, ef: torch.Tensor) -> torch.Tensor:
-        """Fixed-size `D_MODEL`-dim relational board embedding for value head & Top-k SAE."""
+        """Fixed-size `D_MODEL`-dim relational board embedding for the value head."""
         h, g = self._encode_nodes(nf, nm, gf, ef)
         return self._readout(h, g, nm)
 
@@ -593,17 +679,64 @@ class PieceHypergraphAZ(nn.Module):
                                ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         """Full forward pass exposing every intermediate the NN-spatial-mask
         and policy-head distillation (`ml/distill_ir.py`) reads: per-node
-        embeddings `node_emb` (post message-passing, pre-pool -- the exact
-        tensor `compute_node_sae_attribution`'s chain-rule gradient and
-        decoder-alignment attribution differentiate/project), the global
-        embedding `glob_emb`, and the pooled `trunk` the Top-k SAE encodes.
-        `forward`/`trunk_vector` delegate to this and `_readout` rather than
-        re-deriving the pooling a second time."""
+        embeddings `node_emb` (post message-passing, pre-pool), the global
+        embedding `glob_emb`, and the pooled `trunk`. `forward`/`trunk_vector`
+        delegate to this and `_readout` rather than re-deriving the pooling a
+        second time."""
         h, g = self._encode_nodes(nf, nm, gf, ef)
         trunk = self._readout(h, g, nm)
         value = self.value_head(trunk)
         policy = self._policy_logits(h, g, nf, ns, nm)
         return value, policy, h, g, trunk
+
+    def forward_with_recon(self, nf: torch.Tensor, nm: torch.Tensor, ns: torch.Tensor,
+                            gf: torch.Tensor, ef: torch.Tensor
+                            ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Training-time forward pass: identical value/policy computation as
+        `forward_with_features`, plus the mean per-step, per-piece in-layer
+        transcoder reconstruction MSE (`upd_dense` vs `upd_rec`) as an
+        auxiliary loss term the caller jointly backpropagates -- the
+        transcoder's reconstruction already IS the layer's residual
+        contribution (see `PieceHypergraphLayer.forward`), so this is the
+        SAME computation graph the value/policy heads consume, never a
+        second forward pass."""
+        mask_f = nm.to(nf.dtype)
+        pair_mask = (nm.unsqueeze(2) & nm.unsqueeze(1) & self._not_eye.unsqueeze(0)).to(nf.dtype)
+        h = F.silu(self.node_embed(nf)) * mask_f.unsqueeze(-1)
+        g = F.silu(self.glob_embed(gf))
+        e = F.silu(self.edge_embed(ef)) * pair_mask.unsqueeze(-1)
+        recon_terms = []
+        for step in range(self.n_steps):
+            h, _gate, _msgnorm, upd_dense, _sparse, upd_rec, _l0 = self.layer(
+                h, e, g, mask_f, pair_mask, self.step_embed.weight[step], return_extra=True,
+            )
+            diff2 = ((upd_dense - upd_rec) ** 2).sum(dim=-1) * mask_f  # (B, 4)
+            recon_terms.append(diff2.sum() / mask_f.sum().clamp_min(1.0) / upd_dense.shape[-1])
+        recon_loss = torch.stack(recon_terms).mean()
+        trunk = self._readout(h, g, nm)
+        value = self.value_head(trunk)
+        policy = self._policy_logits(h, g, nf, ns, nm)
+        return value, policy, recon_loss
+
+    def transcoder_eval_mse(self, nf: torch.Tensor, nm: torch.Tensor,
+                            gf: torch.Tensor, ef: torch.Tensor) -> tuple[float, float]:
+        """Held-out evaluation (no_grad): mean in-layer transcoder
+        reconstruction MSE and mean L0 across every step and active piece,
+        for `sae_reconstruction_mse`/`sae_l0` on a `val`-split batch."""
+        mask_f = nm.to(nf.dtype)
+        pair_mask = (nm.unsqueeze(2) & nm.unsqueeze(1) & self._not_eye.unsqueeze(0)).to(nf.dtype)
+        h = F.silu(self.node_embed(nf)) * mask_f.unsqueeze(-1)
+        g = F.silu(self.glob_embed(gf))
+        e = F.silu(self.edge_embed(ef)) * pair_mask.unsqueeze(-1)
+        mse_terms, l0_terms = [], []
+        for step in range(self.n_steps):
+            h, _gate, _msgnorm, upd_dense, _sparse, upd_rec, upd_l0 = self.layer(
+                h, e, g, mask_f, pair_mask, self.step_embed.weight[step], return_extra=True,
+            )
+            diff2 = ((upd_dense - upd_rec) ** 2).sum(dim=-1) * mask_f
+            mse_terms.append((diff2.sum() / mask_f.sum().clamp_min(1.0) / upd_dense.shape[-1]).item())
+            l0_terms.append(upd_l0.item())
+        return float(np.mean(mse_terms)), float(np.mean(l0_terms))
 
     def forward_export(self, nf: torch.Tensor, nm: torch.Tensor, ns: torch.Tensor,
                         gf: torch.Tensor, ef: torch.Tensor
@@ -611,14 +744,14 @@ class PieceHypergraphAZ(nn.Module):
         """`ml.train_az_sae.batched_export_distill`'s forward pass: identical
         value/policy/trunk computation as `forward_with_features` (same
         `_encode_nodes`/`_policy_logits`, zero duplicated pooling or scatter
-        logic), plus every layer's own attention gate and message norm
-        (`PieceHypergraphLayer.forward(..., return_gate=True)`) stacked over
-        the layer axis."""
-        h, g, gate_stack, msgnorm_stack = self._encode_nodes(nf, nm, gf, ef, collect_gates=True)
+        logic), plus every step's own attention gate, message norm, and
+        in-layer sparse transcoder code (`PieceHypergraphLayer.forward(...,
+        return_extra=True)`) stacked over the step axis."""
+        h, g, gate_stack, msgnorm_stack, sparse_stack = self._encode_nodes(nf, nm, gf, ef, collect_gates=True)
         trunk = self._readout(h, g, nm)
         value = self.value_head(trunk)
         policy = self._policy_logits(h, g, nf, ns, nm)
-        return value, policy, trunk, h, gate_stack, msgnorm_stack
+        return value, policy, trunk, h, gate_stack, msgnorm_stack, sparse_stack
 
     def forward(self, nf: torch.Tensor, nm: torch.Tensor, ns: torch.Tensor,
                 gf: torch.Tensor, ef: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
@@ -627,77 +760,7 @@ class PieceHypergraphAZ(nn.Module):
 
 
 # ---------------------------------------------------------------------------
-# Stage 4: Real PyTorch Top-k Relational Sparse Autoencoder.
-# ---------------------------------------------------------------------------
-
-class TopKSAE(nn.Module):
-    """`nn.Linear` encoder/decoder with biases; decoder columns are
-    renormalized to `unit_norm` after every optimizer step."""
-
-    def __init__(self, d_in: int, expansion: int, k: int):
-        super().__init__()
-        self.k = min(k, d_in * expansion)
-        self.enc = nn.Linear(d_in, d_in * expansion, bias=True)
-        self.dec = nn.Linear(d_in * expansion, d_in, bias=True)
-        self.normalize_decoder_unit_norm()
-
-    def normalize_decoder_unit_norm(self) -> None:
-        with torch.no_grad():
-            w = self.dec.weight
-            w /= w.norm(dim=0, keepdim=True).clamp_min(1e-8)
-
-    def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        h = torch.relu(self.enc(x))
-        top = torch.topk(h, self.k, dim=1)
-        mask = torch.zeros_like(h).scatter_(1, top.indices, 1.0)
-        h_sparse = h * mask
-        rec = self.dec(h_sparse)
-        l0 = mask.sum(dim=1).mean()
-        return rec, h_sparse, l0
-
-
-def train_topk_sae_pt(x_tr: np.ndarray, x_va: np.ndarray, *, k: int, expansion: int,
-                       steps: int, batch: int, lr: float, seed: int, device: torch.device):
-    """Trains a real `TopKSAE` on `x_tr` relational trunk activations; MSE is
-    measured strictly on held-out `x_va` (`sae_eval_split='val'`)."""
-    torch.manual_seed(seed)
-    d = x_tr.shape[1]
-    sae = TopKSAE(d, expansion, k).to(device)
-    opt = torch.optim.Adam(sae.parameters(), lr=lr)
-
-    x_tr_t = torch.from_numpy(x_tr).to(device)
-    x_va_t = torch.from_numpy(x_va).to(device)
-
-    sae.eval()
-    with torch.no_grad():
-        rec0, _, _ = sae(x_va_t)
-        mse_initial = float(torch.mean((rec0 - x_va_t) ** 2).item())
-
-    rng = np.random.default_rng(seed)
-    n_tr = x_tr_t.shape[0]
-    sae.train()
-    l0_mean = 0.0
-    for _step in range(steps):
-        idx = rng.integers(0, n_tr, size=batch)
-        xb = x_tr_t[idx]
-        opt.zero_grad()
-        rec, _, l0 = sae(xb)
-        loss = torch.mean((rec - xb) ** 2)
-        loss.backward()
-        opt.step()
-        sae.normalize_decoder_unit_norm()
-        l0_mean = float(l0.item())
-
-    sae.eval()
-    with torch.no_grad():
-        rec1, _, _ = sae(x_va_t)
-        mse_final = float(torch.mean((rec1 - x_va_t) ** 2).item())
-
-    return sae, l0_mean, mse_initial, mse_final
-
-
-# ---------------------------------------------------------------------------
-# Stage 5: Training & batched evaluation + fleet_schedule device selection.
+# Stage 4: Training & batched evaluation + fleet_schedule device selection.
 # ---------------------------------------------------------------------------
 
 def select_device() -> torch.device:
@@ -736,34 +799,19 @@ def _batched_eval(model: PieceHypergraphAZ, nf: np.ndarray, nm: np.ndarray, ns: 
                   gf: np.ndarray, ef: np.ndarray, device: torch.device, batch: int = EVAL_BATCH):
     values, policies = [], []
     n = nf.shape[0]
-    for start in range(0, n, batch):
-        end = min(start + batch, n)
-        v, p = model(
-            torch.from_numpy(nf[start:end]).to(device),
-            torch.from_numpy(nm[start:end]).to(device),
-            torch.from_numpy(ns[start:end]).to(device),
-            torch.from_numpy(gf[start:end]).to(device),
-            torch.from_numpy(ef[start:end]).to(device),
-        )
-        values.append(v.cpu())
-        policies.append(p.cpu())
+    with torch.no_grad():
+        for start in range(0, n, batch):
+            end = min(start + batch, n)
+            v, p = model(
+                torch.from_numpy(nf[start:end]).to(device),
+                torch.from_numpy(nm[start:end]).to(device),
+                torch.from_numpy(ns[start:end]).to(device),
+                torch.from_numpy(gf[start:end]).to(device),
+                torch.from_numpy(ef[start:end]).to(device),
+            )
+            values.append(v.cpu())
+            policies.append(p.cpu())
     return torch.cat(values), torch.cat(policies)
-
-
-def _batched_trunk(model: PieceHypergraphAZ, nf: np.ndarray, nm: np.ndarray,
-                   gf: np.ndarray, ef: np.ndarray, device: torch.device, batch: int = EVAL_BATCH) -> np.ndarray:
-    outs = []
-    n = nf.shape[0]
-    for start in range(0, n, batch):
-        end = min(start + batch, n)
-        t = model.trunk_vector(
-            torch.from_numpy(nf[start:end]).to(device),
-            torch.from_numpy(nm[start:end]).to(device),
-            torch.from_numpy(gf[start:end]).to(device),
-            torch.from_numpy(ef[start:end]).to(device),
-        )
-        outs.append(t.cpu())
-    return torch.cat(outs).numpy().astype(np.float32)
 
 
 def batched_infer(model: PieceHypergraphAZ, nf: np.ndarray, nm: np.ndarray, ns: np.ndarray,
@@ -773,7 +821,7 @@ def batched_infer(model: PieceHypergraphAZ, nf: np.ndarray, nm: np.ndarray, ns: 
     `forward_with_features` -- the single authoritative inference path
     `ml/distill_ir.py`'s NN-spatial-mask extraction and policy-head
     distillation both read, never a second hand-rolled forward pass
-    alongside `_batched_eval`/`_batched_trunk`."""
+    alongside `_batched_eval`."""
     values, policies, node_embs, glob_embs, trunks = [], [], [], [], []
     n = nf.shape[0]
     with torch.no_grad():
@@ -800,53 +848,16 @@ def batched_infer(model: PieceHypergraphAZ, nf: np.ndarray, nm: np.ndarray, ns: 
     )
 
 
-def compute_node_sae_attribution(
-    model: PieceHypergraphAZ, sae: "TopKSAE",
-    nf: np.ndarray, nm: np.ndarray, gf: np.ndarray, ef: np.ndarray,
-    latent_idx: int, device: torch.device,
-) -> np.ndarray:
-    """Real per-node SAE-latent attribution (`ml/distill_ir.py`'s
-    `extract_nn_spatial_masks` input): the EXACT chain-rule gradient of SAE
-    latent `latent_idx`'s own pre-top-k activation with respect to every
-    active piece-node's input features (`torch.autograd.grad`), scaled by
-    that node's alignment with the latent's own `unit_norm` decoder column
-    (`sae.dec.weight[:, latent_idx]`) -- two independent real signals
-    (sensitivity and reconstruction direction) combined, never a hand-
-    picked geometric region.
-
-    MUST run in the parent process BEFORE `ProcessPoolExecutor` forks
-    stratum workers: `nf` here carries `requires_grad_`, and autograd's
-    thread-local state is not fork-safe. Callers pass only this function's
-    plain NumPy return value into forked workers, never `model`/`sae`
-    themselves for latent attribution.
-    """
-    nf_t = torch.from_numpy(nf).to(device).requires_grad_(True)
-    nm_t = torch.from_numpy(nm).to(device)
-    gf_t = torch.from_numpy(gf).to(device)
-    ef_t = torch.from_numpy(ef).to(device)
-
-    h, g = model._encode_nodes(nf_t, nm_t, gf_t, ef_t)
-    trunk = model._readout(h, g, nm_t)
-    latent_pre = F.relu(sae.enc(trunk))[:, latent_idx]
-    (grad,) = torch.autograd.grad(latent_pre.sum(), nf_t, retain_graph=False)
-    node_grad_mag = grad.detach().abs().sum(dim=-1)  # (B, MAX_PIECES) chain-rule attribution
-
-    dec_col = sae.dec.weight[:, latent_idx].detach()  # (D_MODEL,) unit-norm decoder direction
-    decoder_alignment = F.relu((h.detach() * dec_col.view(1, 1, -1)).sum(dim=-1))  # (B, MAX_PIECES)
-
-    attribution = (node_grad_mag * decoder_alignment) * nm_t.to(node_grad_mag.dtype)
-    return attribution.cpu().numpy().astype(np.float32)
-
-
 def batched_value_probs(model: PieceHypergraphAZ, so_path: Path,
                         bm: np.ndarray, wm: np.ndarray, kg: np.ndarray, white_turn: np.ndarray,
                         device: torch.device, batch: int = EVAL_BATCH) -> np.ndarray:
     """Value-head-only GPU export for `ml/distill_ir.py`'s 1-ply VIPER
     Q-lookahead leaf states: reuses `_extract_chunk` (zero duplicated
     feature extraction) + `PieceHypergraphAZ.forward`'s own value head,
-    never the full `batched_export_distill` attention/SAE export machinery
-    a mere `V(s')` scalar lookup does not need. Returns softmax `(N, 3)`
-    `[draw, win, loss]` probabilities, side-to-move-at-`s'` perspective."""
+    never the full `batched_export_distill` attention/transcoder export
+    machinery a mere `V(s')` scalar lookup does not need. Returns softmax
+    `(N, 3)` `[draw, win, loss]` probabilities, side-to-move-at-`s'`
+    perspective."""
     n = int(bm.shape[0])
     if n == 0:
         return np.zeros((0, 3), dtype=np.float32)
@@ -893,7 +904,7 @@ def _physical_slots(bm: int, wm: int, white_turn: bool) -> list[int]:
     return phys
 
 
-def batched_export_distill(model: PieceHypergraphAZ, sae: "TopKSAE", so_path: Path,
+def batched_export_distill(model: PieceHypergraphAZ, so_path: Path,
                            bm: np.ndarray, wm: np.ndarray, kg: np.ndarray, white_turn: np.ndarray,
                            device: torch.device, batch: int = EVAL_BATCH) -> dict[str, np.ndarray]:
     """`ml/distill_ir.py`'s thin GPU export driver's one authoritative
@@ -902,24 +913,23 @@ def batched_export_distill(model: PieceHypergraphAZ, sae: "TopKSAE", so_path: Pa
     `(bm, wm, kg, white_turn)` board batch -- never routed through
     `encode_piece_hypergraph_dataset`'s dense-rank-indexed training path,
     which does not cover DAgger-reached terminal boards -- runs the real
-    trained value/policy/attention/SAE heads under `torch.no_grad()`, and
-    emits every raw tensor the driver needs to assemble
-    `CheckersSynth.Types.BoardSample` JSON:
+    trained value/policy/attention/in-layer-transcoder heads under
+    `torch.no_grad()`, and emits every raw tensor the driver needs to
+    assemble `CheckersSynth.Types.BoardSample` JSON:
       - `value_probs` (N, 3) softmax `[draw, win, loss]`;
       - `policy_logits` (N, 128);
-      - `edge_gates`/`edge_msg_norms` (N, N_LAYERS, 4, 4): every layer's own
-        `PieceHypergraphLayer.forward(..., return_gate=True)` signal (the
-        driver reduces this to `gateMean`/`gateLast`/`msgNorm`, never a
-        second forward pass per aggregation);
-      - sparse `sae_top_idx`/`sae_top_val` (N, `sae.k`): `TopKSAE`'s own
-        top-k activations, recovered from `h_sparse.topk` rather than a
-        second encoder pass;
+      - `edge_gates`/`edge_msg_norms` (N, RECURRENT_STEPS, 4, 4): every
+        step's own `PieceHypergraphLayer.forward(..., return_extra=True)`
+        signal (the driver reduces this to `gateMean`/`gateLast`/`msgNorm`,
+        never a second forward pass per aggregation);
+      - sparse `sae_top_idx`/`sae_top_val` (N, RECURRENT_STEPS, MAX_PIECES, k):
+        the IN-LAYER transcoder's own per-step, per-piece top-k activations,
+        recovered from `upd_sparse.topk` rather than a second encoder pass;
       - `node_sae_align` (N, MAX_PIECES): the forward-only decoder-
-        alignment term of `compute_node_sae_attribution` against each
-        sample's OWN top-1 active latent -- deliberately WITHOUT that
-        function's per-sample `torch.autograd.grad` backward pass (cheap
-        enough for the full export corpus, not just one chosen stratum
-        latent);
+        alignment term between each node's final-step hidden state and
+        that SAME node's own top-1 active transcoder latent (deliberately
+        WITHOUT a `torch.autograd.grad` backward pass -- cheap enough for
+        the full export corpus);
       - `node_mask`/`node_sq` (canonical square, for policy-logit lookup)
         and `phys_sq` (`_physical_slots`, real board squares)."""
     n = int(bm.shape[0])
@@ -935,7 +945,7 @@ def batched_export_distill(model: PieceHypergraphAZ, sae: "TopKSAE", so_path: Pa
     sae_idx_parts, sae_val_parts, align_parts = [], [], []
 
     model.eval()
-    sae.eval()
+    k = model.layer.transcoder.k
     with torch.no_grad():
         for start in range(0, n, batch):
             end = min(start + batch, n)
@@ -945,19 +955,26 @@ def batched_export_distill(model: PieceHypergraphAZ, sae: "TopKSAE", so_path: Pa
             gfb = torch.from_numpy(gf[start:end]).to(device)
             efb = torch.from_numpy(ef[start:end]).to(device)
 
-            value, policy, trunk, h, gate_stack, msgnorm_stack = model.forward_export(nfb, nmb, nsb, gfb, efb)
+            value, policy, _trunk, h, gate_stack, msgnorm_stack, sparse_stack = model.forward_export(
+                nfb, nmb, nsb, gfb, efb,
+            )
             value_parts.append(F.softmax(value, dim=-1).cpu().numpy())
             policy_parts.append(policy.cpu().numpy())
             gate_parts.append(gate_stack.cpu().numpy())
             msgnorm_parts.append(msgnorm_stack.cpu().numpy())
 
-            _rec, h_sparse, _l0 = sae(trunk)
-            top_val, top_idx = h_sparse.topk(sae.k, dim=1)
+            # sparse_stack: (b, RECURRENT_STEPS, MAX_PIECES, D_SPARSE) -- per-step,
+            # per-piece in-layer transcoder sparse codes.
+            top_val, top_idx = sparse_stack.topk(k, dim=-1)
             sae_idx_parts.append(top_idx.cpu().numpy())
             sae_val_parts.append(top_val.cpu().numpy())
 
-            dec_cols = sae.dec.weight[:, top_idx[:, 0]].transpose(0, 1)  # (b, D_MODEL): each sample's own top-1 latent
-            align = F.relu((h * dec_cols.unsqueeze(1)).sum(dim=-1)) * nmb.to(h.dtype)
+            # Forward-only decoder-alignment: each node's own top-1 active
+            # LAST-STEP latent against that node's final hidden state.
+            last_sparse = sparse_stack[:, -1]  # (b, MAX_PIECES, D_SPARSE)
+            top1_idx = last_sparse.argmax(dim=-1)  # (b, MAX_PIECES)
+            dec_cols = model.layer.transcoder.dec.weight.t()[top1_idx]  # (b, MAX_PIECES, D_MODEL)
+            align = F.relu((h * dec_cols).sum(dim=-1)) * nmb.to(h.dtype)
             align_parts.append(align.cpu().numpy())
 
     return {
@@ -976,18 +993,23 @@ def batched_export_distill(model: PieceHypergraphAZ, sae: "TopKSAE", so_path: Pa
 
 def train_piece_hypergraph_4pc(
     tr_data, va_data, device: torch.device,
-) -> tuple[PieceHypergraphAZ, float, float, float]:
+) -> tuple[PieceHypergraphAZ, float, float, float, float, float, float]:
+    """Two-phase training: phase 1 over the stratified split, then phase 2
+    hard-example mining -- fine-tunes over the training "boundary trap"
+    states phase 1 misclassified (oversampled `HARD_EXAMPLE_OVERSAMPLE`x),
+    continuing the same optimizer/schedule. Returns
+    `(model, val_acc, val_policy_acc, param_l2_delta, sae_l0, mse_initial, mse_final)`."""
     nf_tr, nm_tr, ns_tr, gf_tr, ef_tr, yv_tr, yp_tr = tr_data
     nf_va, nm_va, ns_va, gf_va, ef_va, yv_va, yp_va = va_data
 
     torch.manual_seed(SEED)
-    model = PieceHypergraphAZ(d=D_MODEL, n_layers=N_LAYERS).to(device)
+    model = PieceHypergraphAZ(d=D_MODEL, n_steps=RECURRENT_STEPS).to(device)
     init_params = torch.cat([p.detach().flatten().clone() for p in model.parameters()])
 
+    total_epochs = EPOCHS + HARD_EXAMPLE_EPOCHS
     opt = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=WEIGHT_DECAY)
-    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=EPOCHS, eta_min=LR * 0.03)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=total_epochs, eta_min=LR * 0.03)
     value_loss_fn = nn.CrossEntropyLoss()
-    policy_loss_fn = nn.CrossEntropyLoss(ignore_index=POLICY_IGNORE_INDEX)
 
     # Keep compact tensors directly on GPU when VRAM allows (1.2M * ~400 floats ~= 1.9 GB).
     on_gpu = device.type == "cuda"
@@ -1002,11 +1024,20 @@ def train_piece_hypergraph_4pc(
     n_tr = nf_t.shape[0]
     perm_gen = torch.Generator(device=device if on_gpu else "cpu").manual_seed(SEED + 1)
 
-    for epoch in range(EPOCHS):
+    # Held-out `val`-split in-layer transcoder reconstruction MSE BEFORE any
+    # training (random-init weights) -- `sae_reconstruction_mse_delta` below
+    # must be the improvement training produced, never a post-hoc pin.
+    model.eval()
+    with torch.no_grad():
+        mse_initial, _l0 = model.transcoder_eval_mse(
+            torch.from_numpy(nf_va[:40000]).to(device), torch.from_numpy(nm_va[:40000]).to(device),
+            torch.from_numpy(gf_va[:40000]).to(device), torch.from_numpy(ef_va[:40000]).to(device),
+        )
+
+    def run_epoch(idx_source: torch.Tensor) -> None:
         model.train()
-        perm = torch.randperm(n_tr, generator=perm_gen, device=device if on_gpu else "cpu")
-        for start in range(0, n_tr, BATCH_SIZE):
-            idx = perm[start:start + BATCH_SIZE]
+        for start in range(0, idx_source.shape[0], BATCH_SIZE):
+            idx = idx_source[start:start + BATCH_SIZE]
             nfb = nf_t[idx] if on_gpu else nf_t[idx].to(device)
             nmb = nm_t[idx] if on_gpu else nm_t[idx].to(device)
             nsb = ns_t[idx] if on_gpu else ns_t[idx].to(device)
@@ -1016,22 +1047,60 @@ def train_piece_hypergraph_4pc(
             ypb = yp_t[idx] if on_gpu else yp_t[idx].to(device)
 
             opt.zero_grad(set_to_none=True)
-            v_logits, p_logits = model(nfb, nmb, nsb, gfb, efb)
-            loss = value_loss_fn(v_logits, yvb) + 0.5 * policy_loss_fn(p_logits, ypb)
+            v_logits, p_logits, recon_loss = model.forward_with_recon(nfb, nmb, nsb, gfb, efb)
+            loss = (
+                value_loss_fn(v_logits, yvb)
+                + 0.5 * multilabel_policy_loss(p_logits, ypb)
+                + TRANSCODER_RECON_WEIGHT * recon_loss
+            )
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
             opt.step()
+            model.layer.transcoder.normalize_decoder_unit_norm()
         sched.step()
-        if (epoch + 1) in (1, 5, 10, 15, EPOCHS):
-            model.eval()
-            with torch.no_grad():
-                vl, pl = _batched_eval(model, nf_va[:40000], nm_va[:40000], ns_va[:40000],
-                                       gf_va[:40000], ef_va[:40000], device)
-                va_acc = (vl.argmax(dim=1) == torch.from_numpy(yv_va[:40000])).float().mean().item()
-                pm = torch.from_numpy(yp_va[:40000]) != POLICY_IGNORE_INDEX
-                pa_acc = (pl.argmax(dim=1)[pm] == torch.from_numpy(yp_va[:40000])[pm]).float().mean().item()
-            print(f"  [epoch {epoch + 1:2d}/{EPOCHS}] val_wld_acc={va_acc:.4f} val_policy_top1={pa_acc:.4f}",
-                  file=sys.stderr, flush=True)
+
+    def quick_eval(epoch_label: str) -> None:
+        model.eval()
+        with torch.no_grad():
+            vl, pl = _batched_eval(model, nf_va[:40000], nm_va[:40000], ns_va[:40000],
+                                   gf_va[:40000], ef_va[:40000], device)
+            va_acc = (vl.argmax(dim=1) == torch.from_numpy(yv_va[:40000])).float().mean().item()
+            ypv = torch.from_numpy(yp_va[:40000])
+            pm = ypv.sum(dim=1) > 0
+            pred = pl.argmax(dim=1)
+            pa_acc = (ypv[pm, pred[pm]] > 0).float().mean().item() if bool(pm.any()) else 0.0
+        print(f"  [{epoch_label}] val_wld_acc={va_acc:.4f} val_policy_top1={pa_acc:.4f}",
+              file=sys.stderr, flush=True)
+
+    # Phase 1: standard stratified-split epochs.
+    for epoch in range(EPOCHS):
+        perm = torch.randperm(n_tr, generator=perm_gen, device=device if on_gpu else "cpu")
+        run_epoch(perm)
+        if (epoch + 1) in (1, 5, EPOCHS):
+            quick_eval(f"phase1 epoch {epoch + 1:2d}/{EPOCHS}")
+
+    # Phase 2: hard-example mining over misclassified "boundary trap" states
+    # from the real solve_tb dump -- never a synthetic fixture -- oversampled
+    # `HARD_EXAMPLE_OVERSAMPLE`x in the fine-tuning stream.
+    model.eval()
+    with torch.no_grad():
+        vl_tr, _pl_tr = _batched_eval(model, nf_tr, nm_tr, ns_tr, gf_tr, ef_tr, device)
+        misclassified = (vl_tr.argmax(dim=1) != torch.from_numpy(yv_tr)).numpy()
+    hard_idx_np = np.flatnonzero(misclassified)
+    print(f"  hard-example mining: {hard_idx_np.size} boundary traps / {n_tr} train states",
+          file=sys.stderr, flush=True)
+    base_idx = torch.arange(n_tr, device=device if on_gpu else "cpu")
+    if hard_idx_np.size > 0:
+        hard_idx = torch.from_numpy(hard_idx_np).to(device if on_gpu else "cpu")
+        augmented = torch.cat([base_idx] + [hard_idx] * HARD_EXAMPLE_OVERSAMPLE)
+    else:
+        augmented = base_idx
+
+    for epoch in range(HARD_EXAMPLE_EPOCHS):
+        perm = augmented[torch.randperm(augmented.shape[0], generator=perm_gen, device=device if on_gpu else "cpu")]
+        run_epoch(perm)
+        if (epoch + 1) in (1, HARD_EXAMPLE_EPOCHS):
+            quick_eval(f"phase2 epoch {epoch + 1:2d}/{HARD_EXAMPLE_EPOCHS}")
 
     del nf_t, nm_t, ns_t, gf_t, ef_t, yv_t, yp_t
     if on_gpu:
@@ -1043,39 +1112,37 @@ def train_piece_hypergraph_4pc(
         yv_va_t = torch.from_numpy(yv_va)
         yp_va_t = torch.from_numpy(yp_va)
         val_acc = float((value_logits.argmax(dim=1) == yv_va_t).float().mean().item())
-        policy_mask = yp_va_t != POLICY_IGNORE_INDEX
+        policy_valid = yp_va_t.sum(dim=1) > 0
+        pred_va = policy_logits.argmax(dim=1)
         val_policy_acc = float(
-            (policy_logits.argmax(dim=1)[policy_mask] == yp_va_t[policy_mask]).float().mean().item()
+            (yp_va_t[policy_valid, pred_va[policy_valid]] > 0).float().mean().item()
+        ) if bool(policy_valid.any()) else 0.0
+
+        mse_final, sae_l0 = model.transcoder_eval_mse(
+            torch.from_numpy(nf_va[:40000]).to(device), torch.from_numpy(nm_va[:40000]).to(device),
+            torch.from_numpy(gf_va[:40000]).to(device), torch.from_numpy(ef_va[:40000]).to(device),
         )
 
     final_params = torch.cat([p.detach().flatten().clone() for p in model.parameters()])
     param_l2_delta = float((final_params - init_params).norm().item())
-    return model, val_acc, val_policy_acc, param_l2_delta
+    return model, val_acc, val_policy_acc, param_l2_delta, sae_l0, mse_initial, mse_final
 
 
-def load_piece_hypergraph_checkpoint(ckpt_path: Path) -> tuple[PieceHypergraphAZ, "TopKSAE"]:
+def load_piece_hypergraph_checkpoint(ckpt_path: Path) -> PieceHypergraphAZ:
     """Shared checkpoint loader for downstream consumers (e.g. `ml/distill_ir.py`)
-    -- single authoritative trunk AND full Top-k SAE (encoder AND decoder,
-    `sae.dec.*` included) loaded from the committed npz, never a raw
-    half-loaded encoder-only NumPy shortcut that drops the decoder
-    `compute_node_sae_attribution` needs for its unit-norm alignment term."""
+    -- single authoritative trunk, weight-tied recurrent layer AND its
+    in-layer transcoder (`layer.transcoder.dec.*` included) loaded from the
+    committed npz, never a raw half-loaded encoder-only NumPy shortcut that
+    drops the decoder the forward-only alignment export needs."""
     npz = np.load(BytesIO(ckpt_path.read_bytes()))
-    model = PieceHypergraphAZ(d=D_MODEL, n_layers=N_LAYERS)
+    model = PieceHypergraphAZ(d=D_MODEL, n_steps=RECURRENT_STEPS)
     sd = {
         k[len("hypergraph."):]: torch.from_numpy(npz[k].astype(np.float32))
         for k in npz.files if k.startswith("hypergraph.")
     }
     model.load_state_dict(sd, strict=True)
     model.eval()
-
-    sae = TopKSAE(D_MODEL, EXPANSION, TOPK)
-    sae_sd = {
-        k[len("sae."):]: torch.from_numpy(npz[k].astype(np.float32))
-        for k in npz.files if k.startswith("sae.")
-    }
-    sae.load_state_dict(sae_sd, strict=True)
-    sae.eval()
-    return model, sae
+    return model
 
 
 def main() -> int:
@@ -1105,23 +1172,10 @@ def main() -> int:
               f"in {time.time() - t_enc:.1f}s", file=sys.stderr, flush=True)
 
     device = select_device()
-    model, val_acc, val_policy_acc, param_l2_delta = train_piece_hypergraph_4pc(
+    model, val_acc, val_policy_acc, param_l2_delta, sae_l0, sae_mse_initial, sae_mse_final = train_piece_hypergraph_4pc(
         (nf_tr, nm_tr, ns_tr, gf_tr, ef_tr, yv_tr, yp_tr),
         (nf_va, nm_va, ns_va, gf_va, ef_va, yv_va, yp_va),
         device,
-    )
-
-    sae_rng = np.random.default_rng(SEED + 3)
-    sae_tr_idx = sae_rng.choice(nf_tr.shape[0], size=min(SAE_TRUNK_SAMPLE, nf_tr.shape[0]), replace=False)
-    sae_va_idx = sae_rng.choice(nf_va.shape[0], size=min(SAE_VAL_SAMPLE, nf_va.shape[0]), replace=False)
-    model.eval()
-    with torch.no_grad():
-        trunk_tr = _batched_trunk(model, nf_tr[sae_tr_idx], nm_tr[sae_tr_idx], gf_tr[sae_tr_idx], ef_tr[sae_tr_idx], device)
-        trunk_va = _batched_trunk(model, nf_va[sae_va_idx], nm_va[sae_va_idx], gf_va[sae_va_idx], ef_va[sae_va_idx], device)
-
-    sae, sae_l0, sae_mse_initial, sae_mse_final = train_topk_sae_pt(
-        trunk_tr, trunk_va, k=TOPK, expansion=EXPANSION,
-        steps=SAE_STEPS, batch=SAE_BATCH, lr=SAE_LR, seed=SEED + 2, device=device,
     )
     sae_mse_delta = sae_mse_final - sae_mse_initial
 
@@ -1131,10 +1185,6 @@ def main() -> int:
         f"hypergraph.{name}": tensor.detach().cpu().numpy().astype(np.float16)
         for name, tensor in model.state_dict().items()
     }
-    arrays.update({
-        f"sae.{name}": tensor.detach().cpu().numpy().astype(np.float16)
-        for name, tensor in sae.state_dict().items()
-    })
     buf = BytesIO()
     np.savez_compressed(buf, **arrays)
     ckpt_bytes_raw = buf.getvalue()
@@ -1143,13 +1193,16 @@ def main() -> int:
     ckpt_sha = sha256(ckpt_bytes_raw).hexdigest()
 
     n_model_params = int(sum(p.numel() for p in model.parameters()))
-    n_sae_params = int(sum(p.numel() for p in sae.parameters()))
 
     report = {
         "model_architecture": MODEL_ARCHITECTURE,
+        "weight_tied_recurrent": True,
+        "recurrent_steps": RECURRENT_STEPS,
+        "in_layer_sparse_transcoder": True,
+        "transcoder_d_sparse": D_SPARSE,
+        "transcoder_topk": TRANSCODER_TOPK,
         "checkpoint_bytes": checkpoint_bytes,
         "model_param_count": n_model_params,
-        "sae_param_count": n_sae_params,
         "dataset_source": "solve_tb_dump",
         "num_train_states": num_train_states,
         "num_val_states": int(val_idx.shape[0]),
