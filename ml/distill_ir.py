@@ -11,15 +11,18 @@ edge atom scoring, VIPER advantage-weighted policy synthesis, and DAgger
 rollouts -- directly over `CheckersCore`'s real transition relation, never
 a second Python mirror of any of it. This module's ONLY job is the
 GPU-to-Lean boundary:
-  1. Sample a real, exact-oracle BALANCED corpus of non-terminal
+  1. Sample a real, exact-oracle UNIFORM corpus of non-terminal
      `<=4`-piece boards (every `(black_men, black_kings, white_men,
      white_kings)` composition with BOTH sides holding a piece, all 41
      2/3/4-piece material strata, both turns) directly from
      `ckr_bridge.enumerate_boards()`'s real enumeration -- >=160
-     Black-to-move boards per composition, balanced 50/50 between the
-     exact retrograde oracle's safe and losing WLD classes whenever both
-     exist, plus >=40 White-to-move boards per composition -- labeling
-     every board's EXACT Win/Loss/Draw class via `cpp/retrograde/
+     Black-to-move boards per composition, drawn by deterministic
+     evenly-spaced stride sampling over the WHOLE composition's board
+     list (never stratified by the retrograde oracle's own WLD verdict,
+     so the corpus mix is whatever the real enumeration's natural
+     safe/losing ratio is, not an oracle-imposed 50/50), plus >=40
+     White-to-move boards per composition -- labeling every board's EXACT
+     Win/Loss/Draw class via `cpp/retrograde/
      solve_tb.cu`'s real host-backend retrograde solve (`init_wld`) --
      never a heuristic -- and tagging every board with a deterministic
      70/30 `isHeldOut` split (`build_corpus`).
@@ -32,15 +35,15 @@ GPU-to-Lean boundary:
      per-piece FINAL-step positive activations re-exposed as
      `entityLatents` (`GenericSFE.Grounding`'s own per-latent concept-
      grounding input), and forward-only per-node SAE-decoder alignment, all from
-     ONE authoritative GPU inference path. Every board's own `nnSafe` flag
-     (`CheckersSynth.Types.BoardSample.nnSafe`, the ONLY safety signal
-     `GenericSFE` synthesis ever sees -- `GenericSFE.Compose.evaluateInvariantNn`/
-     `synthesizeInvariant` read `NnSample.nnSafe` exclusively) is derived
-     strictly from that SAME forward pass's own `value_probs[draw] +
-     value_probs[win] >= value_probs[loss]` softmax verdict at the board
-     itself -- never from `solve_tb`'s exact retrograde oracle, which stays
-     confined to the corpus `wld` ground-truth label and `ActionQ.isSafe`
-     (both passed through strictly for `CheckersSynth.Relational
+     itself -- for a Black-to-move board, `nnSafe` is "the mover (Black)
+     is not lost": `argmax(value_probs) != loss`; for a White-to-move
+     board, the SAME side-to-move-perspective `value_probs` instead must
+     be read as "Black stays safe", i.e. White (the mover) is not WINNING:
+     `argmax(value_probs) != win`. Both branches are therefore the same
+     consistent Safe_Black perspective, never `solve_tb`'s exact
+     retrograde oracle, which stays confined to the corpus `wld`
+     ground-truth label and `ActionQ.isSafe` (both passed through
+     strictly for `CheckersSynth.Relational
      .BoardSample.toEvalTruth`'s post-hoc evaluation, never to
      `toGenericSample`).
   3. For every Black-to-move board, compute the exact 1-ply value-head
@@ -181,19 +184,20 @@ def build_corpus(
     bridge: "ckr_bridge.CkrBridge", cls_array: np.ndarray, *,
     black_target: int = BLACK_TARGET_PER_COMPOSITION, white_target: int = WHITE_TARGET_PER_COMPOSITION,
 ) -> tuple[list[tuple[int, int, int, bool]], list[int], list[bool]]:
-    """Exact-oracle balanced `<=4`-piece corpus: groups every real board
+    """Exact-oracle UNIFORM `<=4`-piece corpus: groups every real board
     `bridge.enumerate_boards()` returns by its exact material composition,
-    then per composition selects up to `black_target` Black-turn boards --
-    balanced 50/50 between the exact retrograde oracle's safe
-    (draw/win-for-Black, `cls != CLS_LOSS`) and losing (`cls == CLS_LOSS`)
-    WLD classes whenever BOTH exist in that composition, else every
-    available board from whichever single class exists -- plus up to
-    `white_target` White-turn boards. Every board gets a deterministic
-    70/30 `isHeldOut` tag by stride position within its own selected
-    bucket (the SAME boundary `CheckersSynth.Emit.splitTrainHeldOut`'s own
-    index-based fallback uses, made explicit here instead of relying on
-    its silent default). Returns `(boards, wld_labels, is_held_out)`
-    aligned 1:1 by index."""
+    then per composition selects up to `black_target` Black-turn boards by
+    deterministic, evenly-spaced stride sampling over the WHOLE
+    composition (`_stride_pick`) -- never stratified by the retrograde
+    oracle's own WLD verdict, so the chosen boards' safe/losing mix is
+    whatever the real enumeration naturally contains, not an
+    oracle-imposed 50/50 -- plus up to `white_target` White-turn boards,
+    sampled the same uniform way. Every board gets a deterministic 70/30
+    `isHeldOut` tag by stride position within its own selected bucket (the
+    SAME boundary `CheckersSynth.Emit.splitTrainHeldOut`'s own index-based
+    fallback uses, made explicit here instead of relying on its silent
+    default). Returns `(boards, wld_labels, is_held_out)` aligned 1:1 by
+    index."""
     bm_all, wm_all, kg_all = bridge.enumerate_boards()
     by_comp: dict[tuple[int, int, int, int], list[int]] = {}
     for rank in range(bm_all.shape[0]):
@@ -220,17 +224,9 @@ def build_corpus(
         wm_c = [int(wm_all[r]) for r in ranks]
         kg_c = [int(kg_all[r]) for r in ranks]
 
+        black_chosen = _stride_pick(list(range(len(ranks))), black_target)
         black_cls = [int(cls_array[bridge.encode_full(bm_c[i], wm_c[i], kg_c[i], False)]) for i in range(len(ranks))]
-        safe_idx = [i for i, c in enumerate(black_cls) if c != CLS_LOSS]
-        lose_idx = [i for i, c in enumerate(black_cls) if c == CLS_LOSS]
-        if safe_idx and lose_idx:
-            half = black_target // 2
-            chosen = _stride_pick(safe_idx, half) + _stride_pick(lose_idx, black_target - half)
-        elif safe_idx:
-            chosen = _stride_pick(safe_idx, black_target)
-        else:
-            chosen = _stride_pick(lose_idx, black_target)
-        add_bucket(chosen, bm_c, wm_c, kg_c, black_cls, False)
+        add_bucket(black_chosen, bm_c, wm_c, kg_c, black_cls, False)
 
         white_cls = [int(cls_array[bridge.encode_full(bm_c[i], wm_c[i], kg_c[i], True)]) for i in range(len(ranks))]
         white_chosen = _stride_pick(list(range(len(ranks))), white_target)
@@ -450,8 +446,11 @@ def _export_samples(
     1-ply VIPER `actionsQ` (oracle `isSafe` included, post-hoc-evaluation-
     only)/`advantageWeight`/`nnTopLegalMove` (`_compute_black_turn_q`/
     `_nn_top_legal_move`), and every board's own NN-only `nnSafe` flag
-    (`exp["value_probs"][draw] + exp["value_probs"][win] >=
-    exp["value_probs"][loss]`, never `solve_tb`/`cls_array`)."""
+    (`argmax(exp["value_probs"]) != loss` on a Black-to-move board, the
+    mover-is-not-lost reading; `argmax(exp["value_probs"]) != win` on a
+    White-to-move board, the mover-is-not-winning reading that keeps
+    `nnSafe` a consistent Safe_Black perspective across both turns --
+    never `solve_tb`/`cls_array`)."""
     n = len(boards)
     bm_arr = np.array([b[0] for b in boards], dtype=np.uint32)
     wm_arr = np.array([b[1] for b in boards], dtype=np.uint32)
@@ -468,7 +467,8 @@ def _export_samples(
     node_mask = exp["node_mask"]
     phys_sq = exp["phys_sq"]
     value_probs = exp["value_probs"]
-    nn_safe_arr = (value_probs[:, CLS_UNKNOWN] + value_probs[:, CLS_WIN]) >= value_probs[:, CLS_LOSS]
+    value_argmax = np.argmax(value_probs, axis=1)
+    nn_safe_arr = np.where(wt_arr, value_argmax != CLS_WIN, value_argmax != CLS_LOSS)
 
     black_idx = [i for i in range(n) if not wt_arr[i]]
     black_q: dict[int, list[tuple[int, int, int, float, bool]]] = {}
