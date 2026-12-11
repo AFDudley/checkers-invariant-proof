@@ -1,0 +1,107 @@
+{
+  "id": "derived-chk-2cc",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a hybrid-proof certifies a lrat-certificate then the hybrid-proof satisfies alternating-closure.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check cheese-cert-write-clean exits non-zero, and reports/cert_4pc.json and reports/full_4pc_lean_cert.json contain invalid byte-to-node ratios, stale deleted-model byte strings, misattributed Slice4pc LRAT counts, and missing cegar_report_sha256 locks.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check cheese-cert-write-clean; it exits 0 with ok=true, cert_attribution_honest=true, and cross_report_hashes_locked=true.\nWhat constraints apply? State them in plain prose. Depends on chk-321 (cheese-gate-hardening dynamic dispatch in scripts/gate.sh). Only edit scripts/write_cert_4pc.py, scripts/assemble_full_4pc_cert.py, reports/cert_4pc.json, reports/full_4pc_lean_cert.json, and add scripts/gate_checks/cheese_cert_write_clean.py; do NOT edit scripts/gate.sh, lean/, cpp/, ml/, or cegar/. Delete dimensionally invalid byte-to-node and byte-to-state ratios, remove all hardcoded references to the deleted 235,399 B model, separate slice4pc_lrat_bytes from full_4pc_lean_bytes so Slice4pc's 6,321 B LRAT is never attributed to the 12.8M-state proof, and dynamically bind ir_sha256 and cegar_report_sha256 from disk. Keep --check p12, --check arch-cert, and --check full-4pc-cert passing.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) scripts/write_cert_4pc.py,scripts/assemble_full_4pc_cert.py,reports/cert_4pc.json,reports/full_4pc_lean_cert.json,scripts/gate_checks/cheese_cert_write_clean.py\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary already fixed\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Closed types unchanged\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariant definitions unchanged\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Transition rules and checkers_ir.cuh unchanged\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability proofs unchanged\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential checks unchanged\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Fix cert attribution, ratios, and cross-report SHA locks verified by --check cheese-cert-write-clean",
+  "restatement": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure."
+    }
+  ],
+  "goal": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "acceptance_criteria": [
+    "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "cert_attribution_honest",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "cross_report_hashes_locked",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 60,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "cheese-cert-write-clean"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary already fixed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Closed types unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariant definitions unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Transition rules and checkers_ir.cuh unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability proofs unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential checks unchanged"
+    },
+    {
+      "acceptance": "Fix cert attribution, ratios, and cross-report SHA locks verified by --check cheese-cert-write-clean",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}
