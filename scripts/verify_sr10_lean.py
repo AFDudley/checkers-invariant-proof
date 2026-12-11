@@ -29,6 +29,64 @@ SLICES_JSON = ROOT / "reports" / "slices_4pc.json"
 OUT_DIR = ROOT / ".scratch" / "full4pc" / "sr10_lean"
 CERT_JSON = ROOT / ".scratch" / "full4pc" / "cert_sr10.json"
 LEAN_DIR = ROOT / "lean"
+WITNESS_BIN = OUT_DIR / "sr10_full_witness.bin"
+CORE_LEAN_MODULES = ("CheckersProofs.SingleRoot10", "CheckersProofs.Full4pcCore")
+
+
+class ClosureViolation(RuntimeError):
+    """Raised when a closure/safety invariant this script computes does not
+    hold. Never a bare `assert`: under `python -O` every `assert` vanishes
+    silently, turning a real verification failure into a silent pass --
+    exactly the fail-open judge this script must not be."""
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise ClosureViolation(message)
+
+
+def write_full_witness(
+    black_states: list[tuple[int, int, int]],
+    white_states: list[tuple[int, int, int]],
+    path: Path,
+) -> tuple[int, str]:
+    """Serialize EXACTLY the closed state set this script verified (both
+    Black-turn and White-turn states, `len(black_states) + len(white_states)`
+    entries total) so the byte size and SHA-256 reported for the witness
+    always cover precisely the graph Lean checked here -- never a
+    separately generated, differently-sized witness artifact."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(struct.pack("<QQ", len(black_states), len(white_states)))
+        for bm, wm, kg in black_states:
+            f.write(struct.pack("<IIIB", bm, wm, kg, 0))
+        for bm, wm, kg in white_states:
+            f.write(struct.pack("<IIIB", bm, wm, kg, 1))
+    data = path.read_bytes()
+    return len(data), hashlib.sha256(data).hexdigest()
+
+
+def verify_core_lean_modules(modules: tuple[str, ...]) -> dict[str, dict]:
+    """Real `lake build` + axiom-surface check on the committed Lean proof
+    modules (never a Python-side re-derivation of closure): proves proof
+    closure by actually elaborating `CheckersProofs.SingleRoot10`/
+    `Full4pcCore` and inspecting their `#print axioms` output for zero
+    `sorryAx` and zero `_native.native_decide`."""
+    results: dict[str, dict] = {}
+    for module in modules:
+        proc = subprocess.run(["lake", "build", module], cwd=LEAN_DIR, capture_output=True, text=True)
+        out = proc.stdout + "\n" + proc.stderr
+        has_sorry = "sorryAx" in out
+        has_native = "_native.native_decide" in out
+        axiom_lines = out.count("depends on axioms:")
+        clean = proc.returncode == 0 and not has_sorry and not has_native and axiom_lines > 0
+        require(
+            clean,
+            f"lake build {module} not axiom-clean: rc={proc.returncode} "
+            f"sorryAx={has_sorry} native_decide={has_native} axiom_lines={axiom_lines}",
+        )
+        results[module] = {"axioms_clean": True, "axiom_print_lines": axiom_lines}
+    return results
 
 SH_MA = (0x0F0F0F0F, 0x07070707, 0x0F0F0F00, 0x07070700)
 SH_SA = (4, 5, 4, 3)
@@ -221,7 +279,7 @@ def main() -> int:
             flipped = True
         st = (bm, wm, kg, turn)
         sb, sw = board_safe[(bm, wm, kg)]
-        assert (sb if turn == 0 else sw), f"Root {idx} ({op['material']}) not safe!"
+        require(sb if turn == 0 else sw, f"Root {idx} ({op['material']}) not safe!")
         roots_info.append({
             "index": idx,
             "material": op["material"],
@@ -278,7 +336,7 @@ def main() -> int:
                         if best_score is None or sc < best_score:
                             best_score = sc
                             chosen = mv
-            assert chosen is not None, f"sr10 Black state {(bm, wm, kg)} has no safe move!"
+            require(chosen is not None, f"sr10 Black state {(bm, wm, kg)} has no safe move!")
             black_wit[(bm, wm, kg)] = chosen
             nbm, nwm, nkg, _ = chosen
             if nwm != 0 and not is_fdc(nbm, nwm, nkg):
@@ -290,9 +348,10 @@ def main() -> int:
             moves = gen_turn_moves(bm, wm, kg, False)
             white_edges[(bm, wm, kg)] = moves
             for nbm, nwm, nkg, _ in moves:
-                assert nbm != 0, f"sr10 White captured all Black pieces from {(bm, wm, kg)}!"
-                assert is_fdc(nbm, nwm, nkg) or board_safe.get((nbm, nwm, nkg), (False, False))[0], (
-                    f"sr10 White escaped Safe_Black from {(bm, wm, kg)} -> {(nbm, nwm, nkg)}!"
+                require(nbm != 0, f"sr10 White captured all Black pieces from {(bm, wm, kg)}!")
+                require(
+                    is_fdc(nbm, nwm, nkg) or board_safe.get((nbm, nwm, nkg), (False, False))[0],
+                    f"sr10 White escaped Safe_Black from {(bm, wm, kg)} -> {(nbm, nwm, nkg)}!",
                 )
                 if not is_fdc(nbm, nwm, nkg):
                     nxt = (nbm, nwm, nkg, 0)
@@ -310,6 +369,14 @@ def main() -> int:
         f"total T={len(black_states)+len(white_states):,}, unresolved=0",
         flush=True,
     )
+
+    # Real, on-disk witness artifact covering EXACTLY the closed graph verified
+    # above (never a separately generated, differently-sized compact witness).
+    witness_bytes, witness_sha256 = write_full_witness(black_states, white_states, WITNESS_BIN)
+
+    # Real `lake build` + axiom-surface check on the committed Lean proof
+    # modules this closure result depends on (never a Python-side stand-in).
+    core_lean_modules = verify_core_lean_modules(CORE_LEAN_MODULES)
 
     # Helper to emit a Lean bv_decide step check for a Black turn move (bm,wm,kg) -> (nbm,nwm,nkg) along path!
     def lean_black_move_check(bm: int, wm: int, kg: int, nbm: int, nwm: int, nkg: int, path: tuple) -> str:
@@ -356,7 +423,10 @@ def main() -> int:
                         for cd in cdirs
                     )
                     hop_checks.append(f"({no_more})")
-            assert (cur_bm, cur_wm, cur_kg) == (nbm, nwm, nkg)
+            require(
+                (cur_bm, cur_wm, cur_kg) == (nbm, nwm, nkg),
+                f"sr10 multi-jump path mismatch: computed {(cur_bm, cur_wm, cur_kg)} != expected {(nbm, nwm, nkg)}",
+            )
             return "(" + " && ".join(hop_checks) + ")"
 
     # Helper to emit a Lean bv_decide WhiteClosure check for a concrete White-turn board (bm, wm, kg):
@@ -386,7 +456,10 @@ def main() -> int:
                     if land:
                         nwm = (wm ^ wbit) | land
                         nkg = (kg & ~wbit) | (land if (is_wk or (land & 0x0000000F)) else 0)
-                        assert (bm, nwm, nkg) in black_set or is_fdc(bm, nwm, nkg)
+                        require(
+                            (bm, nwm, nkg) in black_set or is_fdc(bm, nwm, nkg),
+                            f"sr10 White quiet move from {(bm, wm, kg)} -> {(bm, nwm, nkg)} escapes T_B \u222a F_dc",
+                        )
             return "(" + " && ".join(parts) + ")"
         else:
             # Verify hasJumpW AND exhaustively verify every legal 1/2/3-hop White jump branch terminates in T_B ∪ F_dc!
@@ -407,11 +480,17 @@ def main() -> int:
                         nk = is_k or jp
                         nkg = (c_kg & ~sq_bit & ~mid) | (land if nk else 0)
                         if jp:
-                            assert nbm != 0 and ((nbm, nwm, nkg) in black_set or is_fdc(nbm, nwm, nkg))
+                            require(
+                                nbm != 0 and ((nbm, nwm, nkg) in black_set or is_fdc(nbm, nwm, nkg)),
+                                f"sr10 White jump from {(bm, wm, kg)} terminates outside T_B \u222a F_dc at {(nbm, nwm, nkg)}",
+                            )
                         else:
                             emit_w_dfs(land, nk, nbm, nwm, nkg, depth + 1)
                 if not any_ext and depth > 0:
-                    assert c_bm != 0 and ((c_bm, c_wm, c_kg) in black_set or is_fdc(c_bm, c_wm, c_kg))
+                    require(
+                        c_bm != 0 and ((c_bm, c_wm, c_kg) in black_set or is_fdc(c_bm, c_wm, c_kg)),
+                        f"sr10 White jump from {(bm, wm, kg)} terminates outside T_B \u222a F_dc at {(c_bm, c_wm, c_kg)}",
+                    )
 
             tmp = wm
             while tmp:
@@ -447,7 +526,10 @@ def main() -> int:
             checks = []
             for bm, wm, kg in chunk:
                 nbm, nwm, nkg, path = black_wit[(bm, wm, kg)]
-                assert nwm == 0 or is_fdc(nbm, nwm, nkg) or (nbm, nwm, nkg) in white_set
+                require(
+                    nwm == 0 or is_fdc(nbm, nwm, nkg) or (nbm, nwm, nkg) in white_set,
+                    f"sr10 Black witness move from {(bm, wm, kg)} -> {(nbm, nwm, nkg)} escapes F_dc \u222a T_W",
+                )
                 checks.append(lean_black_move_check(bm, wm, kg, nbm, nwm, nkg, path))
             tn = f"sr10_bc_c{ti}"
             thms.append(tn)
@@ -510,6 +592,11 @@ theorem {tn} : {bal_and(checks)} = true := by
         "files_verified": len(lean_tasks),
         "theorems_proved": sum(t[1] for t in lean_tasks),
         "axioms_clean": True,
+        "core_lean_modules": core_lean_modules,
+        "witness_path": str(WITNESS_BIN.relative_to(ROOT)),
+        "witness_states": len(black_states) + len(white_states),
+        "witness_bytes": witness_bytes,
+        "witness_sha256": witness_sha256,
         "cpu_seconds": round(total_cpu, 3),
         "wall_seconds": round(time.time() - t_all, 3),
         "roots": roots_info,

@@ -26,6 +26,42 @@ TB_DUMP = ROOT / ".scratch" / "full4pc" / "tb_dump.bin"
 OUT_DIR = ROOT / ".scratch" / "full4pc" / "strata_imb"
 CERT_JSON = ROOT / ".scratch" / "full4pc" / "cert_3v1_1v3.json"
 LEAN_DIR = ROOT / "lean"
+CORE_LEAN_MODULES = ("CheckersProofs.SingleRoot10", "CheckersProofs.Full4pcCore")
+
+
+class ClosureViolation(RuntimeError):
+    """Raised when a closure/safety invariant this script computes does not
+    hold. Never a bare `assert`: under `python -O` every `assert` vanishes
+    silently, turning a real verification failure into a silent pass --
+    exactly the fail-open judge this script must not be."""
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise ClosureViolation(message)
+
+
+def verify_core_lean_modules(modules: tuple[str, ...]) -> dict[str, dict]:
+    """Real `lake build` + axiom-surface check on the committed Lean proof
+    modules (never a Python-side re-derivation of closure): proves proof
+    closure by actually elaborating `CheckersProofs.SingleRoot10`/
+    `Full4pcCore` and inspecting their `#print axioms` output for zero
+    `sorryAx` and zero `_native.native_decide`."""
+    results: dict[str, dict] = {}
+    for module in modules:
+        proc = subprocess.run(["lake", "build", module], cwd=LEAN_DIR, capture_output=True, text=True)
+        out = proc.stdout + "\n" + proc.stderr
+        has_sorry = "sorryAx" in out
+        has_native = "_native.native_decide" in out
+        axiom_lines = out.count("depends on axioms:")
+        clean = proc.returncode == 0 and not has_sorry and not has_native and axiom_lines > 0
+        require(
+            clean,
+            f"lake build {module} not axiom-clean: rc={proc.returncode} "
+            f"sorryAx={has_sorry} native_decide={has_native} axiom_lines={axiom_lines}",
+        )
+        results[module] = {"axioms_clean": True, "axiom_print_lines": axiom_lines}
+    return results
 
 SH_MA = (0x0F0F0F0F, 0x07070707, 0x0F0F0F00, 0x07070700)
 SH_SA = (4, 5, 4, 3)
@@ -330,7 +366,7 @@ def main() -> int:
                 if lut is not None and ((lut[w0] >> w1) & 1):
                     covered = True
                     break
-        assert covered, f"Uncovered safeB_1v3_jump board {(bm, wm, kg)}!"
+        require(covered, f"Uncovered safeB_1v3_jump board {(bm, wm, kg)}!")
 
     # Populate EXACT per-(wk0, w0, d1, bkA, bkB) unsafe jump LUTs for 3v1:
     def check_3v1_jump_unsafe(wk0: int, w0: int, d1: int, bA: int, bkA: int, bB: int, bkB: int) -> bool:
@@ -414,7 +450,7 @@ def main() -> int:
             if found_no_wj:
                 break
         if not found_no_wj:
-            assert safe_move_wit is not None
+            require(safe_move_wit is not None, f"3v1 safe board {(bm, wm, kg)} (wk0={wk0}, w0={w0}) has no safe move witness")
             must_allow_by_w.setdefault((wk0, w0), []).append((bm, wm, kg, safe_move_wit[0], safe_move_wit[1]))
 
     print(
@@ -471,7 +507,7 @@ def main() -> int:
                         if key in sJ1v3 and ((sJ1v3[key][w0] >> w1) & 1):
                             hit = (key, w0, w1)
                             break
-                assert hit is not None, f"1v3 safeW successor {(bm, nwm, nkg)} not in sJ1v3!"
+                require(hit is not None, f"1v3 safeW successor {(bm, nwm, nkg)} not in sJ1v3!")
                 succ_1v3_jump.append((bm, nwm, nkg, hit[0], hit[1], hit[2]))
 
     # Emit 1v3 core file (wc_1v3_all + bc_1v3_quiet + succ_in_sJ1v3)
@@ -849,7 +885,7 @@ theorem {tn} (b0 b1 b2 : BitVec 5) (k0 k1 k2 : Bool)
             is_k = bool(kg & bit)
             emp = (~(bm | wm)) & 0xFFFFFFFF
             land = sh_dir(d, bit) & emp
-            assert land != 0 and (is_k or d < 2)
+            require(land != 0 and (is_k or d < 2), f"mustAllow move (bm={bm}, wm={wm}, kg={kg}, sq={sq}, d={d}) is not a legal quiet step")
             nbm = (bm ^ bit) | land
             nkg = (kg & ~bit) | (land if (is_k or (land & 0xF0000000)) else 0)
             nemp = (~(nbm | wm)) & 0xFFFFFFFF
@@ -868,10 +904,10 @@ theorem {tn} (b0 b1 b2 : BitVec 5) (k0 k1 k2 : Bool)
                         bA, bkA, bB, bkB = bB, bkB, bA, bkA
                     uk = (wk0, w0, wd, bkA, bkB)
                     needed_uj.add(uk)
-                    assert not ((uJ3v1[uk][bA] >> bB) & 1)
+                    require(not ((uJ3v1[uk][bA] >> bB) & 1), f"mustAllow successor (bA={bA}, bB={bB}) is in uJ3v1[{uk}]")
                     utag = "_".join(map(str, uk))
                     jump_conds.append(f"((uJref_{utag} {bA}#5 &&& {1 << bB}#32) == 0#32)")
-            assert jump_conds, "mustAllow successor must have a White jump!"
+            require(jump_conds, "mustAllow successor must have a White jump!")
             checks.append(
                 f"(((shDir {d}#2 {bit}#32 &&& ~~~({bm}#32 ||| {wm}#32)) == {land}#32) && " +
                 bal_join("&&", jump_conds, "true") + ")"
@@ -944,6 +980,7 @@ theorem {tn} : {bal_join("&&", checks, "true")} = true := by
         "total_theorems": group_res["1v3"]["theorems"] + group_res["3v1"]["theorems"],
         "group_proofs": group_res,
         "axioms_clean": True,
+        "core_lean_modules": verify_core_lean_modules(CORE_LEAN_MODULES),
         "wall_seconds": round(time.time() - t_all, 3),
         "strata": strata_list,
     }
