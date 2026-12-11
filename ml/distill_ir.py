@@ -30,9 +30,19 @@ GPU-to-Lean boundary:
      value/policy heads, per-layer attention-edge gates/message norms,
      sparse SAE top-k activations, this SAME in-layer transcoder's own
      per-piece FINAL-step positive activations re-exposed as
-     `entityLatents` (`GenericSFE.Grounding`'s per-latent concept-grounding
-     input), and forward-only per-node SAE-decoder alignment, all from
-     ONE authoritative GPU inference path.
+     `entityLatents` (`GenericSFE.Grounding`'s own per-latent concept-
+     grounding input), and forward-only per-node SAE-decoder alignment, all from
+     ONE authoritative GPU inference path. Every board's own `nnSafe` flag
+     (`CheckersSynth.Types.BoardSample.nnSafe`, the ONLY safety signal
+     `GenericSFE` synthesis ever sees -- `GenericSFE.Compose.evaluateInvariantNn`/
+     `synthesizeInvariant` read `NnSample.nnSafe` exclusively) is derived
+     strictly from that SAME forward pass's own `value_probs[draw] +
+     value_probs[win] >= value_probs[loss]` softmax verdict at the board
+     itself -- never from `solve_tb`'s exact retrograde oracle, which stays
+     confined to the corpus `wld` ground-truth label and `ActionQ.isSafe`
+     (both passed through strictly for `CheckersSynth.Relational
+     .BoardSample.toEvalTruth`'s post-hoc evaluation, never to
+     `toGenericSample`).
   3. For every Black-to-move board, compute the exact 1-ply value-head
      lookahead `Q(s, a) = -V(s')` for every legal top-level atomic move
      `a` (`Q = +1.0` when the resulting full-turn-settled state leaves
@@ -437,8 +447,11 @@ def _export_samples(
     every board when omitted -- the DAgger re-export call below always
     passes explicit all-`False` tags so rollout boards never leak into the
     held-out split), and -- for Black-to-move boards only -- the exact
-    1-ply VIPER `actionsQ` (oracle `isSafe` included)/`advantageWeight`/
-    `nnTopLegalMove` (`_compute_black_turn_q`/`_nn_top_legal_move`)."""
+    1-ply VIPER `actionsQ` (oracle `isSafe` included, post-hoc-evaluation-
+    only)/`advantageWeight`/`nnTopLegalMove` (`_compute_black_turn_q`/
+    `_nn_top_legal_move`), and every board's own NN-only `nnSafe` flag
+    (`exp["value_probs"][draw] + exp["value_probs"][win] >=
+    exp["value_probs"][loss]`, never `solve_tb`/`cls_array`)."""
     n = len(boards)
     bm_arr = np.array([b[0] for b in boards], dtype=np.uint32)
     wm_arr = np.array([b[1] for b in boards], dtype=np.uint32)
@@ -454,6 +467,8 @@ def _export_samples(
     node_sae_align = exp["node_sae_align"]
     node_mask = exp["node_mask"]
     phys_sq = exp["phys_sq"]
+    value_probs = exp["value_probs"]
+    nn_safe_arr = (value_probs[:, CLS_UNKNOWN] + value_probs[:, CLS_WIN]) >= value_probs[:, CLS_LOSS]
 
     black_idx = [i for i in range(n) if not wt_arr[i]]
     black_q: dict[int, list[tuple[int, int, int, float, bool]]] = {}
@@ -546,6 +561,7 @@ def _export_samples(
         samples.append({
             "blackMen": bm_i, "whiteMen": wm_i, "kings": kg_i, "whiteTurn": wt_i,
             "wld": int(labels[i]),
+            "nnSafe": bool(nn_safe_arr[i]),
             "advantageWeight": advantage_weight,
             "actionsQ": actions_q,
             "nnTopLegalMove": nn_top_move,

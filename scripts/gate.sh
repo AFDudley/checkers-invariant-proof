@@ -3,7 +3,7 @@
 # Emits one flat JSON object on stdout and exits non-zero on any failure.
 # Usage:
 #   bash scripts/gate.sh               # default commit-boundary checks
-#   bash scripts/gate.sh --check p01   # per-pebble red-before-green acceptance check (p01..p22, arch-core..arch-cert, hyp-distill, sfe-distill, hyp-cegar, sfe-cegar, hyp-disk, full-4pc-cert, smt-cert, synth-viper, recurrent-sae, generic-sfe)
+#   bash scripts/gate.sh --check p01   # per-pebble red-before-green acceptance check (p01..p22, arch-core..arch-cert, hyp-distill, sfe-distill, hyp-cegar, sfe-cegar, hyp-disk, full-4pc-cert, smt-cert, synth-viper, recurrent-sae, generic-sfe, sfe-tablebase-blind)
 #   bash scripts/gate.sh --check arch-selfcheck  # proves arch-core..arch-cert reject cheesed fixtures
 set -euo pipefail
 
@@ -1718,6 +1718,89 @@ def check_generic_sfe(root: Path) -> None:
     check_recurrent_sae(root)
 
 
+def check_sfe_tablebase_blind(root: Path) -> None:
+    """chk-eab: proves `GenericSFE` synthesis stays tablebase-blind end to
+    end -- `GenericSFE.Algebra`'s `NnSample`/`ActionScore` carry no
+    `targetSafe`/`isSafe` oracle-labeled field, `reports/distill_4pc.json`
+    records the NN-only `synthesis_signal` plus real policy-leaf counts
+    (`fallback_chain_leaves`/`grounded_mask_leaves`), `reports/
+    sfe_expressivity_4pc.json` carries the real `synth_cli
+    --check-expressivity` 2Kv2K/2Kv1K1M bank-reachability verdict, and
+    `check_generic_sfe`'s own hardened validation still passes (never a
+    second, independently-drifting copy of it)."""
+    algebra_path = root / "lean" / "GenericSFE" / "Algebra.lean"
+    if not algebra_path.exists():
+        fail("sfe_tablebase_blind_algebra", "missing lean/GenericSFE/Algebra.lean")
+    else:
+        txt = algebra_path.read_text(encoding="utf-8")
+        hits = [pat for pat in (r"\btargetSafe\b", r"\bisSafe\b") if re.search(pat, txt)]
+        if hits:
+            fail("sfe_tablebase_blind_algebra", f"lean/GenericSFE/Algebra.lean still carries an oracle-labeled field: {hits}")
+        else:
+            pass_("sfe_tablebase_blind_algebra", "NnSample/ActionScore carry zero targetSafe/isSafe fields")
+
+    distill_path = root / "reports" / "distill_4pc.json"
+    if not distill_path.exists():
+        fail("sfe_tablebase_blind_distill", "missing reports/distill_4pc.json")
+    else:
+        try:
+            distill = json.loads(distill_path.read_text(encoding="utf-8"))
+        except Exception as e:
+            fail("sfe_tablebase_blind_distill", f"invalid JSON in reports/distill_4pc.json: {e}")
+        else:
+            problems = []
+            if distill.get("synthesis_signal") != "nn_only":
+                problems.append(f"synthesis_signal={distill.get('synthesis_signal')!r} != 'nn_only'")
+            for field in ("fallback_chain_leaves", "grounded_mask_leaves"):
+                val = distill.get(field)
+                if not isinstance(val, (int, float)) or isinstance(val, bool) or val < 0:
+                    problems.append(f"{field}={val!r} must be a non-negative policy-leaf count")
+            for field in ("f1_lift_vs_trivial", "decision_turn_grounding_mean_f1"):
+                val = distill.get(field)
+                if not isinstance(val, (int, float)) or isinstance(val, bool):
+                    problems.append(f"{field}={val!r} is not numeric")
+            if problems:
+                fail("sfe_tablebase_blind_distill", "; ".join(problems))
+            else:
+                pass_(
+                    "sfe_tablebase_blind_distill",
+                    f"synthesis_signal=nn_only, fallback_chain_leaves={distill.get('fallback_chain_leaves')}, "
+                    f"grounded_mask_leaves={distill.get('grounded_mask_leaves')}",
+                )
+
+    expr_path = root / "reports" / "sfe_expressivity_4pc.json"
+    if not expr_path.exists():
+        fail("sfe_expressivity_recorded", "missing reports/sfe_expressivity_4pc.json")
+    else:
+        try:
+            expr = json.loads(expr_path.read_text(encoding="utf-8"))
+        except Exception as e:
+            fail("sfe_expressivity_recorded", f"invalid JSON in reports/sfe_expressivity_4pc.json: {e}")
+        else:
+            strata = expr.get("strata")
+            labels = {s.get("stratum") for s in strata} if isinstance(strata, list) else set()
+            problems = []
+            if expr.get("ok") is not True:
+                problems.append(f"ok={expr.get('ok')!r} != true")
+            if not {"2Kv2K", "2Kv1K1M"} <= labels:
+                problems.append(f"strata missing required 2Kv2K/2Kv1K1M bank-reachability verdicts, got: {sorted(labels)}")
+            if problems:
+                fail("sfe_expressivity_recorded", "; ".join(problems))
+            else:
+                pass_("sfe_expressivity_recorded", f"{len(labels)} bank-reachability strata verdicts recorded")
+
+    before = set(checks.keys())
+    check_generic_sfe(root)
+    generic_sfe_ok = all(checks[k].get("ok") for k in set(checks.keys()) - before)
+
+    surfaced["tablebase_blind_sfe"] = bool(
+        checks.get("sfe_tablebase_blind_algebra", {}).get("ok") is True
+        and checks.get("sfe_tablebase_blind_distill", {}).get("ok") is True
+        and generic_sfe_ok
+    )
+    surfaced["expressivity_checked"] = checks.get("sfe_expressivity_recorded", {}).get("ok") is True
+
+
 # --- Always-on Stratum 0 checks ----------------------------------------------
 inv_path = root / ".exophial" / "invariants.ir.json"
 glossary_path = root / "glossary.md"
@@ -1957,6 +2040,8 @@ elif target == "recurrent-sae":
     check_recurrent_sae(root)
 elif target == "generic-sfe":
     check_generic_sfe(root)
+elif target == "sfe-tablebase-blind":
+    check_sfe_tablebase_blind(root)
 elif target == "arch-selfcheck":
     ir_sha = current_ir_sha256()
     if not ir_sha:
