@@ -1,0 +1,107 @@
+{
+  "id": "derived-chk-6e7",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a hybrid-proof certifies a lrat-certificate then the hybrid-proof satisfies alternating-closure.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check cheese-cegar-atoms exits non-zero; CEGAR refinement emits hand-coded board-geometry exclusions labeled as distilled SAE atoms, reports relational_atoms_enabled unconditionally true, and lacks cross-report SHA-256 locks to distill_4pc.json and checkpoint.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check cheese-cegar-atoms; it exits 0 with ok=true, hardcoded_atoms_deleted=true, and distill_hash_locked=true.\nWhat constraints apply? State them in plain prose. Depends on chk-321 and cheese-distill-clean. Only edit cegar/hybrid_cegar.py, reports/cegar_4pc.json, reports/witness_4pc.json, and add scripts/gate_checks/cheese_cegar_atoms.py; do NOT edit scripts/gate.sh, lean/, cpp/, or ml/. In cegar/hybrid_cegar.py: (1) delete hardcoded RANK_MASKS, COL_MASKS, _RIM, _DOUBLE_CORNER, _CENTER, REGIONS, whiteJump1Ply, blackJump1Ply, captureThreat3Body, and per-square constant exclusions; (2) derive CEGAR refinement atoms strictly from GenericSFE grounded_concepts in reports/distill_4pc.json; (3) set relational_atoms_enabled dynamically from whether a relational atom actually fired in the run (never hardcoded true); (4) delete dead certified_lower_strata metadata; (5) record distill_report_sha256 and checkpoint_sha256 in reports/cegar_4pc.json and ir_sha256 in reports/witness_4pc.json. Keep --check p11, --check arch-cegar, and --check hyp-cegar passing.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) cegar/hybrid_cegar.py,reports/cegar_4pc.json,reports/witness_4pc.json,scripts/gate_checks/cheese_cegar_atoms.py\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary already fixed\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Closed types unchanged\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariant definitions unchanged\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Transition rules and checkers_ir.cuh unchanged\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability proofs unchanged\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential checks unchanged\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Delete hardcoded CEGAR geometry atoms and lock distill/checkpoint hashes verified by --check cheese-cegar-atoms",
+  "restatement": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure."
+    }
+  ],
+  "goal": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "acceptance_criteria": [
+    "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "hardcoded_atoms_deleted",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "distill_hash_locked",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 60,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "cheese-cegar-atoms"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary already fixed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Closed types unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariant definitions unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Transition rules and checkers_ir.cuh unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability proofs unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential checks unchanged"
+    },
+    {
+      "acceptance": "Delete hardcoded CEGAR geometry atoms and lock distill/checkpoint hashes verified by --check cheese-cegar-atoms",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}
