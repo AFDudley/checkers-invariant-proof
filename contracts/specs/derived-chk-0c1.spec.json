@@ -1,0 +1,107 @@
+{
+  "id": "derived-chk-0c1",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a hybrid-proof certifies a lrat-certificate then the hybrid-proof satisfies alternating-closure.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check cheese-distill-clean exits non-zero, and reports/distill_4pc.json and reports/sfe_expressivity_4pc.json still reflect pre-Wave-0 output with truncated concepts, out-of-range activation frequencies, and missing uniform-corpus and consistent Safe_Black nnSafe provenance.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check cheese-distill-clean; it exits 0 with ok=true, uniform_corpus_sampling=true, and wave0_distill_regenerated=true.\nWhat constraints apply? State them in plain prose. Depends on chk-321 (cheese-gate-hardening dynamic dispatch in scripts/gate.sh) and chk-641. Only edit ml/distill_ir.py, reports/distill_4pc.json, reports/sfe_expressivity_4pc.json, and add scripts/gate_checks/cheese_distill_clean.py; do NOT edit scripts/gate.sh, lean/, cpp/, ml/train_az_sae.py, ml/train_4pc_checkpoint.npz, or cegar/. Do not disturb GPU 0. In ml/distill_ir.py: (1) remove solve_tb cls_array 50/50 oracle stratification in build_corpus and use deterministic uniform sampling over the stratum; (2) fix nnSafe so Black-turn safety is argmax != loss and White-turn safety is argmax != win (consistent Safe_Black perspective); (3) regenerate reports/distill_4pc.json and reports/sfe_expressivity_4pc.json via the committed Wave 0 synth_cli so attention_edges_used is honestly false, all grounded_concepts are preserved without truncation, latent_activation_frequency is in [0,1], and state-weighted tactical blunder rates include exact counts. Keep --check generic-sfe and --check sfe-tablebase-blind passing.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) ml/distill_ir.py,reports/distill_4pc.json,reports/sfe_expressivity_4pc.json,scripts/gate_checks/cheese_distill_clean.py\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary already fixed\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Closed types unchanged\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariant definitions unchanged\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Transition rules and checkers_ir.cuh unchanged\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability proofs unchanged\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential checks unchanged\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Remove oracle sampling bias, fix nnSafe perspective, and regenerate Wave 0 distillation reports verified by --check cheese-distill-clean",
+  "restatement": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure."
+    }
+  ],
+  "goal": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "acceptance_criteria": [
+    "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "uniform_corpus_sampling",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "wave0_distill_regenerated",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 120,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "cheese-distill-clean"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary already fixed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Closed types unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariant definitions unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Transition rules and checkers_ir.cuh unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability proofs unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential checks unchanged"
+    },
+    {
+      "acceptance": "Remove oracle sampling bias, fix nnSafe perspective, and regenerate Wave 0 distillation reports verified by --check cheese-distill-clean",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}
