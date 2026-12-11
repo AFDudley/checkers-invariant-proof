@@ -1,0 +1,107 @@
+{
+  "id": "derived-chk-56f",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a hybrid-proof certifies a lrat-certificate then the hybrid-proof satisfies alternating-closure.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check cheese-sfe-ablations exits non-zero, and no report measures GenericSFE grounding F1 lift over all single/negated/pairwise occupancy channels or compares real vs within-board slot-permuted vs random-init networks on 100 percent of Black-turn boards.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check cheese-sfe-ablations; it exits 0 with ok=true, baseline_a_expanded_present=true, and baseline_b_full_ablation_present=true.\nWhat constraints apply? State them in plain prose. Depends on chk-321 and chk-0c1 (cheese-distill-clean). Supersedes parked chk-0b3. Only create/edit ml/sfe_ablations.py, reports/sfe_null_baselines_4pc.json, and scripts/gate_checks/cheese_sfe_ablations.py; do NOT edit scripts/gate.sh, lean/, cpp/, ml/train_az_sae.py, or cegar/. Do not disturb GPU 0. Implement ml/sfe_ablations.py reusing ml/distill_ir.py to run three identical Wave 0 synth_cli --distill passes: (1) real trained checkpoint, (2) within-board occupied-slot latent permutation (full permutation of active slots within each board, never a half-shuffled baseline), and (3) a randomly initialized network with identical architecture; evaluate all three extracted (F, pi) pairs on 100 percent of all 6,408,836 Black-turn 4-piece boards with exact integer counts next to every rate, report Baseline A f1_lift_vs_trivial over base channels plus not and pairwise and/or on Black-turn and mixed-turn sets, and lock distill_report_sha256, checkpoint_sha256, and ir_sha256 in reports/sfe_null_baselines_4pc.json.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) ml/sfe_ablations.py,reports/sfe_null_baselines_4pc.json,scripts/gate_checks/cheese_sfe_ablations.py\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary already fixed\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Closed types unchanged\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariant definitions unchanged\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Transition rules and checkers_ir.cuh unchanged\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability proofs unchanged\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential checks unchanged\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Run full Baseline A and Baseline B slot-permutation and random-init ablations across 6.4M boards verified by --check cheese-sfe-ablations",
+  "restatement": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure."
+    }
+  ],
+  "goal": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "acceptance_criteria": [
+    "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "baseline_a_expanded_present",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "baseline_b_full_ablation_present",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 120,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "cheese-sfe-ablations"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary already fixed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Closed types unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariant definitions unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Transition rules and checkers_ir.cuh unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability proofs unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential checks unchanged"
+    },
+    {
+      "acceptance": "Run full Baseline A and Baseline B slot-permutation and random-init ablations across 6.4M boards verified by --check cheese-sfe-ablations",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}
