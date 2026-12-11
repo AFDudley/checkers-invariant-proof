@@ -1,0 +1,113 @@
+{
+  "id": "derived-chk-321",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a hybrid-proof certifies a lrat-certificate then the hybrid-proof satisfies alternating-closure.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check cheese-gate-hardening exits non-zero, and the gate accepts a corrupted checkpoint file, commented-out Lean axiom directives, and uncompiled proof modules while requiring a false attention_edges_used flag.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check cheese-gate-hardening; it exits 0 with ok=true, dynamic_dispatch_ok=true, checkpoint_sha_verified=true, and lean_axioms_stripped_ok=true.\nWhat constraints apply? State them in plain prose. Only edit scripts/gate.sh and create scripts/gate_checks/CLAUDE.md and scripts/gate_checks/cheese_gate_hardening.py. Add dynamic dispatch in scripts/gate.sh so any --check <target> not in the built-in targets imports scripts/gate_checks/<target_with_underscores>.py and calls run(ctx) where ctx provides root, checks, surfaced, fail, pass_, require_files, require_json_keys, run_lake_build, current_ir_sha256, check_lean_source_clean, and run_against_fixture. Harden scripts/gate.sh: (1) check_lean_source_clean searches #print axioms in comment-stripped source, never raw text; (2) check_hyp_cegar searches firstLegalJump/firstLegalMoveFrom/orElse in comment-stripped C++ source; (3) check_hyp_model and check_recurrent_sae verify on-disk SHA-256 of ml/train_4pc_checkpoint.npz matches reports/train_4pc.json checkpoint_sha256; (4) check_hyp_disk verifies every byte metric > 0; (5) check_full_4pc_cert runs run_lake_build on CheckersProofs.Full4pcCore and CheckersProofs.SingleRoot10; (6) check_synth_viper removes the phantom attention_edges_used==true demand while retaining viper_weighted, nn_policy_distilled, and lean_validated. Keep default scripts/gate.sh and --check generic-sfe, sfe-tablebase-blind, gate-selfcheck, arch-selfcheck, and hyp-selfcheck passing. Do not touch lean/, cpp/, ml/, cegar/, baselines/, or reports/.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) scripts/gate.sh,scripts/gate_checks/CLAUDE.md,scripts/gate_checks/cheese_gate_hardening.py\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary already fixed\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Closed types unchanged\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariant definitions unchanged\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Transition rules and checkers_ir.cuh unchanged\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability proofs unchanged\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential checks unchanged\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Harden scripts/gate.sh and add modular scripts/gate_checks/ dynamic dispatch verified by --check cheese-gate-hardening",
+  "restatement": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure."
+    }
+  ],
+  "goal": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "acceptance_criteria": [
+    "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "dynamic_dispatch_ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "checkpoint_sha_verified",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "lean_axioms_stripped_ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 120,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "cheese-gate-hardening"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary already fixed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Closed types unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariant definitions unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Transition rules and checkers_ir.cuh unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability proofs unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential checks unchanged"
+    },
+    {
+      "acceptance": "Harden scripts/gate.sh and add modular scripts/gate_checks/ dynamic dispatch verified by --check cheese-gate-hardening",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}
