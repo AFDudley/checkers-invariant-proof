@@ -1,0 +1,107 @@
+{
+  "id": "derived-chk-043",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a hybrid-proof certifies a lrat-certificate then the hybrid-proof satisfies alternating-closure.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check cheese-ml-leakage-fix exits non-zero, and training split and evaluation metrics in ml/train_az_sae.py do not enforce 180-degree twin disjointness, active L0 measurement, full-val FVE, tactical-only policy accuracy, or post-serialization fp16 evaluation.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check cheese-ml-leakage-fix; it exits 0 with ok=true, twin_disjoint_split_verified=true, and true_sae_metrics_verified=true.\nWhat constraints apply? State them in plain prose. Depends on cheese-gate-hardening (dynamic dispatch in scripts/gate.sh). Only edit ml/train_az_sae.py and add scripts/gate_checks/cheese_ml_leakage_fix.py; do NOT edit scripts/gate.sh, do NOT overwrite committed ml/train_4pc_checkpoint.npz or reports/train_4pc.json, and do NOT disturb GPU 0. Fix ml/train_az_sae.py: (1) make stratified_split 180-degree color-swap twin-disjoint by grouping canonical (state, rot180_swap(state)) pairs before splitting so zero validation boards have a twin in train; (2) compute true active sae_l0 from non-zero transcoder activations rather than hardcoded 24.0; (3) compute normalized FVE on the full validation split; (4) restrict policy accuracy to tactical states with both optimal and suboptimal legal moves; (5) re-evaluate the serialized fp16 checkpoint after saving; (6) add a --raw-occupancy CLI option disabling rules-engine input features. In scripts/gate_checks/cheese_ml_leakage_fix.py, execute stratified_split and metric functions on real boards verifying zero twin overlap, true active sae_l0, and tactical-only policy scoring while keeping --check arch-ml and --check hyp-model passing.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) ml/train_az_sae.py,scripts/gate_checks/cheese_ml_leakage_fix.py\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary already fixed\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Closed types unchanged\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariant definitions unchanged\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Transition rules and checkers_ir.cuh unchanged\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability proofs unchanged\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential checks unchanged\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Fix 180-degree twin leakage and metric defects in ml/train_az_sae.py verified by --check cheese-ml-leakage-fix",
+  "restatement": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure."
+    }
+  ],
+  "goal": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "acceptance_criteria": [
+    "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "twin_disjoint_split_verified",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "true_sae_metrics_verified",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 120,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "cheese-ml-leakage-fix"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary already fixed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Closed types unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariant definitions unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Transition rules and checkers_ir.cuh unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability proofs unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential checks unchanged"
+    },
+    {
+      "acceptance": "Fix 180-degree twin leakage and metric defects in ml/train_az_sae.py verified by --check cheese-ml-leakage-fix",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}
