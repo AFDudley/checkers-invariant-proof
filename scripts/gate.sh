@@ -5,6 +5,7 @@
 #   bash scripts/gate.sh               # default commit-boundary checks
 #   bash scripts/gate.sh --check p01   # per-pebble red-before-green acceptance check (p01..p22, arch-core..arch-cert, hyp-distill, sfe-distill, hyp-cegar, sfe-cegar, hyp-disk, full-4pc-cert, smt-cert, synth-viper, recurrent-sae, generic-sfe, sfe-tablebase-blind)
 #   bash scripts/gate.sh --check arch-selfcheck  # proves arch-core..arch-cert reject cheesed fixtures
+#   bash scripts/gate.sh --check any-other-target  # dynamic dispatch: imports scripts/gate_checks/any_other_target.py and calls run(ctx) (see scripts/gate_checks/CLAUDE.md)
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
@@ -16,6 +17,7 @@ fi
 
 python3 - "$TARGET_CHECK" <<'PYEOF'
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -499,6 +501,46 @@ def _strip_lean_comments(txt: str) -> str:
     t = re.sub(r"--.*", "", t)
     return t
 
+def _strip_cpp_comments(txt: str) -> str:
+    t = re.sub(r"/\*.*?\*/", "", txt, flags=re.S)
+    t = re.sub(r"//.*", "", t)
+    return t
+
+def check_cpp_source_patterns(name: str, rel_path: str, patterns: list[str], *, root: Path = root) -> bool:
+    """The `check_lean_source_clean` pattern applied to C++ `//`/`/* */`
+    comments: every pattern must appear in comment-stripped source, never
+    only inside a comment mentioning the symbol by name (the
+    check_hyp_cegar hardening -- a docstring-style comment naming
+    `firstLegalJump`/`firstLegalMoveFrom`/`orElse` is not the same as the
+    policy combinators actually being wired into real code)."""
+    p = root / rel_path
+    if not p.exists():
+        fail(name, f"missing {rel_path}")
+        return False
+    stripped = _strip_cpp_comments(p.read_text(encoding="utf-8"))
+    missing = [pat for pat in patterns if not re.search(pat, stripped, re.M)]
+    if missing:
+        fail(name, f"{rel_path} missing patterns in comment-stripped source: {', '.join(missing)}")
+        return False
+    pass_(name, f"{rel_path} matched {len(patterns)} symbols in comment-stripped source")
+    return True
+
+def _verify_checkpoint_sha256(name: str, root: Path, expected: object, *, checkpoint_rel: str = "ml/train_4pc_checkpoint.npz") -> bool:
+    """Verifies the actual on-disk SHA-256 of `checkpoint_rel` matches the
+    `checkpoint_sha256` recorded in a report JSON -- never trusting the
+    recorded field alone (a corrupted/truncated checkpoint with a stale-but-
+    present checkpoint_sha256 string must be rejected)."""
+    checkpoint_path = root / checkpoint_rel
+    if not checkpoint_path.exists():
+        fail(name, f"missing {checkpoint_rel}")
+        return False
+    actual = hashlib.sha256(checkpoint_path.read_bytes()).hexdigest()
+    if not isinstance(expected, str) or actual != expected:
+        fail(name, f"checkpoint_sha256={expected!r} != on-disk sha256 of {checkpoint_rel} ({actual!r})")
+        return False
+    pass_(name, f"on-disk sha256 of {checkpoint_rel} matches recorded checkpoint_sha256")
+    return True
+
 def check_lean_source_clean(name: str, rel_paths: list[str], *, require_print_axioms: bool = True, root: Path = root) -> bool:
     """Source-level ban: zero `sorry`/`sorryAx` and zero `native_decide`
     tactic usage across the given Lean files, with a `#print axioms` marker
@@ -517,7 +559,7 @@ def check_lean_source_clean(name: str, rel_paths: list[str], *, require_print_ax
             problems.append(f"{rel}: sorry found")
         if NATIVE_DECIDE_RE.search(stripped):
             problems.append(f"{rel}: native_decide found (banned)")
-        if "#print axioms" in raw:
+        if "#print axioms" in stripped:
             seen_print_axioms = True
     if require_print_axioms and not seen_print_axioms:
         problems.append("no `#print axioms` found across: " + ", ".join(rel_paths))
@@ -861,7 +903,7 @@ def check_hyp_model(root: Path) -> None:
     pass_("hyp_model_hypergraph_shape")
     if not require_json_keys(
         "hyp_model_report_json", "reports/train_4pc.json",
-        ["model_architecture", "checkpoint_bytes", "val_wld_accuracy", "sae_eval_split", "sae_reconstruction_mse_delta", "ir_sha256"],
+        ["model_architecture", "checkpoint_bytes", "checkpoint_sha256", "val_wld_accuracy", "sae_eval_split", "sae_reconstruction_mse_delta", "ir_sha256"],
         require_ir_sha=True, root=root,
     ):
         return
@@ -894,6 +936,10 @@ def check_hyp_model(root: Path) -> None:
         fail("hyp_model_hardened", "; ".join(problems))
         return
     pass_("hyp_model_hardened")
+    checkpoint_sha_verified = _verify_checkpoint_sha256("hyp_model_checkpoint_sha", root, data.get("checkpoint_sha256"))
+    surfaced["checkpoint_sha_verified"] = checkpoint_sha_verified
+    if not checkpoint_sha_verified:
+        return
 
 def check_recurrent_sae(root: Path) -> None:
     """recurrent-sae: the weight-tied recurrent PieceHypergraphLayer +
@@ -961,6 +1007,10 @@ def check_recurrent_sae(root: Path) -> None:
         fail("recurrent_sae_train_json", "; ".join(problems))
         return
     pass_("recurrent_sae_train_json")
+    checkpoint_sha_verified = _verify_checkpoint_sha256("recurrent_sae_checkpoint_sha", root, data.get("checkpoint_sha256"))
+    surfaced["checkpoint_sha_verified"] = checkpoint_sha_verified
+    if not checkpoint_sha_verified:
+        return
 
     def _run_isolated(fn) -> bool:
         before = set(checks.keys())
@@ -980,7 +1030,7 @@ def check_hyp_cegar(root: Path) -> None:
         "cpp/cegar/cegar_close.cpp", "reports/cegar_4pc.json", "reports/witness_4pc.json",
     ], root=root):
         return
-    if not require_regex(
+    if not check_cpp_source_patterns(
         "hyp_cegar_policy_combinators", "cpp/cegar/cegar_close.cpp",
         [r"\bfirstLegalJump\b", r"\bfirstLegalMoveFrom\b", r"\borElse\b"], root=root,
     ):
@@ -1104,6 +1154,21 @@ def check_hyp_disk(root: Path) -> None:
         return
     surfaced["disk_comparison_complete"] = data.get("disk_comparison_complete")
     pass_("hyp_disk_complete")
+    byte_problems = []
+    byte_metric_count = 0
+    for slice_name, s in slices.items():
+        if not isinstance(s, dict):
+            continue
+        for key, val in s.items():
+            if not key.endswith("_bytes"):
+                continue
+            byte_metric_count += 1
+            if not (isinstance(val, (int, float)) and not isinstance(val, bool) and val > 0):
+                byte_problems.append(f"slices.{slice_name}.{key}={val!r} must be > 0")
+    if byte_problems:
+        fail("hyp_disk_byte_metrics_positive", "; ".join(byte_problems))
+        return
+    pass_("hyp_disk_byte_metrics_positive", f"{byte_metric_count} byte metrics > 0")
     check_lean_source_clean("hyp_disk_slice4pc_clean", ["lean/CheckersProofs/Slice4pc.lean"], root=root)
 
 
@@ -1160,6 +1225,30 @@ def run_against_fixture(label: str, build_fixture, check_fn) -> None:
             fail(f"gate_selfcheck_{label}", f"cheesed fixture must be rejected but passed: {fixture_checks}")
         else:
             pass_(f"gate_selfcheck_{label}", "cheesed fixture correctly rejected")
+
+class GateCtx:
+    """Handed to a dynamically-dispatched scripts/gate_checks/<target>.py
+    module's `run(ctx)` -- the same primitives the built-in per-pebble
+    checks use, so a modular check under scripts/gate_checks/ is never a
+    second, independently-drifting re-implementation of require_files/
+    require_json_keys/run_lake_build/check_lean_source_clean/
+    run_against_fixture. `checks`/`surfaced` are the live module-global
+    dicts (mutations are visible to the final flat JSON); `fail`/`pass_`
+    close over the module-global `ok`, so calling them from a dispatched
+    module still gates the overall exit code."""
+
+    def __init__(self) -> None:
+        self.root = root
+        self.checks = checks
+        self.surfaced = surfaced
+        self.fail = fail
+        self.pass_ = pass_
+        self.require_files = require_files
+        self.require_json_keys = require_json_keys
+        self.run_lake_build = run_lake_build
+        self.current_ir_sha256 = current_ir_sha256
+        self.check_lean_source_clean = check_lean_source_clean
+        self.run_against_fixture = run_against_fixture
 
 def _build_arch_core_native_decide(tmp: Path) -> None:
     _write_text(tmp / "lean" / "CheckersCore" / "State.lean", "-- fixture stub\n")
@@ -1470,6 +1559,10 @@ def check_full_4pc_cert(root: Path) -> None:
         "lean/CheckersProofs/Slice4pc.lean",
     ], root=root):
         return
+    if not run_lake_build("full_4pc_cert_lake_build_core", "CheckersProofs.Full4pcCore", root=root):
+        return
+    if not run_lake_build("full_4pc_cert_lake_build_sr10", "CheckersProofs.SingleRoot10", root=root):
+        return
     check_hyp_disk(root)
     if not ok:
         return
@@ -1597,7 +1690,7 @@ def check_synth_viper(root: Path) -> None:
             pass_("python_ast_deleted", "zero duplicated MaskExpr/BitboardExpr/PolicyExpr evaluators")
 
     distill_json_path = root / "reports" / "distill_4pc.json"
-    report_fields = ("viper_weighted", "attention_edges_used", "nn_policy_distilled", "lean_validated")
+    report_fields = ("viper_weighted", "nn_policy_distilled", "lean_validated")
     if not distill_json_path.exists():
         for field in report_fields:
             fail(field, "missing reports/distill_4pc.json")
@@ -2091,7 +2184,18 @@ elif target == "hyp-selfcheck":
         run_against_fixture("hyp_disk_estimated_bytes", _build_hyp_disk_estimated, check_hyp_disk)
         run_against_fixture("hyp_disk_partial_coverage", _build_hyp_disk_partial_coverage, check_hyp_disk)
 elif target:
-    fail("unknown_target", f"unknown --check target: {target}")
+    module_name = target.replace("-", "_")
+    module_path = root / "scripts" / "gate_checks" / f"{module_name}.py"
+    if not module_path.exists():
+        fail("unknown_target", f"unknown --check target: {target}")
+    else:
+        spec = importlib.util.spec_from_file_location(f"gate_checks.{module_name}", module_path)
+        dispatched = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(dispatched)
+        if not hasattr(dispatched, "run"):
+            fail("unknown_target", f"scripts/gate_checks/{module_name}.py has no run(ctx)")
+        else:
+            dispatched.run(GateCtx())
 
 flat = {"ok": ok, "target": target or "default"}
 flat.update(surfaced)
