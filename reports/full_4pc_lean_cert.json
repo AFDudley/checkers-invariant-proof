@@ -1,5 +1,7 @@
 {
   "ir_sha256": "ab7aa2899441c12549f1512f28f6b81524396b3afcaaa997e87554cfc5247b91",
+  "cegar_report_sha256": "145564502cfd41cdb37c850d2bb231489d7bf73a976376646bc148d772725ef4",
+  "slice4pc_lrat_bytes": 6321,
   "axioms_clean": true,
   "zero_sorryAx": true,
   "zero_native_decide": true,
@@ -28,8 +30,6 @@
       "hybrid_proof_raw_sha256": "12e4d1b649bb8cb098c2e786f3fd7538ee29b1cfae3587a15991b9be8762abe1",
       "hybrid_proof_zstd_bytes": 270398,
       "hybrid_proof_zstd_sha256": "6977d9de8a07faac30d3cd0b0b340e739bc4df808fbc2739b7e5da416b71d1e1",
-      "lrat_bytes": 6321,
-      "hybrid_proof_plus_lrat_bytes": 276719,
       "bitwuzla_unsat_seconds": 0.129,
       "lean_bv_decide_theorems": 11876,
       "axioms_clean": true,
@@ -79,8 +79,6 @@
       "hybrid_proof_raw_sha256": "5e124ae862a35d4018bcc28dbadba289d1befbe90fa73cb010ce9e07738b8807",
       "hybrid_proof_zstd_bytes": 11323,
       "hybrid_proof_zstd_sha256": "d7b4dc835b0fb410f02e8a4619856e709abb2b9489ff3326105f0eec110d1f61",
-      "lrat_bytes": 6321,
-      "hybrid_proof_plus_lrat_bytes": 17644,
       "bitwuzla_unsat_seconds": 0.129,
       "lean_bv_decide_theorems": 1019,
       "wall_seconds": 311.04,
@@ -88,7 +86,7 @@
     }
   },
   "nn_symbolic_extraction": {
-    "source_model": "PieceHypergraphAZ (235,399 B, val_wld_accuracy=0.980903, L0=32)",
+    "source_model": "piece_hypergraph (176,819 B, val_wld_accuracy=0.98703, L0=24)",
     "nn_policy_distilled": true,
     "nn_extracted_masks_count": 205,
     "nn_policy_agreement": 0.5803420559274783,

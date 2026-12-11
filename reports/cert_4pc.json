@@ -3,8 +3,8 @@
   "bitwuzla_obligation": "closure_kings_eq_occ_of_valid_and_subsets",
   "bitwuzla_seconds": 0.129,
   "lrat_bytes": 6321,
+  "slice4pc_lrat_bytes": 6321,
   "hybrid_proof_bytes": 270398,
-  "hybrid_proof_plus_lrat_bytes": 276719,
   "proof_size": 194,
   "slices": {
     "4pc_all_draws": {
@@ -17,8 +17,6 @@
       "residual_T_states": 4986539,
       "hybrid_proof_zstd_bytes": 270398,
       "hybrid_proof_raw_bytes": 1788543,
-      "lrat_bytes": 6321,
-      "hybrid_proof_plus_lrat_bytes": 276719,
       "bitwuzla_unsat_seconds": 0.129,
       "unresolved_exits": 0,
       "lean_bv_decide_theorems": 11876,
@@ -30,8 +28,6 @@
       "roots_total": 10,
       "hybrid_proof_zstd_bytes": 11323,
       "hybrid_proof_raw_bytes": 30255,
-      "lrat_bytes": 6321,
-      "hybrid_proof_plus_lrat_bytes": 17644,
       "bitwuzla_unsat_seconds": 0.129,
       "unresolved_exits": 0,
       "lean_bv_decide_theorems": 1019,
@@ -51,23 +47,23 @@
   "p11_pareto_frontier_reference": {
     "description": "Piece-Hypergraph NN symbolic extraction CEGIS Pareto frontier (reports/cegar_4pc.json) over 12,817,672 4-piece states (23 converged strata, 12 4-piece converged, up to F=28,217 boards in 3Kv1K).",
     "pareto_frontier_proof_sizes": [
-      94,
-      238,
-      241,
-      313
+      141,
+      184,
+      473,
+      1099,
+      2681,
+      14233,
+      20365
     ],
     "states_checked": 12817672
   },
   "baselines_4pc_comparison": {
-    "description": "Apples-to-apples 100%-coverage (hybrid_coverage_fraction == 1.0) on-disk comparison across all 12,817,672 states (4pc_all_draws) and all 10/10 canonical openings (4pc_single_root_10): Lean-verified HybridProof + LRAT is 276,719 B on 4pc_all_draws (vs 319,566 B zstd-19 explicit TB) and 17,644 B on 4pc_single_root_10 (vs 49,060 B zstd-19 explicit TB).",
+    "description": "Apples-to-apples 100%-coverage (hybrid_coverage_fraction == 1.0) on-disk comparison across all 12,817,672 states (4pc_all_draws) and all 10/10 canonical openings (4pc_single_root_10): Lean-verified HybridProof is 270,398 B on 4pc_all_draws (vs 319,566 B zstd-19 explicit TB) and 11,323 B on 4pc_single_root_10 (vs 49,060 B zstd-19 explicit TB). Slice4pc's own LRAT certificate is 6,321 B, reported separately as slice4pc_lrat_bytes and never added to either slice's proof-size total.",
     "explicit_tablebase_state_count": 3457538,
     "cudd_bdd_node_count": 342454,
     "abc_aig_gate_count": 597979,
-    "hand_crafted_feature_count": 8,
-    "lean_witness_proof_size_vs_explicit_baseline": 0.08003353831541403,
-    "lean_witness_proof_size_vs_cudd_bdd_baseline": 0.808047212180322,
-    "lean_witness_proof_size_vs_abc_aig_baseline": 0.4627570533413381,
-    "p11_smallest_pareto_proof_size_vs_explicit_baseline": 2.7186975240763803e-05
+    "hand_crafted_feature_count": 8
   },
-  "ir_sha256": "ab7aa2899441c12549f1512f28f6b81524396b3afcaaa997e87554cfc5247b91"
+  "ir_sha256": "ab7aa2899441c12549f1512f28f6b81524396b3afcaaa997e87554cfc5247b91",
+  "cegar_report_sha256": "145564502cfd41cdb37c850d2bb231489d7bf73a976376646bc148d772725ef4"
 }

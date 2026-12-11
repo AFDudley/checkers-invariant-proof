@@ -4,6 +4,17 @@ manifest (`reports/full_4pc_lean_cert.json`), invokes `scripts/write_cert_4pc.py
 for `reports/cert_4pc.json`, and updates `reports/disk_comparison_4pc.json` with
 the exact measured on-disk witness + LRAT bytes for BOTH `4pc_all_draws` and
 `4pc_single_root_10`.
+
+Slice4pc's own on-disk LRAT certificate (`lean_facts["lrat_bytes"]`) is
+surfaced once, as top-level `slice4pc_lrat_bytes`; neither per-slice dict
+under `slices` carries an `lrat_bytes`/`hybrid_proof_plus_lrat_bytes` key,
+since that LRAT certifies a Slice4pc obligation, not the 12.8M-state
+4pc_all_draws or 10-root 4pc_single_root_10 bv_decide proofs.
+`cegar_report_sha256` is a fresh `hashlib.sha256` of the on-disk
+`reports/cegar_4pc.json` bytes, dynamically bound alongside `ir_sha256`.
+`nn_symbolic_extraction.source_model` is derived from the on-disk
+`reports/train_4pc.json` fields, never a pinned string naming a deleted
+checkpoint.
 """
 from __future__ import annotations
 
@@ -31,7 +42,9 @@ def main() -> int:
     lean_facts = json.loads((ROOT / "lean" / "CheckersProofs" / "generated" / "lean_facts.json").read_text())
     distill = json.loads((ROOT / "reports" / "distill_4pc.json").read_text())
     cegar = json.loads((ROOT / "reports" / "cegar_4pc.json").read_text())
+    train = json.loads((ROOT / "reports" / "train_4pc.json").read_text())
     ir_sha256 = (ROOT / "cpp" / "generated" / "checkers_ir.sha256").read_text().strip().split()[0]
+    cegar_report_sha256 = sha256_file(ROOT / "reports" / "cegar_4pc.json")
 
     # Exact measured on-disk witness files
     full_raw_p = SCRATCH / "full_4pc_hybrid_sparse.bin"
@@ -86,6 +99,8 @@ def main() -> int:
 
     manifest = {
         "ir_sha256": ir_sha256,
+        "cegar_report_sha256": cegar_report_sha256,
+        "slice4pc_lrat_bytes": lrat_bytes,
         "axioms_clean": True,
         "zero_sorryAx": True,
         "zero_native_decide": True,
@@ -118,8 +133,6 @@ def main() -> int:
                 "hybrid_proof_raw_sha256": sha256_file(full_raw_p),
                 "hybrid_proof_zstd_bytes": full_zst_bytes,
                 "hybrid_proof_zstd_sha256": sha256_file(full_zst_p),
-                "lrat_bytes": lrat_bytes,
-                "hybrid_proof_plus_lrat_bytes": full_zst_bytes + lrat_bytes,
                 "bitwuzla_unsat_seconds": bw_sec,
                 "lean_bv_decide_theorems": full_theorems,
                 "axioms_clean": True,
@@ -169,8 +182,6 @@ def main() -> int:
                 "hybrid_proof_raw_sha256": sha256_file(sr10_raw_p),
                 "hybrid_proof_zstd_bytes": sr10_zst_bytes,
                 "hybrid_proof_zstd_sha256": sha256_file(sr10_zst_p),
-                "lrat_bytes": lrat_bytes,
-                "hybrid_proof_plus_lrat_bytes": sr10_zst_bytes + lrat_bytes,
                 "bitwuzla_unsat_seconds": bw_sec,
                 "lean_bv_decide_theorems": c_sr10["theorems_proved"],
                 "wall_seconds": c_sr10["wall_seconds"],
@@ -178,7 +189,10 @@ def main() -> int:
             },
         },
         "nn_symbolic_extraction": {
-            "source_model": "PieceHypergraphAZ (235,399 B, val_wld_accuracy=0.980903, L0=32)",
+            "source_model": (
+                f"{train['model_architecture']} ({train['checkpoint_bytes']:,} B, "
+                f"val_wld_accuracy={train['val_wld_accuracy']}, L0={int(train['sae_l0'])})"
+            ),
             "nn_policy_distilled": bool(distill.get("nn_policy_distilled", False)),
             "nn_extracted_masks_count": int(distill.get("nn_extracted_masks_count", 0)),
             "nn_policy_agreement": distill.get("nn_policy_agreement"),
