@@ -6,10 +6,16 @@
       "measurement_method": "measured",
       "explicit_raw_bytes": 12817672,
       "explicit_zstd_bytes": 319566,
+      "explicit_symmetry_xz_bytes": 67820,
       "cudd_bdd_bytes": 13872566,
       "abc_aig_bytes": 2335594,
       "hand_crafted_plus_repair_bytes": 5346342,
-      "hybrid_proof_plus_lrat_bytes": 276719,
+      "hand_crafted_fortress_states": 3151066,
+      "hand_crafted_fortress_description": "F_dc union F_mat: the hand-written (not learned, not per-state-verified) CheckersCore.BitboardExpr symbolic fortress formula, covering this many of state_count's states for zero additional bytes. Disjoint from hand_crafted_plus_repair_bytes (the separate CART-tree-plus-repair-table ML baseline) and from lrat_bytes (Slice4pc's own shared bv_check closure lemma, which is not a per-state or per-slice cost).",
+      "hybrid_proof_witnessed_states": 4986539,
+      "unsafe_excluded_states": 4680067,
+      "hybrid_proof_plus_lrat_bytes": 270398,
+      "lrat_included_in_total": false,
       "bitwuzla_unsat_seconds": 0.129,
       "lrat_bytes": 6321,
       "state_count": 12817672,
@@ -18,7 +24,7 @@
       "hybrid_coverage_fraction": 1.0,
       "hybrid_proof_zstd_bytes": 270398,
       "hybrid_proof_raw_bytes": 1788543,
-      "hybrid_proof_raw_plus_lrat_bytes": 1794864,
+      "hybrid_proof_raw_plus_lrat_bytes": 1788543,
       "hybrid_strata_covered": 41,
       "hybrid_strata_total": 41,
       "hybrid_unresolved_exits": 0
@@ -27,10 +33,16 @@
       "measurement_method": "measured",
       "explicit_raw_bytes": 1184561,
       "explicit_zstd_bytes": 49060,
+      "explicit_symmetry_xz_bytes": 33340,
       "cudd_bdd_bytes": 3902859,
       "abc_aig_bytes": 681365,
       "hand_crafted_plus_repair_bytes": 332647,
+      "hand_crafted_fortress_states": 491349,
+      "hand_crafted_fortress_description": "F_dc union F_mat: the hand-written (not learned, not per-state-verified) CheckersCore.BitboardExpr symbolic fortress formula, covering this many of state_count's states for zero additional bytes. Disjoint from hand_crafted_plus_repair_bytes (the separate CART-tree-plus-repair-table ML baseline) and from lrat_bytes (Slice4pc's own shared bv_check closure lemma, which is not a per-state or per-slice cost).",
+      "non_fortress_reachable_states": 693212,
+      "hybrid_proof_witnessed_states": 18194,
       "hybrid_proof_plus_lrat_bytes": 17644,
+      "lrat_included_in_total": true,
       "bitwuzla_unsat_seconds": 0.129,
       "lrat_bytes": 6321,
       "state_count": 1184561,
@@ -45,5 +57,5 @@
       "hybrid_unresolved_exits": 0
     }
   },
-  "note": "Apples-to-apples 100%-coverage (hybrid_coverage_fraction == 1.0) on-disk byte comparison on both slices: 4pc_all_draws covers all 41 material strata (12,817,672 states, 8,137,605 Safe_Black states, 0 unresolved exits, lifted to all 3,457,538 exact draws via Full4pcCore.SymmetryDrawTheorem) and 4pc_single_root_10 covers all 10/10 canonical openings (9 Black + 1 flipped 1K vs 2K via Full4pcCore.flipBoard, 0 unresolved exits), both verified via Lean 4 bv_decide SAT + kernel-checked LRAT (zero sorryAx, zero native_decide)."
+  "note": "Apples-to-apples 100%-coverage (hybrid_coverage_fraction == 1.0) on-disk byte comparison on both slices, each over its OWN identical reachable state_count across every baseline (explicit/cudd_bdd/abc_aig/hand_crafted/hybrid_proof): 4pc_all_draws covers all 41 material strata (12,817,672 states = 3,151,066 hand_crafted_fortress_states + 4,986,539 hybrid_proof_witnessed_states + 4,680,067 unsafe_excluded_states, 0 unresolved exits, lifted to all 3,457,538 exact draws via Full4pcCore.SymmetryDrawTheorem) and 4pc_single_root_10 covers all 10/10 canonical openings (1,184,561 reachable states = 491,349 hand_crafted_fortress_states + 693,212 non_fortress_reachable_states, of which only 18,194 hybrid_proof_witnessed_states are actually serialized on disk since the Lean witness only needs states reachable under Black's ONE proven-safe policy, not every non-optimal try an explicit tablebase must also answer for; 9 roots direct + 1 via Full4pcCore.flipBoard, 0 unresolved exits), both verified via Lean 4 bv_decide SAT + kernel-checked LRAT (zero sorryAx, zero native_decide). Slice4pc's 6,321 B LRAT (lrat_bytes) is a single shared bv_check closure lemma, not a per-slice cost: it is counted in 4pc_single_root_10's hybrid_proof_plus_lrat_bytes total (lrat_included_in_total=true) and deliberately excluded from 4pc_all_draws's (lrat_included_in_total=false) rather than double-charged to both."
 }

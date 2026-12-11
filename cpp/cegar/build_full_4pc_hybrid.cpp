@@ -138,6 +138,131 @@ static inline int symbolicPolicyChoice(const TaggedSuccBuf &buf,
   return firstNoJump >= 0 ? firstNoJump : 0;
 }
 
+// =============================================================================
+// chk-ffa: honest apples-to-apples disk-comparison attribution.
+//
+// The hybrid-proof witness (`srQueue`/`piOverrides` below) only needs to
+// cover states reachable when Black FOLLOWS THE ONE PROVEN-SAFE POLICY: for
+// every Black-turn state it expands a single chosen safe move, never every
+// legal alternative. An EXPLICIT classifier (the `explicit`/`cudd_bdd`/
+// `abc_aig`/`hand_crafted` disk-comparison baselines) must still answer for
+// every state ANY legal game can reach, including Black's non-optimal
+// tries -- a strictly larger set. Comparing the hybrid witness's byte size
+// against those baselines' byte size over that larger set, with no
+// accounting of *why* they differ, is the "65x sr10 state-space mismatch":
+// `reports/disk_comparison_4pc.json` quoted one `state_count` for both
+// without ever reconciling it against what the witness actually covers.
+//
+// `reachableFullGraph` recomputes that strictly-larger set with the SAME
+// exhaustive-BFS contract `baselines/run_baselines.py`'s
+// `_single_root_closure` uses: every legal successor of BOTH colors, via
+// the identical shared `generateFullTurnSuccessorsTagged` move generator,
+// stopping only at a degenerate terminal exit (mirrors
+// `writeStateDump`'s own non-degenerate exclusion convention). The
+// resulting count is then partitioned three ways -- fortress-covered
+// (F_dc union F_mat, hand-crafted, zero bytes), witnessed (the T_sr10
+// states the on-disk witness actually serializes), and policy-unreached
+// (real game states Black's proven policy never visits, so the proof
+// carries no data for them at all) -- so the three numbers reconcile
+// exactly to `state_count`, instead of silently implying the witness
+// covers all of it.
+static std::vector<u64> reachableFullGraph(const std::vector<u64> &roots, u64 nb,
+                                            const std::vector<u32> &bm, const std::vector<u32> &wm,
+                                            const std::vector<u32> &kg) {
+  u64 n = nb * 2;
+  std::vector<uint8_t> visited(n, 0);
+  std::vector<u64> queue;
+  for (u64 r : roots)
+    if (!visited[r]) { visited[r] = 1; queue.push_back(r); }
+  TaggedSuccBuf buf;
+  for (size_t qi = 0; qi < queue.size(); ++qi) {
+    u64 s = queue[qi];
+    u64 b = s >> 1;
+    bool wt = (s & 1) != 0;
+    buf.count = 0;
+    generateFullTurnSuccessorsTagged(bm[b], wm[b], kg[b], wt, buf);
+    for (int k = 0; k < buf.count; ++k) {
+      u64 cs = buf.child[k];
+      if ((cs >> 1) >= nb) continue;  // degenerate terminal exit
+      if (!visited[cs]) { visited[cs] = 1; queue.push_back(cs); }
+    }
+  }
+  std::sort(queue.begin(), queue.end());
+  return queue;
+}
+
+// Real (never estimated) 1-bit symmetry-reduced `xz -9e` explicit baseline:
+// packs one Safe_Black/Safe_White bit per {s, flip180(s)} orbit (keeping
+// whichever of the pair is NOT also present and smaller), writes the packed
+// buffer to `<outDir>/<tag>_symmetry_1bit.bin`, then shells out to the real
+// `xz` binary (the same popen-a-real-tool convention `solve_tb.cu`'s
+// `sha256OfFile` already uses) and reads back its real compressed size.
+struct SymmetryXzResult { u64 keptStates; u64 packedBytes; u64 xzBytes; };
+
+static SymmetryXzResult compressSymmetryBits(std::vector<uint8_t> &&bits, const std::string &outDir,
+                                              const std::string &tag) {
+  u64 packedBytes = (bits.size() + 7) / 8;
+  std::vector<uint8_t> packed(packedBytes, 0);
+  for (size_t i = 0; i < bits.size(); ++i)
+    if (bits[i]) packed[i >> 3] |= (uint8_t)(1u << (i & 7));
+  std::string binPath = outDir + "/" + tag + "_symmetry_1bit.bin";
+  FILE *wf = fopen(binPath.c_str(), "wb");
+  fwrite(packed.data(), 1, packed.size(), wf);
+  fclose(wf);
+  std::string cmd = "xz -9e -k -c " + binPath + " | wc -c";
+  u64 xzBytes = 0;
+  FILE *p = popen(cmd.c_str(), "r");
+  if (p) {
+    unsigned long long v = 0;
+    if (fscanf(p, "%llu", &v) == 1) xzBytes = (u64)v;
+    pclose(p);
+  }
+  return SymmetryXzResult{bits.size(), packedBytes, xzBytes};
+}
+
+// 4pc_single_root_10 (sparse domain): `flip180(s)` only counts as
+// "in-domain" when it is ALSO one of this slice's reachable states -- most
+// are not, since flipping a Black-rooted closure state lands in a
+// different, White-rooted closure this slice never explores.
+static std::vector<uint8_t> collectSparseSymmetryBits(const std::vector<u64> &domain,
+    const std::vector<u32> &bm, const std::vector<u32> &wm, const std::vector<u32> &kg,
+    const std::vector<uint8_t> &cls, const SliceCtx &ctx) {
+  std::vector<uint8_t> bits;
+  bits.reserve(domain.size());
+  for (u64 s : domain) {
+    u64 b = s >> 1;
+    bool wt = (s & 1) != 0;
+    u32 fbm = flipMask180(wm[b]), fwm = flipMask180(bm[b]), fkg = flipMask180(kg[b]);
+    u64 fs = encodeFull(ctx, fbm, fwm, fkg, !wt);
+    bool flipInDomain = std::binary_search(domain.begin(), domain.end(), fs);
+    if (flipInDomain && fs < s) continue;  // the flip's representative already stands for this orbit
+    bool safe = wt ? (cls[b * 2 + 1] != CLS_WIN) : (cls[b * 2 + 0] != CLS_LOSS);
+    bits.push_back(safe ? 1 : 0);
+  }
+  return bits;
+}
+
+// 4pc_all_draws (the complete encoded state space): `flipMask180` is a
+// total involution here -- every state's flip is itself a valid encoded
+// state in the SAME material-sliced space (just the opposite color/turn)
+// -- so this never needs a membership test.
+static std::vector<uint8_t> collectFullDomainSymmetryBits(u64 n, const std::vector<u32> &bm,
+    const std::vector<u32> &wm, const std::vector<u32> &kg, const std::vector<uint8_t> &cls,
+    const SliceCtx &ctx) {
+  std::vector<uint8_t> bits;
+  bits.reserve(n / 2 + 1);
+  for (u64 s = 0; s < n; ++s) {
+    u64 b = s >> 1;
+    bool wt = (s & 1) != 0;
+    u32 fbm = flipMask180(wm[b]), fwm = flipMask180(bm[b]), fkg = flipMask180(kg[b]);
+    u64 fs = encodeFull(ctx, fbm, fwm, fkg, !wt);
+    if (fs < s) continue;
+    bool safe = wt ? (cls[b * 2 + 1] != CLS_WIN) : (cls[b * 2 + 0] != CLS_LOSS);
+    bits.push_back(safe ? 1 : 0);
+  }
+  return bits;
+}
+
 int main(int argc, char **argv) {
   if (argc < 4) {
     fprintf(stderr, "usage: build_full_4pc_hybrid <tb_dump.bin> <out_dir> <summary.json>\n");
@@ -458,6 +583,38 @@ int main(int argc, char **argv) {
   }
   assert(srBlackExits == 0 && srWhiteExits == 0);
 
+  // =========================================================================
+  // PART 2b: honest apples-to-apples disk-comparison attribution (chk-ffa).
+  // See the `reachableFullGraph`/`compressSymmetryBits` doc comment above.
+  //
+  // Deliberately rooted at `origRoots` (the RAW, un-flipped 10 opening state
+  // indices `baselines/run_baselines.py`'s `_single_root_closure` reads
+  // straight out of `reports/slices_4pc.json`), never `defendedRoots`: the
+  // explicit/cudd_bdd/abc_aig/hand_crafted disk-comparison baselines measure
+  // over exactly that raw-rooted closure (apples-to-apples with them is the
+  // whole point here), whereas `defendedRoots` substitutes opening #7's
+  // 180-degree flip equivalent -- a genuinely different, disjoint region of
+  // the encoded state space the hybrid witness instead relies on
+  // `Full4pcCore.flipBoard`-symmetry to justify. `T_sr10` (`srQueue`) is
+  // therefore NOT guaranteed to be a subset of `sr10Reachable` and must never
+  // be subtracted from it; the honest fortress/non-fortress split below is
+  // independent of `T_sr10` on purpose.
+  // =========================================================================
+  const SliceCtx ctx = g_sliceTable.view();
+  std::vector<u64> sr10Reachable = reachableFullGraph(origRoots, nb, bm, wm, kg);
+  u64 sr10FortressCovered = 0;
+  for (u64 s : sr10Reachable) {
+    u64 b = s >> 1;
+    if (inFDc[b] || (inFMatRaw[b] && !fMatExcFlag[b])) sr10FortressCovered++;
+  }
+  u64 sr10NonFortressReachable = sr10Reachable.size() - sr10FortressCovered;
+  SymmetryXzResult sr10Xz =
+      compressSymmetryBits(collectSparseSymmetryBits(sr10Reachable, bm, wm, kg, cls, ctx), outDir, "sr10");
+
+  u64 allDrawsUnsafeExcluded = n - (safeBTotal + safeWTotal);
+  SymmetryXzResult allDrawsXz =
+      compressSymmetryBits(collectFullDomainSymmetryBits(n, bm, wm, kg, cls, ctx), outDir, "full_4pc");
+
   // Serialize 4pc_single_root_10 HybridProof witness (delta-encoded sorted states
   // in T_sr10 + ONLY the sparse policy overrides!).
   {
@@ -496,10 +653,18 @@ int main(int argc, char **argv) {
   fprintf(sf, "  \"sym_policy_ok_states\": %llu,\n", (unsigned long long)symPolicyOk);
   fprintf(sf, "  \"sym_policy_override_states\": %llu,\n", (unsigned long long)symPolicyOverrides);
   fprintf(sf, "  \"full_4pc_unresolved_exits\": %llu,\n", (unsigned long long)(verifyBlackExits + verifyWhiteExits));
+  fprintf(sf, "  \"all_draws_unsafe_excluded_states\": %llu,\n", (unsigned long long)allDrawsUnsafeExcluded);
+  fprintf(sf, "  \"all_draws_symmetry_packed_bytes\": %llu,\n", (unsigned long long)allDrawsXz.packedBytes);
+  fprintf(sf, "  \"all_draws_symmetry_xz_bytes\": %llu,\n", (unsigned long long)allDrawsXz.xzBytes);
   fprintf(sf, "  \"sr10_roots_covered\": 10,\n");
   fprintf(sf, "  \"sr10_T_states\": %zu,\n", srQueue.size());
   fprintf(sf, "  \"sr10_sym_policy_ok\": %llu,\n", (unsigned long long)srSymOk);
   fprintf(sf, "  \"sr10_policy_overrides\": %llu,\n", (unsigned long long)srOverrides);
+  fprintf(sf, "  \"sr10_reachable_states\": %zu,\n", sr10Reachable.size());
+  fprintf(sf, "  \"sr10_hand_crafted_fortress_states\": %llu,\n", (unsigned long long)sr10FortressCovered);
+  fprintf(sf, "  \"sr10_non_fortress_reachable_states\": %llu,\n", (unsigned long long)sr10NonFortressReachable);
+  fprintf(sf, "  \"sr10_symmetry_packed_bytes\": %llu,\n", (unsigned long long)sr10Xz.packedBytes);
+  fprintf(sf, "  \"sr10_symmetry_xz_bytes\": %llu,\n", (unsigned long long)sr10Xz.xzBytes);
   fprintf(sf, "  \"sr10_unresolved_exits\": %llu\n", (unsigned long long)(srBlackExits + srWhiteExits));
   fprintf(sf, "}\n");
   fclose(sf);
