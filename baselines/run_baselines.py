@@ -89,6 +89,7 @@ sys.path.insert(0, str(ROOT / "baselines" / "vendor"))
 sys.path.insert(0, str(ROOT / "baselines"))
 
 import ckr_bridge  # noqa: E402  (vendor path must be on sys.path first)
+import compression_ruler  # noqa: E402  (same path requirement as ckr_bridge above)
 
 NUM_VARS = 24          # ceil(log2(12_817_672)) address bits for one (board, turn) state.
 FULL = 1 << NUM_VARS    # 16,777,216 -- padded address space (unused tail = draw/false).
@@ -1060,12 +1061,23 @@ def main() -> int:
             )
 
         ir_sha256 = _ir_sha256()
+
+        print("compression ruler: measuring xz -9e lossless tares + artifact sizes...", flush=True)
+        bdd_artifact_bytes = (build_dir / "all_draws_bdd.json").read_bytes()
+        aig_artifact_bytes = (build_dir / "all_draws_minimized.aig").read_bytes()
+        hand_crafted_artifact_bytes = _cart_serialize(hand_crafted_tree)
+        compression_ruler_report = compression_ruler.build_report(
+            cls=cls, ir_sha256=ir_sha256, tb_dump_sha256=tb_dump_sha256, tmp_dir=build_dir,
+            bdd_artifact_bytes=bdd_artifact_bytes, aig_artifact_bytes=aig_artifact_bytes,
+            hand_crafted_artifact_bytes=hand_crafted_artifact_bytes,
+        )
         report = {
             "tb_dump_sha256": tb_dump_sha256,
             "explicit": baseline_metrics["explicit"],
             "cudd_bdd": baseline_metrics["cudd_bdd"],
             "abc_aig": baseline_metrics["abc_aig"],
             "hand_crafted": baseline_metrics["hand_crafted"],
+            "compression_ruler": compression_ruler_report,
             "ir_sha256": ir_sha256,
         }
         out = ROOT / "reports" / "baselines_4pc.json"
@@ -1073,6 +1085,11 @@ def main() -> int:
         print("wrote", out.relative_to(ROOT), "ir_sha256=" + ir_sha256[:16])
         print(f"lossless single_root classification_errors={lossless_errors}")
         print(f"hand_crafted single_root accuracy={report['hand_crafted']['single_root']['accuracy']}")
+        print(
+            f"compression ruler: xz_roundtrip_verified={compression_ruler_report['xz_roundtrip_verified']} "
+            f"safe_black_tare_present={compression_ruler_report['safe_black_tare_present']} "
+            f"safe_black_state_count={compression_ruler_report['safe_black']['safe_black_state_count']}"
+        )
         if lossless_errors != 0:
             return 1
 

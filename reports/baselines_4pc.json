@@ -43,7 +43,7 @@
       "aig_gate_count": 597979,
       "aig_bytes": 2335594,
       "dc2_minimized": true,
-      "aig_sha256": "710032ee411a5e4a2315a54f2831a176f79427e0c93580e8f84d7dbcc799a12a",
+      "aig_sha256": "b4a692740fa62ac3ae8ebf41b7161d25dd1932d4dec3df9f7a8ca2d024bfa569",
       "tb_dump_sha256": "3905f87107d46ea4014e639141eff65846f57b1bf0ea25d86de3d64b05850f84"
     },
     "single_root": {
@@ -85,6 +85,75 @@
       "accuracy": 0.7,
       "eval_method": "cart_tree_predict"
     }
+  },
+  "compression_ruler": {
+    "ir_sha256": "ab7aa2899441c12549f1512f28f6b81524396b3afcaaa997e87554cfc5247b91",
+    "tb_dump_sha256": "3905f87107d46ea4014e639141eff65846f57b1bf0ea25d86de3d64b05850f84",
+    "full_wld": {
+      "state_count": 12817672,
+      "u8": {
+        "original_bytes": 12817672,
+        "xz_compressed_bytes": 276392,
+        "xz_roundtrip_ok": true
+      },
+      "2bit": {
+        "original_bytes": 3204418,
+        "xz_compressed_bytes": 275608,
+        "xz_roundtrip_ok": true
+      },
+      "roundtrip_ok": true
+    },
+    "draw_only": {
+      "state_count": 12817672,
+      "u8": {
+        "original_bytes": 12817672,
+        "xz_compressed_bytes": 248988,
+        "xz_roundtrip_ok": true
+      },
+      "1bit": {
+        "original_bytes": 1602209,
+        "xz_compressed_bytes": 275092,
+        "xz_roundtrip_ok": true
+      },
+      "roundtrip_ok": true
+    },
+    "safe_black": {
+      "state_count": 12817672,
+      "u8": {
+        "original_bytes": 12817672,
+        "xz_compressed_bytes": 148448,
+        "xz_roundtrip_ok": true
+      },
+      "1bit": {
+        "original_bytes": 1602209,
+        "xz_compressed_bytes": 156972,
+        "xz_roundtrip_ok": true
+      },
+      "roundtrip_ok": true,
+      "safe_black_state_count": 8137605
+    },
+    "baseline_artifacts": {
+      "cudd_bdd": {
+        "artifact_bytes": 13872566,
+        "zstd19_compressed_bytes": 3264671,
+        "xz_compressed_bytes": 3023056,
+        "xz_roundtrip_ok": true
+      },
+      "abc_aig": {
+        "artifact_bytes": 2335594,
+        "zstd19_compressed_bytes": 1926524,
+        "xz_compressed_bytes": 1830500,
+        "xz_roundtrip_ok": true
+      },
+      "hand_crafted": {
+        "artifact_bytes": 794,
+        "zstd19_compressed_bytes": 199,
+        "xz_compressed_bytes": 240,
+        "xz_roundtrip_ok": true
+      }
+    },
+    "xz_roundtrip_verified": true,
+    "safe_black_tare_present": true
   },
   "ir_sha256": "ab7aa2899441c12549f1512f28f6b81524396b3afcaaa997e87554cfc5247b91"
 }
