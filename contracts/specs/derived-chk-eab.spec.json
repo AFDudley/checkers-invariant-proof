@@ -1,0 +1,107 @@
+{
+  "id": "derived-chk-eab",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a hybrid-proof certifies a lrat-certificate then the hybrid-proof satisfies alternating-closure.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check sfe-tablebase-blind exits non-zero; reports/distill_4pc.json lacks synthesis_signal='nn_only', f1_lift_vs_trivial, and policy-leaf counts, and reports/sfe_expressivity_4pc.json does not exist.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check sfe-tablebase-blind; it exits 0 with ok=true, tablebase_blind_sfe=true, and expressivity_checked=true.\nWhat constraints apply? State them in plain prose. Keep lean/, ml/train_az_sae.py, ml/train_4pc_checkpoint.npz, baselines/, and cpp/generated/checkers_ir.cuh untouched (ir_sha256 unchanged). In ml/distill_ir.py: export NN-only nnSafe (derived strictly from value_probs[draw]+value_probs[win] >= value_probs[loss], never solve_tb) into synth_cli --distill while passing tablebase labels strictly for post-hoc evaluation; regenerate reports/distill_4pc.json with synthesis_signal='nn_only', f1_lift_vs_trivial, decision_turn_grounding_mean_f1, fallback_chain_leaves, and grounded_mask_leaves; invoke lake exe synth_cli --check-expressivity reports/sfe_expressivity_4pc.json to write the 2Kv2K/2Kv1K1M bank reachability verdict. In scripts/gate.sh, add --check sfe-tablebase-blind verifying lean/GenericSFE/Algebra.lean has no targetSafe/isSafe field on NnSample/ActionScore and reports/distill_4pc.json has synthesis_signal=='nn_only' with policy-leaf counts (tablebase_blind_sfe=true), reports/sfe_expressivity_4pc.json records the synth_cli --check-expressivity verdict (expressivity_checked=true), and existing check_generic_sfe passes.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) ml/distill_ir.py,reports/distill_4pc.json,reports/sfe_expressivity_4pc.json,scripts/gate.sh\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary already fixed\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Lean GenericSFE tablebase-blind NnSample/EvalTruth types and --check-expressivity already landed at 52ba809\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariant definitions unchanged\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Transition rules and checkers_ir.cuh unchanged\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability proofs unchanged\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential checks already landed\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Wire NN-only nnSafe synthesis input, record synthesis_signal and policy-leaf counts in reports/distill_4pc.json, run synth_cli --check-expressivity into reports/sfe_expressivity_4pc.json, and verify via scripts/gate.sh --check sfe-tablebase-blind",
+  "restatement": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure."
+    }
+  ],
+  "goal": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "acceptance_criteria": [
+    "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "tablebase_blind_sfe",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "expressivity_checked",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 120,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "sfe-tablebase-blind"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary already fixed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Lean GenericSFE tablebase-blind NnSample/EvalTruth types and --check-expressivity already landed at 52ba809"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariant definitions unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Transition rules and checkers_ir.cuh unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability proofs unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential checks already landed"
+    },
+    {
+      "acceptance": "Wire NN-only nnSafe synthesis input, record synthesis_signal and policy-leaf counts in reports/distill_4pc.json, run synth_cli --check-expressivity into reports/sfe_expressivity_4pc.json, and verify via scripts/gate.sh --check sfe-tablebase-blind",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}
