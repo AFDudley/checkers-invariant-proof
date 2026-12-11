@@ -1,0 +1,313 @@
+{
+  "ok": true,
+  "generated_at": "2026-12-11T04:38:04Z",
+  "ir_sha256": "ab7aa2899441c12549f1512f28f6b81524396b3afcaaa997e87554cfc5247b91",
+  "checkpoint_sha256": "aea035b3ebef652e702aa2f4cf55e99b0ed73e23270d21402d19353773910462",
+  "random_init_seed": 56412026,
+  "slot_permutation_seed": 56412027,
+  "black_turn_boards_total": 6408836,
+  "mixed_turn_states_total": 12817672,
+  "wld_source": "solve_tb_host_backend_dump",
+  "baseline_a_expanded": {
+    "description": "best F1 over CheckersSynth.CheckersDomain.checkersPredDomain's own literal (empty/nonempty/odd/even x blk/wht/kng) plus every pairwise andE/orE predicate, against the real retrograde Safe_Black ground truth, searched over the COMPLETE board population (never a sample), cross-checked bit-for-bit against real lake exe synth_cli --eval-check",
+    "predicate_family_size": 300,
+    "black_turn": {
+      "name": "orE(even(blk),odd(wht))",
+      "ast": {
+        "node": "orE",
+        "l": {
+          "node": "notE",
+          "e": {
+            "node": "popcountOdd",
+            "e": {
+              "node": "blackMask"
+            }
+          }
+        },
+        "r": {
+          "node": "popcountOdd",
+          "e": {
+            "node": "whiteMask"
+          }
+        }
+      },
+      "metrics": {
+        "tp": 4393313,
+        "fp": 1917507,
+        "fn": 10726,
+        "tn": 87290,
+        "f1": 0.820041215661354
+      }
+    },
+    "mixed_turn": {
+      "name": "orE(even(blk),odd(wht))",
+      "ast": {
+        "node": "orE",
+        "l": {
+          "node": "notE",
+          "e": {
+            "node": "popcountOdd",
+            "e": {
+              "node": "blackMask"
+            }
+          }
+        },
+        "r": {
+          "node": "popcountOdd",
+          "e": {
+            "node": "whiteMask"
+          }
+        }
+      },
+      "metrics": {
+        "tp": 8126603,
+        "fp": 4495037,
+        "fn": 11002,
+        "tn": 185030,
+        "f1": 0.7829382041591589
+      }
+    }
+  },
+  "baseline_b_full_ablation": {
+    "real": {
+      "distill_report_sha256": "83c7afcc2756ba5d0cd32f6ce8bb0edc9d03cf9a2e775880163a88ace529c8ed",
+      "checkpoint_sha256": "aea035b3ebef652e702aa2f4cf55e99b0ed73e23270d21402d19353773910462",
+      "sample_scale_grounding": {
+        "note": "sample-scale (held-out corpus subset), computed for free inside this SAME --distill call -- NOT the full-population metric below",
+        "corpus_size": 8200,
+        "grounding_mean_f1": 0.601763,
+        "mixed_turn_grounding_mean_f1": 0.520502,
+        "trivial_baseline_f1": 0.577288,
+        "f1_lift_vs_trivial": 0.024475
+      },
+      "full_population": {
+        "black_turn": {
+          "tp": 4065888,
+          "fp": 1369518,
+          "fn": 338151,
+          "tn": 635279,
+          "f1": 0.8264466136047307
+        },
+        "mixed_turn": {
+          "tp": 7528774,
+          "fp": 3342038,
+          "fn": 608831,
+          "tn": 1338029,
+          "f1": 0.7921516031555915
+        },
+        "black_turn_boards_evaluated": 6408836,
+        "mixed_turn_states_evaluated": 12817672,
+        "stratum_board_counts": {
+          "stratum_00_1Mv1M": 760,
+          "stratum_01_1Mv1K": 868,
+          "stratum_02_1Kv1M": 868,
+          "stratum_03_1Kv1K": 992,
+          "stratum_04_1Mv2M": 9936,
+          "stratum_05_1Mv1K1M": 22800,
+          "stratum_06_1Mv2K": 13020,
+          "stratum_07_1Kv2M": 11340,
+          "stratum_08_1Kv1K1M": 26040,
+          "stratum_09_1Kv2K": 14880,
+          "stratum_10_2Mv1M": 9936,
+          "stratum_11_2Mv1K": 11340,
+          "stratum_12_1K1Mv1M": 22800,
+          "stratum_13_1K1Mv1K": 26040,
+          "stratum_14_2Kv1M": 13020,
+          "stratum_15_2Kv1K": 14880,
+          "stratum_16_1Mv3M": 83304,
+          "stratum_17_1Mv1K2M": 288144,
+          "stratum_18_1Mv2K1M": 330600,
+          "stratum_19_1Mv3K": 125860,
+          "stratum_20_1Kv3M": 95004,
+          "stratum_21_1Kv1K2M": 328860,
+          "stratum_22_1Kv2K1M": 377580,
+          "stratum_23_1Kv3K": 143840,
+          "stratum_24_2Mv2M": 125664,
+          "stratum_25_2Mv1K1M": 288144,
+          "stratum_26_2Mv2K": 164430,
+          "stratum_27_1K1Mv2M": 288144,
+          "stratum_28_1K1Mv1K1M": 661200,
+          "stratum_29_1K1Mv2K": 377580,
+          "stratum_30_2Kv2M": 164430,
+          "stratum_31_2Kv1K1M": 377580,
+          "stratum_32_2Kv2K": 215760,
+          "stratum_33_3Mv1M": 83304,
+          "stratum_34_3Mv1K": 95004,
+          "stratum_35_1K2Mv1M": 288144,
+          "stratum_36_1K2Mv1K": 328860,
+          "stratum_37_2K1Mv1M": 330600,
+          "stratum_38_2K1Mv1K": 377580,
+          "stratum_39_3Kv1M": 125860,
+          "stratum_40_3Kv1K": 143840
+        },
+        "policy_legal_moves": 6403060,
+        "policy_moves_evaluated": 6408836,
+        "policy_legal_move_rate": 0.9990987442961561
+      },
+      "f1_lift_vs_baseline_a": {
+        "black_turn": 0.0064053979433766894,
+        "mixed_turn": 0.009213398996432587
+      }
+    },
+    "slot_permuted_latents": {
+      "distill_report_sha256": "b22ce114f8e9c6de628129ea2cbc81900b694c94dfd7a6c19d48838b92ffe955",
+      "checkpoint_sha256": "aea035b3ebef652e702aa2f4cf55e99b0ed73e23270d21402d19353773910462",
+      "sample_scale_grounding": {
+        "note": "sample-scale (held-out corpus subset), computed for free inside this SAME --distill call -- NOT the full-population metric below",
+        "corpus_size": 8200,
+        "grounding_mean_f1": 0.337913,
+        "mixed_turn_grounding_mean_f1": 0.330568,
+        "trivial_baseline_f1": 0.361148,
+        "f1_lift_vs_trivial": -0.023234
+      },
+      "full_population": {
+        "black_turn": {
+          "tp": 3561402,
+          "fp": 1837241,
+          "fn": 842637,
+          "tn": 167556,
+          "f1": 0.726617878658106
+        },
+        "mixed_turn": {
+          "tp": 6603910,
+          "fp": 4193376,
+          "fn": 1533695,
+          "tn": 486691,
+          "f1": 0.6975387394625087
+        },
+        "black_turn_boards_evaluated": 6408836,
+        "mixed_turn_states_evaluated": 12817672,
+        "stratum_board_counts": {
+          "stratum_00_1Mv1M": 760,
+          "stratum_01_1Mv1K": 868,
+          "stratum_02_1Kv1M": 868,
+          "stratum_03_1Kv1K": 992,
+          "stratum_04_1Mv2M": 9936,
+          "stratum_05_1Mv1K1M": 22800,
+          "stratum_06_1Mv2K": 13020,
+          "stratum_07_1Kv2M": 11340,
+          "stratum_08_1Kv1K1M": 26040,
+          "stratum_09_1Kv2K": 14880,
+          "stratum_10_2Mv1M": 9936,
+          "stratum_11_2Mv1K": 11340,
+          "stratum_12_1K1Mv1M": 22800,
+          "stratum_13_1K1Mv1K": 26040,
+          "stratum_14_2Kv1M": 13020,
+          "stratum_15_2Kv1K": 14880,
+          "stratum_16_1Mv3M": 83304,
+          "stratum_17_1Mv1K2M": 288144,
+          "stratum_18_1Mv2K1M": 330600,
+          "stratum_19_1Mv3K": 125860,
+          "stratum_20_1Kv3M": 95004,
+          "stratum_21_1Kv1K2M": 328860,
+          "stratum_22_1Kv2K1M": 377580,
+          "stratum_23_1Kv3K": 143840,
+          "stratum_24_2Mv2M": 125664,
+          "stratum_25_2Mv1K1M": 288144,
+          "stratum_26_2Mv2K": 164430,
+          "stratum_27_1K1Mv2M": 288144,
+          "stratum_28_1K1Mv1K1M": 661200,
+          "stratum_29_1K1Mv2K": 377580,
+          "stratum_30_2Kv2M": 164430,
+          "stratum_31_2Kv1K1M": 377580,
+          "stratum_32_2Kv2K": 215760,
+          "stratum_33_3Mv1M": 83304,
+          "stratum_34_3Mv1K": 95004,
+          "stratum_35_1K2Mv1M": 288144,
+          "stratum_36_1K2Mv1K": 328860,
+          "stratum_37_2K1Mv1M": 330600,
+          "stratum_38_2K1Mv1K": 377580,
+          "stratum_39_3Kv1M": 125860,
+          "stratum_40_3Kv1K": 143840
+        },
+        "policy_legal_moves": 6403060,
+        "policy_moves_evaluated": 6408836,
+        "policy_legal_move_rate": 0.9990987442961561
+      },
+      "f1_lift_vs_baseline_a": {
+        "black_turn": -0.09342333700324801,
+        "mixed_turn": -0.08539946469665027
+      }
+    },
+    "random_init": {
+      "distill_report_sha256": "bdd06aa855cc323667c434c9530bfdcad1574b927775ae8746fa9bf3c1f46b29",
+      "checkpoint_sha256": "583832d1d155f7c38e133b0018f3c345a6ecebb0a973751d7be673f05f90ac6e",
+      "sample_scale_grounding": {
+        "note": "sample-scale (held-out corpus subset), computed for free inside this SAME --distill call -- NOT the full-population metric below",
+        "corpus_size": 8200,
+        "grounding_mean_f1": 0.657868,
+        "mixed_turn_grounding_mean_f1": 0.609044,
+        "trivial_baseline_f1": 0.639658,
+        "f1_lift_vs_trivial": 0.01821
+      },
+      "full_population": {
+        "black_turn": {
+          "tp": 2266228,
+          "fp": 1346600,
+          "fn": 2137811,
+          "tn": 658197,
+          "f1": 0.5653649985711375
+        },
+        "mixed_turn": {
+          "tp": 4200997,
+          "fp": 3024659,
+          "fn": 3936608,
+          "tn": 1655408,
+          "f1": 0.5468887106715169
+        },
+        "black_turn_boards_evaluated": 6408836,
+        "mixed_turn_states_evaluated": 12817672,
+        "stratum_board_counts": {
+          "stratum_00_1Mv1M": 760,
+          "stratum_01_1Mv1K": 868,
+          "stratum_02_1Kv1M": 868,
+          "stratum_03_1Kv1K": 992,
+          "stratum_04_1Mv2M": 9936,
+          "stratum_05_1Mv1K1M": 22800,
+          "stratum_06_1Mv2K": 13020,
+          "stratum_07_1Kv2M": 11340,
+          "stratum_08_1Kv1K1M": 26040,
+          "stratum_09_1Kv2K": 14880,
+          "stratum_10_2Mv1M": 9936,
+          "stratum_11_2Mv1K": 11340,
+          "stratum_12_1K1Mv1M": 22800,
+          "stratum_13_1K1Mv1K": 26040,
+          "stratum_14_2Kv1M": 13020,
+          "stratum_15_2Kv1K": 14880,
+          "stratum_16_1Mv3M": 83304,
+          "stratum_17_1Mv1K2M": 288144,
+          "stratum_18_1Mv2K1M": 330600,
+          "stratum_19_1Mv3K": 125860,
+          "stratum_20_1Kv3M": 95004,
+          "stratum_21_1Kv1K2M": 328860,
+          "stratum_22_1Kv2K1M": 377580,
+          "stratum_23_1Kv3K": 143840,
+          "stratum_24_2Mv2M": 125664,
+          "stratum_25_2Mv1K1M": 288144,
+          "stratum_26_2Mv2K": 164430,
+          "stratum_27_1K1Mv2M": 288144,
+          "stratum_28_1K1Mv1K1M": 661200,
+          "stratum_29_1K1Mv2K": 377580,
+          "stratum_30_2Kv2M": 164430,
+          "stratum_31_2Kv1K1M": 377580,
+          "stratum_32_2Kv2K": 215760,
+          "stratum_33_3Mv1M": 83304,
+          "stratum_34_3Mv1K": 95004,
+          "stratum_35_1K2Mv1M": 288144,
+          "stratum_36_1K2Mv1K": 328860,
+          "stratum_37_2K1Mv1M": 330600,
+          "stratum_38_2K1Mv1K": 377580,
+          "stratum_39_3Kv1M": 125860,
+          "stratum_40_3Kv1K": 143840
+        },
+        "policy_legal_moves": 6403060,
+        "policy_moves_evaluated": 6408836,
+        "policy_legal_move_rate": 0.9990987442961561
+      },
+      "f1_lift_vs_baseline_a": {
+        "black_turn": -0.2546762170902165,
+        "mixed_turn": -0.23604949348764204
+      }
+    }
+  }
+}
