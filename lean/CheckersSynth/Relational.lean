@@ -6,12 +6,12 @@ import GenericSFE.Algebra
 /-!
 # `CheckersSynth.Relational`
 
-Thin conversion layer mapping `BoardSample` into the domain-agnostic
-`GenericSFE.NnSample BoardState AtomicMove`. All checkers-hardcoded atom
-builders (`captureThreatAtom`, `diagRayReachAtom`, `buildStratumAtoms`,
-`scoreAttentionEdges`, `extractNnSpatialMasks`, `synthesizeStratumFortress`)
-have been deleted and replaced by `GenericSFE.Grounding` and
-`GenericSFE.Compose`.
+Thin conversion layer splitting each `BoardSample` cleanly into:
+1. `toGenericSample : NnSample BoardState AtomicMove` — carries **ONLY NN
+   outputs** (`nnSafe` from `V_NN`, `qVal`, `policyProb`, `entityLatents`),
+   never tablebase `wld` or `ActionQ.isSafe`.
+2. `toEvalTruth : EvalTruth AtomicMove` — carries exact retrograde-oracle
+   ground truth (`wld`, `ActionQ.isSafe`), used strictly for post-hoc evaluation.
 -/
 
 namespace CheckersSynth
@@ -19,10 +19,7 @@ namespace CheckersSynth
 open CheckersCore
 open GenericSFE
 
-/-- Convert a `BoardSample` to a domain-agnostic `GenericSFE.NnSample`.
-When `entityLatents` is populated by the GPU transcoder export, passes it
-directly; otherwise projects `(pieces, saeTopIdx/saeTopVal)` into entity-latent
-entries without any board-geometry assumptions. -/
+/-- Convert a `BoardSample` to a tablebase-blind `GenericSFE.NnSample`. -/
 def BoardSample.toGenericSample (s : BoardSample) : NnSample BoardState AtomicMove :=
   let elats : Array EntityLatent :=
     if !s.entityLatents.isEmpty then s.entityLatents
@@ -39,12 +36,18 @@ def BoardSample.toGenericSample (s : BoardSample) : NnSample BoardState AtomicMo
             else a) acc) #[]
   { state            := s.toBoardState
   , isDecisionState  := !s.whiteTurn
-  , targetSafe       := s.isSafeBlack
+  , nnSafe           := s.nnSafe
   , importanceWeight := s.advantageWeight
   , actions          := s.actionsQ.map fun aq =>
-      { action := aq.move, qVal := aq.qVal, policyProb := aq.policyProb, isSafe := aq.isSafe }
+      { action := aq.move, qVal := aq.qVal, policyProb := aq.policyProb }
   , topAction        := s.nnTopLegalMove
   , entityLatents    := elats
   , isHeldOut        := s.isHeldOut }
+
+/-- Extract exact post-hoc oracle truth (`EvalTruth`), never passed to
+`GenericSFE` synthesis. -/
+def BoardSample.toEvalTruth (s : BoardSample) : EvalTruth AtomicMove :=
+  { oracleSafe       := s.isSafeBlack
+  , actionOracleSafe := s.actionsQ.map fun aq => (aq.move, aq.isSafe) }
 
 end CheckersSynth

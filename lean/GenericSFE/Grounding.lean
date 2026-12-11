@@ -4,33 +4,41 @@ import GenericSFE.Algebra
 /-!
 # `GenericSFE.Grounding`
 
-Domain-agnostic **per-latent concept grounding** via observational-equivalence
-bottom-up enumeration:
+Domain-agnostic **per-latent concept grounding** via latent-guided
+observational-equivalence bottom-up beam enumeration:
 
-1. Ranks the NN's sparse latents `k` purely by task importance (correlation
-   with safe/unsafe labels and advantage weight `w(x)`), with zero domain
-   knowledge.
-2. Enumerates short depth `0..2` compositions of the opaque `baseMasks`,
-   `unaryOps`, and `binaryOps` from `SymbolicMaskDomain`, deduplicating by
-   exact observational signature over a deterministic probe subset (keeping
-   only the minimum-cost expression per equivalence class).
+1. Ranks the NN's sparse latents `k` purely by NN-only task importance
+   (advantage weight `w(x)` and NN value-head `nnSafe` contrast), strictly on
+   decision-turn states (`isDecisionState == true`) so side-to-move coordinate
+   rotations do not confound latent polarity.
+2. Enumerates compositions of opaque `baseMasks`, `unaryOps`, and `binaryOps`
+   up to configurable depth (default 7) using observational-equivalence
+   deduplication + a dual beam (minimum-cost structural building blocks plus
+   top latent-aligned intermediates at each depth).
 3. Grounds each top sparse latent `z_k` to the highest bitwise-F1 expression
-   `e_k` in the observational-equivalence bank, measuring grounding F1 on BOTH
-   the training split and the disjoint held-out split.
+   `e_k` in the bank, and computes **Baseline A (`trivialBaselineF1`)**: the
+   maximum bitwise F1 achieved by any depth-0 `baseMask` or pairwise union of
+   `baseMasks`, reporting `f1LiftVsTrivial := heldOutF1 - trivialBaselineF1`
+   alongside both decision-turn and mixed-turn held-out F1.
 -/
 
 namespace GenericSFE
 
-/-- A grounded symbolic concept `e_k` aligned to sparse NN latent `latentIdx`. -/
+/-- A grounded symbolic concept `e_k` aligned to sparse NN latent `latentIdx`,
+carrying Baseline A trivial-occupancy lift and both decision-turn and mixed-turn
+held-out F1. -/
 structure GroundedConcept (MaskExpr : Type) where
-  latentIdx  : Nat
-  name       : String
-  expr       : MaskExpr
-  cost       : Nat
-  trainF1    : Float
-  heldOutF1  : Float
-  taskScore  : Float
-  isConst    : Bool
+  latentIdx         : Nat
+  name              : String
+  expr              : MaskExpr
+  cost              : Nat
+  trainF1           : Float
+  heldOutF1         : Float
+  mixedTurnF1       : Float
+  trivialBaselineF1 : Float
+  f1LiftVsTrivial   : Float
+  taskScore         : Float
+  isConst           : Bool
 
 /-- Pure 32-bit popcount on `UInt32` (domain-agnostic SWAR). -/
 def popcountU32 (x : UInt32) : Nat :=
@@ -49,6 +57,7 @@ structure ObsTerm (MaskExpr : Type) where
   name   : String
   expr   : MaskExpr
   cost   : Nat
+  depth  : Nat
   probe  : Array UInt32
   sig    : UInt64
 
@@ -59,64 +68,6 @@ def insertObs {MaskExpr : Type} (m : Std.HashMap UInt64 (ObsTerm MaskExpr))
   match m.get? t.sig with
   | none => m.insert t.sig t
   | some prev => if t.cost < prev.cost then m.insert t.sig t else m
-
-/-- Build a compact, deduplicated observational-equivalence bank of depth `0..2`
-expressions over `SymbolicMaskDomain`'s opaque `baseMasks`, `unaryOps`, and
-`binaryOps`, evaluated on `probeStates` (e.g. up to 64 evenly spaced training
-states). Keeps the bank bounded (`maxBank`) and strictly domain-agnostic. -/
-def buildObsEquivBank {State MaskExpr : Type} [D : SymbolicMaskDomain State MaskExpr]
-    (probeStates : Array State) (maxBank : Nat := 320) : Array (ObsTerm MaskExpr) :=
-  let mkTerm (name : String) (e : MaskExpr) (cost : Nat) : ObsTerm MaskExpr :=
-    let p := probeStates.map (D.evalMask e)
-    { name := name, expr := e, cost := cost, probe := p, sig := obsSignature p }
-  -- Depth 0: opaque base masks
-  let bank0 : Std.HashMap UInt64 (ObsTerm MaskExpr) :=
-    D.baseMasks.foldl (fun acc b => insertObs acc (mkTerm b.name b.expr b.cost)) {}
-  let lvl0 := bank0.toList.map Prod.snd
-  -- Depth 1: unary(depth 0) + binary(depth 0, depth 0)
-  let bank1u := lvl0.foldl (fun acc t =>
-    D.unaryOps.foldl (fun a op =>
-      insertObs a (mkTerm s!"{op.name}({t.name})" (op.apply t.expr) (t.cost + op.cost))) acc) bank0
-  let bank1 := lvl0.foldl (fun acc t1 =>
-    lvl0.foldl (fun a t2 =>
-      D.binaryOps.foldl (fun a2 op =>
-        insertObs a2 (mkTerm s!"{op.name}({t1.name},{t2.name})" (op.apply t1.expr t2.expr) (t1.cost + t2.cost + op.cost))) a) acc) bank1u
-  let lvl1Sorted :=
-    ((bank1.toList.map Prod.snd).toArray.qsort (fun a b => a.cost < b.cost)).toList
-  let lvl1Cap := lvl1Sorted.take 48
-  -- Depth 2: unary(depth 1) + binary(depth 1, depth 0) — enables 2-hop /
-  -- shift-and-complement / ray-intersection concepts purely from opaque ops!
-  let bank2u := lvl1Cap.foldl (fun acc t =>
-    D.unaryOps.foldl (fun a op =>
-      insertObs a (mkTerm s!"{op.name}({t.name})" (op.apply t.expr) (t.cost + op.cost))) acc) bank1
-  let bank2 := (lvl1Cap.take 32).foldl (fun acc t1 =>
-    (lvl1Cap.take 16).foldl (fun a t2 =>
-      D.binaryOps.foldl (fun a2 op =>
-        insertObs a2 (mkTerm s!"{op.name}({t1.name},{t2.name})" (op.apply t1.expr t2.expr) (t1.cost + t2.cost + op.cost))) a) acc) bank2u
-  let lvl2Sorted :=
-    ((bank2.toList.map Prod.snd).toArray.qsort (fun a b => a.cost < b.cost)).toList
-  let lvl2Cap := lvl2Sorted.take 40
-  -- Depth 3 (compact): unary(top depth 2) + binary(top depth 2, depth 0).
-  -- Purely from opaque ops, this reaches 3-step algebraic compositions such as
-  -- `and(base_a, not(op(base_b)))` and `op(not(or(base_a, base_b)))`.
-  let bank3u := (lvl2Cap.take 24).foldl (fun acc t =>
-    D.unaryOps.foldl (fun a op =>
-      insertObs a (mkTerm s!"{op.name}({t.name})" (op.apply t.expr) (t.cost + op.cost))) acc) bank2
-  let bank3 := lvl2Cap.foldl (fun acc t1 =>
-    lvl0.foldl (fun a t2 =>
-      D.binaryOps.foldl (fun a2 op =>
-        insertObs a2 (mkTerm s!"{op.name}({t1.name},{t2.name})" (op.apply t1.expr t2.expr) (t1.cost + t2.cost + op.cost))) a) acc) bank3u
-  -- Sort by cost and keep up to `maxBank` distinct observational classes
-  let allTerms := (bank3.toList.map Prod.snd).toArray.qsort (fun a b => a.cost < b.cost)
-  allTerms.extract 0 (Nat.min maxBank allTerms.size)
-
-/-- Build the 32-bit target entity mask for latent `k` on sample `s`: bit `e`
-is set iff entity `e` had positive activation on latent `k`. -/
-def latentTargetMask {State Action : Type} (k : Nat) (s : NnSample State Action) : UInt32 :=
-  s.entityLatents.foldl (fun acc el =>
-    if el.latentIdx == k && el.activation > 0.0 && el.entityIdx < 32 then
-      acc ||| ((1 : UInt32) <<< el.entityIdx.toUInt32)
-    else acc) 0
 
 /-- Bitwise F1 alignment between two precomputed 32-bit mask arrays. -/
 def bitwiseF1Arrays (preds targets : Array UInt32) : Float :=
@@ -134,9 +85,90 @@ def bitwiseF1 {State Action MaskExpr : Type} [D : SymbolicMaskDomain State MaskE
     (samples : Array (NnSample State Action)) (targets : Array UInt32) (m : MaskExpr) : Float :=
   bitwiseF1Arrays (samples.map (fun s => D.evalMask m s.state)) targets
 
-/-- Rank sparse NN latents strictly by task importance across `trainSamples`:
-weighted sum of activations on high-advantage decision states plus safe/unsafe
-separation, with zero domain assumptions. -/
+/-- Maximum bitwise alignment of `probe` against any target mask array in
+`targetProbes` (used purely to guide the domain-agnostic beam). -/
+def maxTargetAlign (probe : Array UInt32) (targetProbes : Array (Array UInt32)) : Float :=
+  targetProbes.foldl (fun acc tgt => fmax acc (bitwiseF1Arrays probe tgt)) 0.0
+
+/-- Build a domain-agnostic observational-equivalence bank up to `maxDepth`
+(default 7) using a dual beam at each depth:
+- low-cost structural building blocks (ensuring complements, unions, shifts,
+  and intersections are never starved), AND
+- top expressions aligned with `targetProbes` (latent-guided beam search). -/
+def buildObsEquivBankGuided {State MaskExpr : Type} [D : SymbolicMaskDomain State MaskExpr]
+    (probeStates : Array State)
+    (targetProbes : Array (Array UInt32) := #[])
+    (maxDepth : Nat := 7)
+    (maxBank : Nat := 512) : Array (ObsTerm MaskExpr) :=
+  let mkTerm (name : String) (e : MaskExpr) (cost depth : Nat) : ObsTerm MaskExpr :=
+    let p := probeStates.map (D.evalMask e)
+    { name := name, expr := e, cost := cost, depth := depth, probe := p, sig := obsSignature p }
+  let bank0 : Std.HashMap UInt64 (ObsTerm MaskExpr) :=
+    D.baseMasks.foldl (fun acc b => insertObs acc (mkTerm b.name b.expr b.cost 0)) {}
+  let lvl0 := bank0.toList.map Prod.snd
+  let rec expand : Nat → Nat → Std.HashMap UInt64 (ObsTerm MaskExpr) → List (ObsTerm MaskExpr) →
+      Std.HashMap UInt64 (ObsTerm MaskExpr)
+    | 0, _, bank, _ => bank
+    | fuel + 1, curDepth, bank, frontier =>
+        if frontier.isEmpty then bank
+        else
+          let nextDepth := curDepth + 1
+          let allCur := (bank.toList.map Prod.snd).toArray
+          let cheapPool := (allCur.qsort (fun a b => a.cost < b.cost)).toList.take 40
+          -- Select dual beam from frontier: lowest-cost + highest latent-aligned
+          let frontArr := frontier.toArray
+          let byCost := (frontArr.qsort (fun a b => a.cost < b.cost)).toList.take 24
+          let byAlign :=
+            if targetProbes.isEmpty then []
+            else
+              let scored := frontArr.map (fun t => (t, maxTargetAlign t.probe targetProbes))
+              ((scored.qsort (fun a b => a.2 > b.2)).toList.take 20).map Prod.fst
+          let beam := (byCost ++ byAlign).foldl (fun (acc : List (ObsTerm MaskExpr)) t =>
+            if acc.any (fun prev => prev.sig == t.sig) then acc else acc ++ [t]) []
+          let bankU := beam.foldl (fun acc t =>
+            D.unaryOps.foldl (fun a op =>
+              insertObs a (mkTerm s!"{op.name}({t.name})" (op.apply t.expr) (t.cost + op.cost) nextDepth)) acc) bank
+          let binLeft := beam.take 24
+          let binRight := (lvl0 ++ cheapPool).foldl (fun (acc : List (ObsTerm MaskExpr)) t =>
+            if acc.any (fun prev => prev.sig == t.sig) then acc else acc ++ [t]) [] |>.take 40
+          let bankB := binLeft.foldl (fun acc t1 =>
+            binRight.foldl (fun a t2 =>
+              D.binaryOps.foldl (fun a2 op =>
+                insertObs a2 (mkTerm s!"{op.name}({t1.name},{t2.name})" (op.apply t1.expr t2.expr) (t1.cost + t2.cost + op.cost) nextDepth)) a) acc) bankU
+          -- Next frontier = newly discovered terms at `nextDepth`
+          let nextFront := (bankB.toList.map Prod.snd).filter (fun t => t.depth == nextDepth)
+          expand fuel nextDepth bankB nextFront
+  let finalBank := expand maxDepth 0 bank0 lvl0
+  let allArr := finalBank.toList.map Prod.snd |>.toArray
+  let byCostAll := (allArr.qsort (fun a b => a.cost < b.cost)).toList
+  if targetProbes.isEmpty || allArr.size <= maxBank then
+    (byCostAll.take maxBank).toArray
+  else
+    let half := maxBank / 2
+    let topCost := byCostAll.take half
+    let scored := allArr.map (fun t => (t, maxTargetAlign t.probe targetProbes))
+    let topAlign := ((scored.qsort (fun a b => a.2 > b.2)).toList.take maxBank).map Prod.fst
+    let merged := (topCost ++ topAlign).foldl (fun (acc : List (ObsTerm MaskExpr)) t =>
+      if acc.any (fun prev => prev.sig == t.sig) then acc else acc ++ [t]) []
+    (merged.take maxBank).toArray
+
+/-- Convenience unguided bank builder (used by expressivity checks). -/
+def buildObsEquivBank {State MaskExpr : Type} [D : SymbolicMaskDomain State MaskExpr]
+    (probeStates : Array State) (maxDepth : Nat := 7) (maxBank : Nat := 512) :
+    Array (ObsTerm MaskExpr) :=
+  buildObsEquivBankGuided (State := State) (MaskExpr := MaskExpr) probeStates #[] maxDepth maxBank
+
+/-- Build the 32-bit target entity mask for latent `k` on sample `s`: bit `e`
+is set iff entity `e` had positive activation on latent `k`. -/
+def latentTargetMask {State Action : Type} (k : Nat) (s : NnSample State Action) : UInt32 :=
+  s.entityLatents.foldl (fun acc el =>
+    if el.latentIdx == k && el.activation > 0.0 && el.entityIdx < 32 then
+      acc ||| ((1 : UInt32) <<< el.entityIdx.toUInt32)
+    else acc) 0
+
+/-- Rank sparse NN latents strictly by NN-only task importance across
+`trainSamples` (NN advantage weight + NN value-head `nnSafe` contrast, zero
+tablebase labels and zero domain assumptions). -/
 def rankTaskImportantLatents {State Action : Type}
     (trainSamples : Array (NnSample State Action)) (topN : Nat := 16) : List (Nat × Float) :=
   let stats := trainSamples.foldl (fun (acc : Std.HashMap Nat (Float × Float × Float)) s =>
@@ -145,8 +177,8 @@ def rankTaskImportantLatents {State Action : Type}
       if el.activation <= 0.0 then m
       else
         let (sumW, sumSafe, sumUnsafe) := m.getD el.latentIdx (0.0, 0.0, 0.0)
-        let dS := if s.targetSafe then el.activation else 0.0
-        let dU := if !s.targetSafe then el.activation else 0.0
+        let dS := if s.nnSafe then el.activation else 0.0
+        let dU := if !s.nnSafe then el.activation else 0.0
         m.insert el.latentIdx (sumW + w * el.activation, sumSafe + dS, sumUnsafe + dU)) acc) {}
   let scored := stats.toList.map fun (k, (sumW, sumS, sumU)) =>
     let contrast := Float.abs (sumS - sumU) / (sumS + sumU + 1.0)
@@ -155,8 +187,7 @@ def rankTaskImportantLatents {State Action : Type}
   sorted.take topN
 
 /-- Optional data-driven entity-support constant masks derived solely from
-which `entityIdx` bits fire for a latent `k` on `trainSamples` (only used when
-the domain supplies `constMask?`). -/
+which `entityIdx` bits fire for a latent `k` on `trainSamples`. -/
 def latentSupportMasks {State Action MaskExpr : Type} [D : SymbolicMaskDomain State MaskExpr]
     (trainSamples : Array (NnSample State Action)) (k : Nat) : List (String × MaskExpr × Nat) :=
   match D.constMask? with
@@ -189,21 +220,45 @@ def strideSubsample {α : Type} (arr : Array α) (maxCount : Nat) : Array α :=
       if i % step == 0 then some x else none
     (picked.take maxCount).toArray
 
-/-- Domain-agnostic per-latent concept grounding: decodes the top `topN`
-task-important sparse NN latents into the highest-F1 symbolic `MaskExpr`s from
-the observational-equivalence bank (plus optional domain support masks), and
-measures exact grounding F1 on BOTH `trainSamples` and disjoint `heldOutSamples`. -/
+/-- Baseline A: maximum bitwise F1 over every depth-0 `baseMask` and every
+pairwise union (`b1 ||| b2`) of `baseMasks` on `evalSamples` (purely domain-agnostic
+trivial occupancy baseline). -/
+def trivialBaselineF1 {State Action MaskExpr : Type} [D : SymbolicMaskDomain State MaskExpr]
+    (evalSamples : Array (NnSample State Action)) (targets : Array UInt32) : Float :=
+  let baseEvals : List (Array UInt32) :=
+    D.baseMasks.map fun b => evalSamples.map (fun s => D.evalMask b.expr s.state)
+  let unionEvals : List (Array UInt32) :=
+    baseEvals.flatMap fun e1 =>
+      baseEvals.map fun e2 =>
+        (e1.toList.zip e2.toList).map (fun (a, b) => a ||| b) |>.toArray
+  (baseEvals ++ unionEvals).foldl (fun best preds => fmax best (bitwiseF1Arrays preds targets)) 0.0
+
+/-- Domain-agnostic per-latent concept grounding:
+- Grounds on decision-turn (`isDecisionState == true`) training samples to avoid
+  side-to-move coordinate-rotation polarity flips.
+- Uses latent-guided observational-equivalence beam enumeration up to depth 7.
+- Computes Baseline A (`trivialBaselineF1`) and net lift (`f1LiftVsTrivial`) on
+  disjoint decision-turn held-out samples, plus `mixedTurnF1` across all held-out
+  samples for direct comparison. -/
 def groundTopLatents {State Action MaskExpr : Type} [D : SymbolicMaskDomain State MaskExpr]
     (trainSamples heldOutSamples : Array (NnSample State Action))
-    (topN : Nat := 14) : List (GroundedConcept MaskExpr) :=
-  if trainSamples.isEmpty then []
+    (topN : Nat := 16) : List (GroundedConcept MaskExpr) :=
+  let decTrain := trainSamples.filter (·.isDecisionState)
+  let effTrain := if decTrain.isEmpty then trainSamples else decTrain
+  let decHeld  := heldOutSamples.filter (·.isDecisionState)
+  let effHeld  := if decHeld.isEmpty then heldOutSamples else decHeld
+  if effTrain.isEmpty then []
   else
-    let probeStates : Array State := (strideSubsample trainSamples 64).map (·.state)
-    let bank := buildObsEquivBank (State := State) (MaskExpr := MaskExpr) probeStates 384
-    let fitSamples : Array (NnSample State Action) := strideSubsample trainSamples 160
+    let probeSamples := strideSubsample effTrain 48
+    let probeStates : Array State := probeSamples.map (·.state)
+    let topLatents := rankTaskImportantLatents effTrain topN
+    let targetProbes : Array (Array UInt32) :=
+      (topLatents.take 8).toArray.map fun (k, _) => probeSamples.map (latentTargetMask k)
+    let bank := buildObsEquivBankGuided (State := State) (MaskExpr := MaskExpr)
+      probeStates targetProbes 7 448
+    let fitSamples : Array (NnSample State Action) := strideSubsample effTrain 160
     let bankFit : Array (ObsTerm MaskExpr × Array UInt32) :=
       bank.map fun t => (t, fitSamples.map (fun s => D.evalMask t.expr s.state))
-    let topLatents := rankTaskImportantLatents trainSamples topN
     let grounded := topLatents.filterMap fun (k, tScore) =>
       let trainTgts := fitSamples.map (latentTargetMask k)
       let hasAnyBit := trainTgts.any (· != 0)
@@ -212,14 +267,14 @@ def groundTopLatents {State Action MaskExpr : Type} [D : SymbolicMaskDomain Stat
         let supp := latentSupportMasks (State := State) (Action := Action) (MaskExpr := MaskExpr) fitSamples k
         let bestBank := bankFit.foldl (fun (best : Option (String × MaskExpr × Nat × Float × Bool)) (t, preds) =>
           let f1 := bitwiseF1Arrays preds trainTgts
-          let adj := f1 - 0.005 * Float.ofNat t.cost
+          let adj := f1 - 0.004 * Float.ofNat t.cost
           match best with
           | none => some (t.name, t.expr, t.cost, adj, false)
           | some (_, _, _, bAdj, _) =>
               if adj > bAdj then some (t.name, t.expr, t.cost, adj, false) else best) none
         let bestAll := supp.foldl (fun best (nm, me, cst) =>
           let f1 := bitwiseF1 fitSamples trainTgts me
-          let adj := f1 - 0.005 * Float.ofNat cst
+          let adj := f1 - 0.004 * Float.ofNat cst
           match best with
           | none => some (nm, me, cst, adj, true)
           | some (_, _, _, bAdj, _) =>
@@ -228,20 +283,26 @@ def groundTopLatents {State Action MaskExpr : Type} [D : SymbolicMaskDomain Stat
         | none => none
         | some (nm, me, cst, _, isC) =>
             let trF1 := bitwiseF1 fitSamples trainTgts me
-            let hoTgts := heldOutSamples.map (latentTargetMask k)
-            let hoF1 :=
-              if heldOutSamples.isEmpty then trF1
-              else bitwiseF1 heldOutSamples hoTgts me
+            let hoEval := if effHeld.isEmpty then fitSamples else effHeld
+            let hoTgts := hoEval.map (latentTargetMask k)
+            let hoF1 := bitwiseF1 hoEval hoTgts me
+            let trivF1 := trivialBaselineF1 (MaskExpr := MaskExpr) hoEval hoTgts
+            let liftF1 := hoF1 - trivF1
+            let mxEval := if heldOutSamples.isEmpty then hoEval else heldOutSamples
+            let mxTgts := mxEval.map (latentTargetMask k)
+            let mxF1 := bitwiseF1 mxEval mxTgts me
             some
-              { latentIdx := k
-              , name      := nm
-              , expr      := me
-              , cost      := cst
-              , trainF1   := trF1
-              , heldOutF1 := hoF1
-              , taskScore := tScore
-              , isConst   := isC }
-    -- Deduplicate grounded expressions keeping highest taskScore
+              { latentIdx         := k
+              , name              := nm
+              , expr              := me
+              , cost              := cst
+              , trainF1           := trF1
+              , heldOutF1         := hoF1
+              , mixedTurnF1       := mxF1
+              , trivialBaselineF1 := trivF1
+              , f1LiftVsTrivial   := liftF1
+              , taskScore         := tScore
+              , isConst           := isC }
     grounded.foldl (fun acc g =>
       if acc.any (fun prev => D.beqMask prev.expr g.expr) then acc
       else acc ++ [g]) []

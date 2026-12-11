@@ -49,6 +49,13 @@ def main (args : List String) : IO UInt32 := do
           IO.FS.writeFile outPath (outJson.pretty ++ "\n")
           IO.println s!"synth_cli --dagger-rollout: wrote {boards.size} boards to {outPath}"
           pure 0
+  | ["--check-expressivity"] =>
+      IO.println (runExpressivityCheck.pretty)
+      pure 0
+  | ["--check-expressivity", outPath] =>
+      IO.FS.writeFile outPath (runExpressivityCheck.pretty ++ "\n")
+      IO.println s!"synth_cli --check-expressivity: wrote {outPath}"
+      pure 0
   | ["--eval-check", inPath, outPath] =>
       let txt ← IO.FS.readFile inPath
       match Lean.Json.parse txt >>= decodeEvalCheckRequest with
@@ -60,5 +67,5 @@ def main (args : List String) : IO UInt32 := do
           IO.FS.writeFile outPath (outJson.compress ++ "\n")
           pure 0
   | _ =>
-      IO.eprintln "usage: synth_cli (--self-test | --distill <in.json> <out.json> | --dagger-rollout <in.json> <out.json> | --eval-check <in.json> <out.json>)"
+      IO.eprintln "usage: synth_cli (--self-test | --check-expressivity [out.json] | --distill <in.json> <out.json> | --dagger-rollout <in.json> <out.json> | --eval-check <in.json> <out.json>)"
       pure 2

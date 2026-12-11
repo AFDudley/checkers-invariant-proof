@@ -4,19 +4,20 @@ import GenericSFE.Grounding
 /-!
 # `GenericSFE.Compose`
 
-Completely domain-agnostic **invariant & VIPER policy composer** built purely
-over the grounded concepts `{e_k}` produced by `GenericSFE.Grounding` and the
-opaque typeclasses in `GenericSFE.Algebra`.
+Completely domain-agnostic **tablebase-blind invariant & VIPER policy composer**
+built purely over grounded concepts `{e_k}` and `NnSample` (NN-only signals).
 
 Key properties enforced by construction:
-- **Zero tautologies:** Any lifted predicate that evaluates identically (`all true`
-  or `all false`) on the training split is rejected before scoring.
-- **Gain-ranked VIPER splitting:** Policy `ite` splits evaluate ALL candidate
-  grounded predicates by actual advantage-weighted Q-loss reduction (never
-  truncating by raw heuristic weight), up to configurable `maxDepth` (default 4).
-- **Honest held-out reporting:** Every synthesized invariant and policy is
-  evaluated on a disjoint `heldOut` split, reporting BOTH symbolic and NN
-  blunder rates side by side.
+- **Tablebase-blind synthesis:** `synthesizeInvariant` and `synthesizePolicy`
+  accept ONLY `NnSample` (which carries `nnSafe` from the NN value head and
+  `Q_NN`, never oracle labels). Ground-truth `EvalTruth` is accepted ONLY by
+  post-hoc evaluation functions (`evaluateInvariantOnTruth`,
+  `evaluatePolicyOnTruth`).
+- **Zero tautologies:** Any lifted predicate constant on the training split is
+  rejected before scoring.
+- **Gain-ranked VIPER splitting:** Policy `ite` splits evaluate candidate
+  grounded predicates by actual advantage-weighted Q-loss reduction up to
+  `maxDepth` (default 4).
 -/
 
 namespace GenericSFE
@@ -34,8 +35,8 @@ structure InvariantMetrics where
   safetyRecall      : Float
 deriving Repr, Inhabited
 
-/-- Domain-agnostic policy fidelity & blunder metrics (measured separately on
-train and disjoint held-out splits). -/
+/-- Domain-agnostic policy fidelity & blunder metrics (measured post-hoc against
+`EvalTruth`). -/
 structure PolicyEvalMetrics where
   evaluatedStates        : Nat
   legalCount             : Nat
@@ -63,14 +64,14 @@ def actionQ {State Action : Type} (beqA : Action → Action → Bool)
   | some a => a.qVal
   | none => s.actions.foldl (fun acc a => fmin acc a.qVal) (-1.0)
 
-def actionIsSafe {State Action : Type} (beqA : Action → Action → Bool)
-    (s : NnSample State Action) (act : Action) : Bool :=
-  match s.actions.find? (fun a => beqA a.action act) with
-  | some a => a.isSafe
+def truthActionSafe {Action : Type} (beqA : Action → Action → Bool)
+    (t : EvalTruth Action) (act : Action) : Bool :=
+  match t.actionOracleSafe.find? (fun p => beqA p.1 act) with
+  | some p => p.2
   | none => false
 
 /-- Lift all grounded concept masks into non-tautological candidate predicates
-(`PredExpr`), filtering out any predicate that is constant on `trainSamples`. -/
+(`PredExpr`), filtering out any predicate constant on `trainSamples`. -/
 def liftNonTautologicalPreds {State Action MaskExpr PredExpr : Type}
     [P : SymbolicPredDomain State MaskExpr PredExpr]
     (trainSamples : Array (NnSample State Action))
@@ -84,24 +85,30 @@ def liftNonTautologicalPreds {State Action MaskExpr PredExpr : Type}
     tCnt > 0 && tCnt < trainSamples.size
   if nonTaut.isEmpty then dedup else nonTaut
 
-/-- Evaluate an invariant predicate `pred` on `samples`, given opaque
-`successors` and `samePartition` callbacks from the domain. -/
-def evaluateInvariant {State Action MaskExpr PredExpr : Type}
+/-- Internal invariant scoring helper parameterized by an explicit boolean
+safety label function `labelFn`. -/
+def evaluateInvariantWith {State α MaskExpr PredExpr : Type}
     [P : SymbolicPredDomain State MaskExpr PredExpr]
     (successors : State → List State)
     (samePartition : State → Bool)
-    (samples : Array (NnSample State Action))
+    (getState : α → State)
+    (isDecision : α → Bool)
+    (isSafeLabel : α → Bool)
+    (items : Array α)
     (pred : PredExpr) : InvariantMetrics :=
-  let stats := samples.foldl (fun (acc : Nat × Nat × Nat × Nat × Nat × Nat × Nat × Nat) s =>
+  let stats := items.foldl (fun (acc : Nat × Nat × Nat × Nat × Nat × Nat × Nat × Nat) x =>
     let (inI, totEx, extEx, lkEx, dEval, dInI, dSafeInI, dSafeTot) := acc
-    let hold := P.evalPred pred s.state
-    let dEval' := if s.isDecisionState then dEval + 1 else dEval
-    let dSafeTot' := if s.isDecisionState && s.targetSafe then dSafeTot + 1 else dSafeTot
-    let dInI' := if s.isDecisionState && hold then dInI + 1 else dInI
-    let dSafeInI' := if s.isDecisionState && hold && s.targetSafe then dSafeInI + 1 else dSafeInI
+    let st := getState x
+    let dec := isDecision x
+    let safe := isSafeLabel x
+    let hold := P.evalPred pred st
+    let dEval' := if dec then dEval + 1 else dEval
+    let dSafeTot' := if dec && safe then dSafeTot + 1 else dSafeTot
+    let dInI' := if dec && hold then dInI + 1 else dInI
+    let dSafeInI' := if dec && hold && safe then dSafeInI + 1 else dSafeInI
     if !hold then (inI, totEx, extEx, lkEx, dEval', dInI', dSafeInI', dSafeTot')
     else
-      let succs := successors s.state
+      let succs := successors st
       let (tE, eE, lE) := succs.foldl (fun (t, e, l) nxt =>
         if !samePartition nxt then (t + 1, e + 1, l)
         else if P.evalPred pred nxt then (t + 1, e, l)
@@ -128,12 +135,34 @@ def evaluateInvariant {State Action MaskExpr PredExpr : Type}
   , safetyPrecision   := prec
   , safetyRecall      := rec_ }
 
+/-- Evaluate an invariant predicate against NN-only `nnSafe` (used during
+tablebase-blind synthesis). -/
+def evaluateInvariantNn {State Action MaskExpr PredExpr : Type}
+    [P : SymbolicPredDomain State MaskExpr PredExpr]
+    (successors : State → List State)
+    (samePartition : State → Bool)
+    (samples : Array (NnSample State Action))
+    (pred : PredExpr) : InvariantMetrics :=
+  evaluateInvariantWith (MaskExpr := MaskExpr) successors samePartition
+    (·.state) (·.isDecisionState) (·.nnSafe) samples pred
+
+/-- Post-hoc evaluation of a synthesized invariant predicate against ground-truth
+oracle `EvalTruth` (never called during synthesis). -/
+def evaluateInvariantOnTruth {State Action MaskExpr PredExpr : Type}
+    [P : SymbolicPredDomain State MaskExpr PredExpr]
+    (successors : State → List State)
+    (samePartition : State → Bool)
+    (items : Array (NnSample State Action × EvalTruth Action))
+    (pred : PredExpr) : InvariantMetrics :=
+  evaluateInvariantWith (MaskExpr := MaskExpr) successors samePartition
+    (fun p => p.1.state) (fun p => p.1.isDecisionState) (fun p => p.2.oracleSafe) items pred
+
 def invariantScore (m : InvariantMetrics) : Float :=
   if m.decisionInInv == 0 then -1e9
   else 3.5 * m.safetyPrecision - 1.5 * m.leakageFraction + 0.7 * m.safetyRecall
 
-/-- Synthesize the highest-scoring non-tautological invariant `PredExpr`
-(single lifted grounded concept or pairwise conjunction) on `trainSamples`. -/
+/-- Tablebase-blind invariant synthesis: selects the highest-scoring
+non-tautological `PredExpr` using ONLY `NnSample.nnSafe` (never `EvalTruth`). -/
 def synthesizeInvariant {State Action MaskExpr PredExpr : Type}
     [P : SymbolicPredDomain State MaskExpr PredExpr]
     (successors : State → List State)
@@ -141,7 +170,7 @@ def synthesizeInvariant {State Action MaskExpr PredExpr : Type}
     (trainSamples : Array (NnSample State Action))
     (preds : List (String × PredExpr)) : PredExpr × InvariantMetrics :=
   let scoredSingles := preds.map fun (_, pe) =>
-    let m := evaluateInvariant (MaskExpr := MaskExpr) successors samePartition trainSamples pe
+    let m := evaluateInvariantNn (MaskExpr := MaskExpr) successors samePartition trainSamples pe
     (pe, m, invariantScore m)
   let sortedSingles := (scoredSingles.toArray.qsort (fun a b => a.2.2 > b.2.2)).toList
   let topPool := sortedSingles.take 10
@@ -150,17 +179,17 @@ def synthesizeInvariant {State Action MaskExpr PredExpr : Type}
       if P.beqPred p1 p2 then none
       else
         let conj := P.combineAnd p1 p2
-        let m := evaluateInvariant (MaskExpr := MaskExpr) successors samePartition trainSamples conj
+        let m := evaluateInvariantNn (MaskExpr := MaskExpr) successors samePartition trainSamples conj
         if m.decisionInInv == 0 then none
         else some (conj, m, invariantScore m - 0.01)
   match ((sortedSingles ++ pairs).toArray.qsort (fun a b => a.2.2 > b.2.2)).toList with
   | (bestP, bestM, _) :: _ =>
       if bestM.decisionInInv > 0 then (bestP, bestM)
-      else (P.defaultPred, evaluateInvariant (MaskExpr := MaskExpr) successors samePartition trainSamples P.defaultPred)
+      else (P.defaultPred, evaluateInvariantNn (MaskExpr := MaskExpr) successors samePartition trainSamples P.defaultPred)
   | [] =>
-      (P.defaultPred, evaluateInvariant (MaskExpr := MaskExpr) successors samePartition trainSamples P.defaultPred)
+      (P.defaultPred, evaluateInvariantNn (MaskExpr := MaskExpr) successors samePartition trainSamples P.defaultPred)
 
-/-- VIPER advantage-weighted Q-loss of a symbolic policy over `samples`. -/
+/-- VIPER advantage-weighted Q-loss of a symbolic policy over NN-only `samples`. -/
 def viperLoss {State Action MaskExpr PredExpr PolicyExpr : Type}
     [D : SymbolicPolicyDomain State Action MaskExpr PredExpr PolicyExpr]
     (samples : Array (NnSample State Action)) (pi : PolicyExpr) : Float :=
@@ -193,7 +222,7 @@ def bestLeaf {State Action MaskExpr PredExpr PolicyExpr : Type}
 
 /-- Pure recursive VIPER policy tree builder (fuel-bounded by `depth`),
 evaluating ALL candidate grounded predicates by actual weighted Q-loss
-reduction rather than raw heuristic weights. -/
+reduction. -/
 def buildViperPolicyAux {State Action MaskExpr PredExpr PolicyExpr : Type}
     [P : SymbolicPredDomain State MaskExpr PredExpr]
     [D : SymbolicPolicyDomain State Action MaskExpr PredExpr PolicyExpr]
@@ -223,10 +252,8 @@ def buildViperPolicyAux {State Action MaskExpr PredExpr PolicyExpr : Type}
             if D.beqPolicy thenPi elsePi then thenPi
             else D.mkIte bestPred thenPi elsePi
 
-/-- Domain-agnostic VIPER policy synthesis strictly over grounded concepts:
-builds candidate leaves from `baseLeaves` + `maskLeaves` applied ONLY to the
-grounded transcoder masks `{e_k}`, and splits by actual Q-loss reduction up to
-`maxDepth`. -/
+/-- Tablebase-blind VIPER policy synthesis strictly over grounded concepts and
+NN-only `NnSample`s. -/
 def synthesizePolicy {State Action MaskExpr PredExpr PolicyExpr : Type}
     [P : SymbolicPredDomain State MaskExpr PredExpr]
     [D : SymbolicPolicyDomain State Action MaskExpr PredExpr PolicyExpr]
@@ -246,18 +273,17 @@ def synthesizePolicy {State Action MaskExpr PredExpr PolicyExpr : Type}
     let splitPreds := (preds.map Prod.snd).take 48
     buildViperPolicyAux (MaskExpr := MaskExpr) leaves splitPreds maxDepth decSamples
 
-/-- Honest evaluation of both the synthesized symbolic policy AND the NN's own
-`topAction` on `samples` (measuring legality, exact top-action agreement,
-VIPER weighted Q-agreement, and true blunder rates on all & tactical states). -/
-def evaluatePolicyMetrics {State Action MaskExpr PredExpr PolicyExpr : Type}
+/-- Honest post-hoc evaluation of both the synthesized symbolic policy AND the
+NN's own `topAction` against ground-truth `EvalTruth`. -/
+def evaluatePolicyOnTruth {State Action MaskExpr PredExpr PolicyExpr : Type}
     [D : SymbolicPolicyDomain State Action MaskExpr PredExpr PolicyExpr]
-    (samples : Array (NnSample State Action))
+    (items : Array (NnSample State Action × EvalTruth Action))
     (pi : PolicyExpr) : PolicyEvalMetrics :=
-  let dec := samples.filter (fun s => s.isDecisionState && s.targetSafe)
-  let evalSet := if dec.isEmpty then samples.filter (·.isDecisionState) else dec
+  let dec := items.filter (fun p => p.1.isDecisionState && p.2.oracleSafe)
+  let evalSet := if dec.isEmpty then items.filter (fun p => p.1.isDecisionState) else dec
   let init : Nat × Nat × Nat × Nat × Float × Float × Nat × Nat × Nat × Nat × Nat :=
     (0, 0, 0, 0, 0.0, 0.0, 0, 0, 0, 0, 0)
-  let stats := evalSet.foldl (fun acc s =>
+  let stats := evalSet.foldl (fun acc (s, tr) =>
     let (tot, leg, agTot, agHit, wTot, wOk, sBlun, nBlun, tact, sTactBlun, nTactBlun) := acc
     let act := D.evalPolicy pi s.state
     let isLeg := D.isLegalAction s.state act
@@ -269,13 +295,13 @@ def evaluatePolicyMetrics {State Action MaskExpr PredExpr PolicyExpr : Type}
     let w := viperWeight s
     let qGap := fmax 0.0 (bestQ s - actionQ D.beqAction s act)
     let wOk' := if isLeg && qGap <= 0.15 then wOk + w else wOk
-    let hasSafe := s.actions.any (·.isSafe)
-    let hasUnsafe := s.actions.any (fun a => !a.isSafe)
+    let hasSafe := tr.actionOracleSafe.any (·.2)
+    let hasUnsafe := tr.actionOracleSafe.any (fun p => !p.2)
     let isTact := hasSafe && hasUnsafe
-    let symBlun := hasSafe && (!isLeg || !actionIsSafe D.beqAction s act)
+    let symBlun := hasSafe && (!isLeg || !truthActionSafe D.beqAction tr act)
     let nnBlun :=
       match s.topAction with
-      | some topA => hasSafe && !actionIsSafe D.beqAction s topA
+      | some topA => hasSafe && !truthActionSafe D.beqAction tr topA
       | none => false
     ( tot + 1
     , leg'
