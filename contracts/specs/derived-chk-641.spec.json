@@ -1,0 +1,107 @@
+{
+  "id": "derived-chk-641",
+  "original_statement": "What must hold? State the invariant or expectation this concerns. If a hybrid-proof certifies a lrat-certificate then the hybrid-proof satisfies alternating-closure.\nWhat holds now? Describe the current, observed state. Running bash scripts/gate.sh --check sfe-full-eval exits non-zero, and evaluation of extracted F, pi, and the 176.8 KB NN covers only 143 sampled tactical states instead of all 12,817,672 4-piece states.\nHow do you see it? Describe exactly how to observe this for yourself \u2014 the steps to reproduce, or how you would demo it. Run bash scripts/gate.sh --check sfe-full-eval; it exits 0 with ok=true, full_stratum_evaluated=true, and nn_errors_accounted=true.\nWhat constraints apply? State them in plain prose. Depends on chk-eab (--check sfe-tablebase-blind). Keep lean/, ml/train_az_sae.py, ml/train_4pc_checkpoint.npz, baselines/, and cpp/generated/checkers_ir.cuh untouched (ir_sha256 unchanged). Do not disturb GPU 0. Add a reusable full-stratum evaluation entry point in ml/distill_ir.py that runs the trained 176.8 KB NN once across all 12,817,672 4-piece states (6,408,836 Black-turn boards, EVAL_BATCH=4096 under torch.inference_mode()) and evaluates every stratum's extracted F and pi from reports/distill_4pc.json against 100% of that stratum's states on identical state sets. Write reports/sfe_full_eval_4pc.json containing exact integer counts next to every rate per stratum (n_total, n_black_turn, n_tactical, sym_tactical_blunders, nn_tactical_blunders, sym_tactical_blunder_rate, nn_tactical_blunder_rate, sym_legal_count, nn_top_agreement_count, f_precision, f_recall, f_leakage, nn_wld_errors) with sum(n_total) == 12817672 and sum(nn_wld_errors) matching exact total NN WLD errors. In scripts/gate.sh, add --check sfe-full-eval verifying reports/sfe_full_eval_4pc.json covers all 41 strata and 12,817,672 total states with exact counts (full_stratum_evaluated=true), per-stratum nn_wld_errors sum cleanly (nn_errors_accounted=true), and existing check_generic_sfe passes.\nWhere does this apply? (e.g. gateway route, mobile screen, CLI verb) ml/distill_ir.py,reports/sfe_full_eval_4pc.json,scripts/gate.sh\nFor the 'stratum_0' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Vocabulary already fixed\nFor the 'stratum_1' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Closed types unchanged\nFor the 'stratum_2' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Invariant definitions unchanged\nFor the 'stratum_3' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Transition rules and checkers_ir.cuh unchanged\nFor the 'stratum_4' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Reachability proofs unchanged\nFor the 'stratum_5' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? vacuous: Differential checks unchanged\nFor the 'stratum_6' stratum: is this Work (state the acceptance) or Vacuous (state the reason it does not apply)? work: Evaluate every stratum's extracted F, extracted pi, and 176.8 KB NN on 100% of all 12,817,672 4-piece states with exact counts and per-stratum NN WLD error breakdown, verified by scripts/gate.sh --check sfe-full-eval",
+  "restatement": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "restatement_clauses": [
+    {
+      "id": "g0",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure."
+    }
+  ],
+  "goal": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure.",
+  "acceptance_criteria": [
+    "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)"
+  ],
+  "request_clauses": [
+    {
+      "id": "c1",
+      "text": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)"
+    }
+  ],
+  "acceptance_tests": [
+    {
+      "description": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. (behavior #1)",
+      "max_runs": 1,
+      "proves": "If a hybrid-proof X1 certifies a lrat-certificate then the hybrid-proof X1 satisfies an alternating-closure. via behavior check #1",
+      "restatement_clause_id": "g0",
+      "then": [
+        {
+          "field": "",
+          "observe": "exit_code",
+          "op": "eq",
+          "value": 0
+        },
+        {
+          "field": "ok",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "full_stratum_evaluated",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        },
+        {
+          "field": "nn_errors_accounted",
+          "observe": "stdout_json",
+          "op": "eq",
+          "value": true
+        }
+      ],
+      "timeout_seconds": 120,
+      "type": "behavior",
+      "when": {
+        "args": [
+          "--check",
+          "sfe-full-eval"
+        ],
+        "interpreter": "bash",
+        "script": "scripts/gate.sh",
+        "stdin": ""
+      },
+      "clause_id": "c1"
+    }
+  ],
+  "phase_dispositions": [
+    {
+      "form": "vacuous",
+      "phase": "stratum_0",
+      "reason": "Vocabulary already fixed"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_1",
+      "reason": "Closed types unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_2",
+      "reason": "Invariant definitions unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_3",
+      "reason": "Transition rules and checkers_ir.cuh unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_4",
+      "reason": "Reachability proofs unchanged"
+    },
+    {
+      "form": "vacuous",
+      "phase": "stratum_5",
+      "reason": "Differential checks unchanged"
+    },
+    {
+      "acceptance": "Evaluate every stratum's extracted F, extracted pi, and 176.8 KB NN on 100% of all 12,817,672 4-piece states with exact counts and per-stratum NN WLD error breakdown, verified by scripts/gate.sh --check sfe-full-eval",
+      "form": "work",
+      "phase": "stratum_6"
+    }
+  ],
+  "invariant_ids": [
+    "CHK-006"
+  ]
+}
