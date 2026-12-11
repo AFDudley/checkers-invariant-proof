@@ -4,6 +4,8 @@
   "policy_combinators_supported": true,
   "relational_atoms_enabled": true,
   "nn_distill_sourced": true,
+  "distill_report_sha256": "b31d8e6027b33cff2d41e9fe1f34a3a9ca439668241e9dee1e712008a2c6d178",
+  "checkpoint_sha256": "aea035b3ebef652e702aa2f4cf55e99b0ed73e23270d21402d19353773910462",
   "states_checked": 12817672,
   "boards_checked": 6408836,
   "candidates_evaluated": 41,

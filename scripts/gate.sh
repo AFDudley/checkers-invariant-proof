@@ -2183,6 +2183,30 @@ elif target == "hyp-selfcheck":
         run_against_fixture("hyp_cegar_bad_witness", lambda t: _build_hyp_cegar_bad_witness(t, ir_sha=ir_sha), check_hyp_cegar)
         run_against_fixture("hyp_disk_estimated_bytes", _build_hyp_disk_estimated, check_hyp_disk)
         run_against_fixture("hyp_disk_partial_coverage", _build_hyp_disk_partial_coverage, check_hyp_disk)
+elif target == "cheese-cegar-atoms":
+    script = root / "scripts" / "gate_checks" / "cheese_cegar_atoms.py"
+    if not script.exists():
+        fail("cheese_cegar_atoms_script_exists", f"missing {script}")
+    else:
+        proc = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, cwd=root)
+        lines = [ln for ln in proc.stdout.splitlines() if ln.strip()]
+        result = None
+        if lines:
+            try:
+                result = json.loads(lines[-1])
+            except Exception as e:
+                fail("cheese_cegar_atoms_json", f"invalid JSON from {script}: {e}; stdout={proc.stdout[-400:]}")
+        if result is None and not lines:
+            fail("cheese_cegar_atoms_output", f"{script} produced no stdout; stderr={proc.stderr[-400:]}")
+        elif result is not None:
+            if not isinstance(result, dict) or not isinstance(result.get("ok"), bool):
+                fail("cheese_cegar_atoms_shape", f"{script} stdout_json missing boolean 'ok' field: {result!r}")
+            else:
+                surfaced.update(result)
+                if result["ok"]:
+                    pass_("cheese_cegar_atoms_ran", f"{script} ok=True")
+                else:
+                    fail("cheese_cegar_atoms_ran", f"{script} ok=False: {result.get('problems')}")
 elif target:
     module_name = target.replace("-", "_")
     module_path = root / "scripts" / "gate_checks" / f"{module_name}.py"

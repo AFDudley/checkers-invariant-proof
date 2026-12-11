@@ -45,9 +45,13 @@ boards (`exit_boundary_states_examined >= boards_in_F_final` always).
 Writes `reports/cegar_4pc.json`'s `pareto_frontier` — the non-dominated
 `(proof_size, fortress_coverage)` points across all 8 P10 candidates, plus
 `relational_atoms_enabled` (the CEGIS atom library's relational `diagRay`
-long-diagonal-reach, `popcountOdd` opposition-parity, and 2-hop 3-body
-`(attacker, victim, landing)` capture-threat atom families, every one
-cross-checked scalar vs. vectorized — see `build_stratum_atoms`) and
+long-diagonal-reach and `popcountOdd` opposition-parity atom families
+**actually selected** during this run's CEGIS refinement -- never a static
+existence check against the atom library -- cross-checked scalar vs.
+vectorized; CEGAR-refinement atoms are otherwise derived strictly from this
+candidate's own distilled `grounded_concepts`, never a hand-authored
+board-geometry region/rank/col/corner table or per-square exclusion -- see
+`build_stratum_atoms`) and
 `nn_distill_sourced` (echoing `reports/distill_4pc.json`'s own
 `nn_policy_distilled`, asserted true at load time). The gate
 `bash scripts/gate.sh --check p11` exits 0 with `ok=true` once the two

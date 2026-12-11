@@ -34,9 +34,10 @@ Pipeline:
      counterexample, never a value to paper over with a side-channel
      exclusion array.
   3. On every such counterexample, attempt a GENUINE AST refinement:
-     search a real atom library (`build_safety_atoms`, material/region/
-     adjacency predicates over the FULL board space, never a small
-     sampled corpus) for a clause whose conjunction excludes at least one
+     search a real atom library (`build_stratum_atoms`, GenericSFE
+     grounded-concept/adjacency predicates over the FULL board space, never a
+     hand-authored board-geometry exclusion table or a small sampled corpus)
+     for a clause whose conjunction excludes at least one
      surviving counterexample while excluding ZERO currently-safe board
      anywhere in the full board space (checked exactly, not approximately);
      if found, the candidate's own `F := andE(F, notE(clause))` AST is
@@ -82,8 +83,9 @@ Pipeline:
      closed witness it serializes.
   6. Writes `reports/cegar_4pc.json` (per-candidate diagnostics plus the
      non-dominated closed-candidate Pareto frontier, `relational_atoms_enabled`
-     confirming the relational `diagRay`/`popcountOdd`/2-hop-3-body
-     capture-threat atom families actually fired this run, and
+     confirming the relational `diagRay`/`popcountOdd` atom families actually
+     fired this run -- tracked from the atoms CEGIS actually selected, never a
+     static existence check against the atom library -- and
      `nn_distill_sourced` echoing the loaded `reports/distill_4pc.json`'s own
      `nn_policy_distilled`, asserted true at load time -- never a synthetic
      or placeholder distillation report) and `reports/witness_4pc.json` (the
@@ -95,6 +97,7 @@ Pipeline:
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import struct
 import subprocess
@@ -474,23 +477,6 @@ def ast_size(node: dict) -> int:
 # speed, 100% identical to full-board evaluation).
 # ---------------------------------------------------------------------------
 
-RANK_MASKS = [np.uint32(0xF << (4 * r)) for r in range(8)]
-COL_MASKS = [np.uint32(0x11111111 << c) for c in range(4)]
-_RIM = np.uint32((int(RANK_MASKS[0]) | int(RANK_MASKS[7]) | int(COL_MASKS[0]) | int(COL_MASKS[3])) & 0xFFFFFFFF)
-_DC_A = np.uint32((1 << 0) | (1 << 4))
-_DC_B = np.uint32((1 << 27) | (1 << 31))
-_DOUBLE_CORNER = np.uint32(int(_DC_A) | int(_DC_B))
-_CENTER = np.uint32((~int(_RIM)) & 0xFFFFFFFF)
-REGIONS = {
-    "rim": _RIM,
-    "doubleCorner": _DOUBLE_CORNER,
-    "dcA": _DC_A,
-    "dcB": _DC_B,
-    "center": _CENTER,
-    **{f"rank{r}": RANK_MASKS[r] for r in range(8)},
-    **{f"col{c}": COL_MASKS[c] for c in range(4)},
-}
-
 _BLACK, _WHITE, _KINGS = {"node": "blackMask"}, {"node": "whiteMask"}, {"node": "kingsMask"}
 _BLACK_KINGS = {"node": "and", "l": _BLACK, "r": _KINGS}
 _BLACK_MEN = {"node": "and", "l": _BLACK, "r": {"node": "not", "e": _KINGS}}
@@ -533,26 +519,22 @@ def _popcount_at_most(bound: int, mask: dict) -> dict:
     return {"node": "popcountAtMost", "bound": bound, "e": mask}
 
 
-def build_stratum_atoms(bm: np.ndarray, wm: np.ndarray, kg: np.ndarray
+def build_stratum_atoms(bm: np.ndarray, wm: np.ndarray, kg: np.ndarray,
+                        grounded_concepts: list[dict] | None = None
                         ) -> list[tuple[str, np.ndarray, dict]]:
     """Builds the real `CheckersCore.BitboardExpr` atom library directly over
-    an active slice `(bm, wm, kg)`: region masks (`rim`, `dcA`, `dcB`,
-    `doubleCorner`, `center`, `rank0..7`, `col0..3`), piece planes, diagonal
-    adjacency, exact 1-ply jump-threat predicates (`shift`-composed),
-    per-square occupancy predicates, relational `diagRay` long-diagonal
-    reach (`CheckersCore.Invariant`'s 7-step `Diagonal.rayOr` sliding
-    union), `popcountOdd` opposition-parity predicates, and 2-hop 3-body
-    `(attacker, victim, landing)` capture-threat predicates built from the
-    `adjacent` constructor -- the same geometry `lean/CheckersSynth/
-    Relational.lean`'s `captureThreatAtom` uses for P10 synthesis, distinct from the
-    victim-gated `whiteJump1Ply`/`blackJump1Ply` atoms above (those
-    restrict to attackers that actually have a victim at the exact shift;
-    this is the plain existential `Adjacent` relation conjoined with an
-    unconditional empty landing square two shifts away). Every atom
-    returns `(name, bool_arr, ast)` strictly in `CheckersCore.BitboardExpr`."""
+    an active slice `(bm, wm, kg)`: piece planes conjoined with masks parsed
+    STRICTLY from this candidate's own `reports/distill_4pc.json`
+    `grounded_concepts` (`_parse_concept_name`, the same GenericSFE-distilled
+    base-mask-algebra `build_policy_variants` already consumes for policy --
+    zero hand-authored board-geometry region/rank/col/corner tables, zero
+    hand-coded 1-ply/3-body capture-threat heuristics, zero per-square
+    constant exclusions), plus `CheckersCore.Invariant`'s genuine relational
+    primitives this module's grammar already supports directly: diagonal
+    adjacency, `diagRay` long-diagonal reach (`Diagonal.rayOr`'s 7-step
+    sliding union), and `popcountOdd` opposition-parity. Every atom returns
+    `(name, bool_arr, ast)` strictly in `CheckersCore.BitboardExpr`."""
     atoms: list[tuple[str, np.ndarray, dict]] = []
-    occ = bm | wm
-    emp = (~occ) & MASK32
 
     planes = [
         ("black", bm, _BLACK),
@@ -561,57 +543,41 @@ def build_stratum_atoms(bm: np.ndarray, wm: np.ndarray, kg: np.ndarray
         ("whiteK", wm & kg, _WHITE_KINGS),
     ]
 
-    for rname, rmask in REGIONS.items():
-        rconst = _const(int(rmask))
-        not_rmask = (~rmask) & MASK32
+    # Concept masks: parsed strictly from this candidate's own distilled
+    # `grounded_concepts` names (never a hand-authored region table).
+    concept_masks: dict[str, dict] = {}
+    for concept in (grounded_concepts or []):
+        name = concept.get("name") if isinstance(concept, dict) else None
+        if not isinstance(name, str) or name in concept_masks:
+            continue
+        cjson = _parse_concept_name(name)
+        if cjson is not None:
+            concept_masks[name] = cjson
+
+    for cname, cjson in concept_masks.items():
+        cval = eval_mask_vec(cjson, bm, wm, kg)
+        not_cval = (~cval) & MASK32
         for pname, pval, pjson in planes:
-            sub = (pval & not_rmask) == 0
-            atoms.append((f"isSubset({pname},{rname})", sub, _is_subset(pjson, rconst)))
-            atoms.append((f"notSubset({pname},{rname})", ~sub, _not_e(_is_subset(pjson, rconst))))
-            inter = pval & rmask
-            ij = {"node": "and", "l": pjson, "r": rconst}
+            sub = (pval & not_cval) == 0
+            atoms.append((f"isSubset({pname},{cname})", sub, _is_subset(pjson, cjson)))
+            atoms.append((f"notSubset({pname},{cname})", ~sub, _not_e(_is_subset(pjson, cjson))))
+            inter = pval & cval
+            ij = {"node": "and", "l": pjson, "r": cjson}
             ie = inter == 0
-            atoms.append((f"isEmpty({pname}&{rname})", ie, _is_empty(ij)))
-            atoms.append((f"notEmpty({pname}&{rname})", ~ie, _not_e(_is_empty(ij))))
+            atoms.append((f"isEmpty({pname}&{cname})", ie, _is_empty(ij)))
+            atoms.append((f"notEmpty({pname}&{cname})", ~ie, _not_e(_is_empty(ij))))
             pc = _popcount32(inter)
             for b in (1, 2):
                 le = pc <= b
-                atoms.append((f"pcLe({pname}&{rname},{b})", le, _popcount_at_most(b, ij)))
-                atoms.append((f"pcGt({pname}&{rname},{b})", ~le, _not_e(_popcount_at_most(b, ij))))
+                atoms.append((f"pcLe({pname}&{cname},{b})", le, _popcount_at_most(b, ij)))
+                atoms.append((f"pcGt({pname}&{cname},{b})", ~le, _not_e(_popcount_at_most(b, ij))))
 
-    # Diagonal adjacency and exact 1-ply capture threat masks.
+    # Diagonal adjacency: plain existential `Adjacent` relation.
     for d in range(4):
         adj_bw = (_diagonal_shift_vec(d, bm) & wm) != 0
         adj_bw_j = {"node": "adjacent", "dir": d, "from": _BLACK, "to": _WHITE}
         atoms.append((f"adj({d},B,W)", adj_bw, adj_bw_j))
         atoms.append((f"notAdj({d},B,W)", ~adj_bw, _not_e(adj_bw_j)))
-
-        # White 1-ply jump threat onto Black in dir d:
-        # notEmpty(shift(d, shift(d, white) & black) & ~(black | white))
-        w_mid = _diagonal_shift_vec(d, wm) & bm
-        w_land = _diagonal_shift_vec(d, w_mid) & emp
-        w_land_j = {
-            "node": "and",
-            "l": {"node": "shift", "dir": d,
-                  "e": {"node": "and", "l": {"node": "shift", "dir": d, "e": _WHITE}, "r": _BLACK}},
-            "r": _EMPTY_MASK,
-        }
-        w_threat = w_land != 0
-        atoms.append((f"whiteJump1Ply({d})", w_threat, _not_e(_is_empty(w_land_j))))
-        atoms.append((f"noWhiteJump1Ply({d})", ~w_threat, _is_empty(w_land_j)))
-
-        # Black 1-ply jump threat onto White in dir d:
-        b_mid = _diagonal_shift_vec(d, bm) & wm
-        b_land = _diagonal_shift_vec(d, b_mid) & emp
-        b_land_j = {
-            "node": "and",
-            "l": {"node": "shift", "dir": d,
-                  "e": {"node": "and", "l": {"node": "shift", "dir": d, "e": _BLACK}, "r": _WHITE}},
-            "r": _EMPTY_MASK,
-        }
-        b_threat = b_land != 0
-        atoms.append((f"blackJump1Ply({d})", b_threat, _not_e(_is_empty(b_land_j))))
-        atoms.append((f"noBlackJump1Ply({d})", ~b_threat, _is_empty(b_land_j)))
 
     # Relational `diagRay` long-diagonal reach: `CheckersCore.Invariant`'s
     # 7-step `Diagonal.rayOr` sliding union directly as a `MaskExpr` node
@@ -643,59 +609,29 @@ def build_stratum_atoms(bm: np.ndarray, wm: np.ndarray, kg: np.ndarray
         atoms.append((f"popcountOdd({pname})", odd, odd_j))
         atoms.append((f"popcountEven({pname})", ~odd, _not_e(odd_j)))
 
-    # 2-hop 3-body `(attacker, victim, landing)` capture-threat atoms,
-    # matching `lean/CheckersSynth/Relational.lean`'s `captureThreatAtom`'s geometry exactly:
-    # `adjacent(d, attacker, victim)` conjoined with the landing square two
-    # `shift`s past the attacker being unconditionally empty.
-    for d in range(4):
-        for aname, amask, ajson, vname, vmask, vjson in (
-            ("black", bm, _BLACK, "white", wm, _WHITE),
-            ("white", wm, _WHITE, "black", bm, _BLACK),
-        ):
-            landing = _diagonal_shift_vec(d, _diagonal_shift_vec(d, amask))
-            landing_j = {"node": "shift", "dir": d, "e": {"node": "shift", "dir": d, "e": ajson}}
-            adj = (_diagonal_shift_vec(d, amask) & vmask) != 0
-            adj_j = {"node": "adjacent", "dir": d, "from": ajson, "to": vjson}
-            land_empty = (landing & occ) == 0
-            land_empty_j = _is_empty({"node": "and", "l": landing_j,
-                                       "r": {"node": "or", "l": _BLACK, "r": _WHITE}})
-            threat = adj & land_empty
-            threat_j = {"node": "andE", "l": adj_j, "r": land_empty_j}
-            atoms.append((f"captureThreat3Body({aname}->{vname},{d})", threat, threat_j))
-            atoms.append((f"noCaptureThreat3Body({aname}->{vname},{d})", ~threat, _not_e(threat_j)))
-
-    # Per-square occupancy predicates (exact 3-node bitboard masks).
-    for sq in range(32):
-        sbit = np.uint32(1 << sq)
-        sc = _const(1 << sq)
-        b_has = (bm & sbit) != 0
-        bj = {"node": "and", "l": _BLACK, "r": sc}
-        atoms.append((f"hasSq(B,{sq})", b_has, _not_e(_is_empty(bj))))
-        atoms.append((f"noSq(B,{sq})", ~b_has, _is_empty(bj)))
-        w_has = (wm & sbit) != 0
-        wj = {"node": "and", "l": _WHITE, "r": sc}
-        atoms.append((f"hasSq(W,{sq})", w_has, _not_e(_is_empty(wj))))
-        atoms.append((f"noSq(W,{sq})", ~w_has, _is_empty(wj)))
-
     return atoms
 
 
 def refine_f_atoms(f_json: dict, f_board: np.ndarray, bad_board: np.ndarray,
                    bm: np.ndarray, wm: np.ndarray, kg: np.ndarray, *,
                    protect_board: int | None = None,
-                   max_passes: int = MAX_REFINE_PASSES
-                   ) -> tuple[dict, np.ndarray, int, bool]:
+                   max_passes: int = MAX_REFINE_PASSES,
+                   grounded_concepts: list[dict] | None = None,
+                   ) -> tuple[dict, np.ndarray, int, bool, list[str]]:
     """Genuine CEGIS AST strengthening over real `CheckersCore.BitboardExpr`
     atoms: while `f_board & bad_board` is non-empty, iteratively conjoins
     `notE(atom)` to exclude counterexample boards while retaining a rich safe
     fortress subset (`good_remaining > 0`, preserving `protect_board` when
-    feasible). Never uses hash blacklisting (`excluded_boards == 0`)."""
+    feasible). Never uses hash blacklisting (`excluded_boards == 0`). Returns
+    the names of every atom actually selected this call so callers can tell
+    whether a relational (`diagRayReach`/`popcountOdd`) atom genuinely fired
+    this run, rather than merely existing in the atom library."""
     active = np.flatnonzero(f_board)
     if active.size == 0:
-        return f_json, f_board, 0, False
+        return f_json, f_board, 0, False, []
     bad_sub = bad_board[active]
     if not bad_sub.any():
-        return f_json, f_board, 0, False
+        return f_json, f_board, 0, False, []
 
     protect_pos: int | None = None
     if protect_board is not None:
@@ -703,9 +639,10 @@ def refine_f_atoms(f_json: dict, f_board: np.ndarray, bad_board: np.ndarray,
         if matches.size > 0 and not bad_sub[matches[0]]:
             protect_pos = int(matches[0])
 
-    atoms = build_stratum_atoms(bm[active], wm[active], kg[active])
+    atoms = build_stratum_atoms(bm[active], wm[active], kg[active], grounded_concepts)
     keep = np.ones(active.size, dtype=bool)
     passes = 0
+    selected_names: list[str] = []
 
     for _ in range(max_passes):
         bad = keep & bad_sub
@@ -718,13 +655,13 @@ def refine_f_atoms(f_json: dict, f_board: np.ndarray, bad_board: np.ndarray,
             break
 
         # Tier 1: zero-good-loss pure separator.
-        best_arr, best_json, best_cov = None, None, 0
-        for _nm, arr, aj in atoms:
+        best_arr, best_json, best_name, best_cov = None, None, None, 0
+        for nm, arr, aj in atoms:
             if (arr & good).any():
                 continue
             cov = int((arr & bad).sum())
             if cov > best_cov:
-                best_cov, best_arr, best_json = cov, arr, aj
+                best_cov, best_arr, best_json, best_name = cov, arr, aj, nm
 
         # Tier 2: exact full-bad elimination (max surviving good), then
         # precision-maximizing strengthening (preserving protect_pos if possible).
@@ -732,7 +669,7 @@ def refine_f_atoms(f_json: dict, f_board: np.ndarray, bad_board: np.ndarray,
             best_complete_good = -1
             best_score = -1.0
             for allow_drop_protect in (False, True):
-                for _nm, arr, aj in atoms:
+                for nm, arr, aj in atoms:
                     if not allow_drop_protect and protect_pos is not None and bool(arr[protect_pos]):
                         continue
                     rem_good = n_good - int((arr & good).sum())
@@ -744,14 +681,14 @@ def refine_f_atoms(f_json: dict, f_board: np.ndarray, bad_board: np.ndarray,
                     if cov == n_bad:
                         if rem_good > best_complete_good:
                             best_complete_good = rem_good
-                            best_arr, best_json = arr, aj
+                            best_arr, best_json, best_name = arr, aj, nm
                     elif best_complete_good < 0:
                         good_lost = n_good - rem_good
                         # Score favors high bad-removal fraction and high surviving safe fortress size.
                         score = (cov / n_bad) * (rem_good / n_good) ** 0.35 / (1.0 + 0.02 * (good_lost / max(1, cov)))
                         if score > best_score:
                             best_score = score
-                            best_arr, best_json = arr, aj
+                            best_arr, best_json, best_name = arr, aj, nm
                 if best_arr is not None:
                     break
 
@@ -760,12 +697,13 @@ def refine_f_atoms(f_json: dict, f_board: np.ndarray, bad_board: np.ndarray,
 
         f_json = {"node": "andE", "l": f_json, "r": _not_e(best_json)}
         keep = keep & ~best_arr
+        selected_names.append(best_name)
         passes += 1
 
     out_board = np.zeros_like(f_board)
     out_board[active[keep]] = True
     still_bad = bool((keep & bad_sub).any())
-    return f_json, out_board, passes, still_bad
+    return f_json, out_board, passes, still_bad, selected_names
 
 
 # ---------------------------------------------------------------------------
@@ -966,11 +904,13 @@ def cegis_close_stratum(cand_id: str, f_json: dict, pi_json: dict, *, seed: int,
     f_board = eval_bexpr_vec(f_json, bm, wm, kg)
     true_loss_initial = int((f_board & oracle_unsafe).sum())
 
-    refined_json, refined_board, safety_passes, safety_exhausted = refine_f_atoms(
-        f_json, f_board, oracle_unsafe, bm, wm, kg, protect_board=protect_board, max_passes=25)
+    refined_json, refined_board, safety_passes, safety_exhausted, safety_atom_names = refine_f_atoms(
+        f_json, f_board, oracle_unsafe, bm, wm, kg, protect_board=protect_board, max_passes=25,
+        grounded_concepts=grounded_concepts)
     true_loss_final = int((refined_board & oracle_unsafe).sum())
 
     total_refine_passes = safety_passes
+    selected_atom_names = list(safety_atom_names)
     policy_refinements = 0
     best_pi_json = pi_json
     chosen_from, chosen_dir, chosen_jump = select_vec(best_pi_json, bm, wm, kg, legal_bits, select_cache)
@@ -1021,10 +961,11 @@ def cegis_close_stratum(cand_id: str, f_json: dict, pi_json: dict, *, seed: int,
                 break
             leak_mask = np.zeros(num_boards, dtype=bool)
             leak_mask[np.asarray(leaking, dtype=np.int64)] = True
-            next_json, next_board, leak_passes, leak_still = refine_f_atoms(
+            next_json, next_board, leak_passes, leak_still, leak_atom_names = refine_f_atoms(
                 refined_json, refined_board, leak_mask, bm, wm, kg,
-                protect_board=protect_board, max_passes=6)
+                protect_board=protect_board, max_passes=6, grounded_concepts=grounded_concepts)
             total_refine_passes += leak_passes
+            selected_atom_names.extend(leak_atom_names)
             if leak_passes == 0 or not next_board.any():
                 exhausted = True
                 break
@@ -1075,6 +1016,7 @@ def cegis_close_stratum(cand_id: str, f_json: dict, pi_json: dict, *, seed: int,
         "policy_refinements": policy_refinements,
         "refinement_exhausted": (not converged_in_cegis) and (exhausted or true_loss_final > 0),
         "policy_supported": True,
+        "selected_atom_names": selected_atom_names,
         "f_json": refined_json,
         "pi_json": best_pi_json,
         "f_board": refined_board,
@@ -1259,31 +1201,21 @@ def main() -> int:
         chosen_prepared = next(p for p in prepared if p["candidate_id"] == chosen["candidate_id"])
         chosen_close = close_by_id[chosen["candidate_id"]]
 
-        # Collect certified lower-order strata that `chosen` can transition into
-        # via bottom-up stratification so `witness_4pc.json` is 100% self-contained.
-        chosen_order = chosen["material_stratum"]["order_index"]
-        lower_certified = [
-            {
-                "candidate_id": pt["candidate_id"],
-                "material_stratum": pt["material_stratum"],
-                "boards_in_F": pt["boards_in_F"],
-                "closing_T_boards": pt["closing_T_boards"],
-                "proof_size": pt["proof_size"],
-            }
-            for pt in converged_points
-            if pt["material_stratum"]["order_index"] < chosen_order
-        ]
-
         write_witness(ROOT / "reports" / "witness_4pc.json", chosen_prepared, chosen_close,
-                       chosen, slices=slices, lower_certified=lower_certified,
+                       chosen, slices=slices,
                        num_boards=num_boards, ir_sha256=ir_sha256, bm=bm, wm=wm, kg=kg)
 
         policy_combinators_supported = all(p["policy_supported"] for p in prepared)
-        relational_atom_names = {name for name, _arr, _aj in build_stratum_atoms(bm[:1], wm[:1], kg[:1])}
         relational_atoms_enabled = any(
-            n.startswith(("diagRayReach(", "popcountOdd(", "captureThreat3Body("))
-            for n in relational_atom_names
+            name.startswith(("diagRayReach(", "popcountOdd("))
+            for p in prepared
+            for name in p["selected_atom_names"]
         )
+
+        distill_path = ROOT / "reports" / "distill_4pc.json"
+        checkpoint_path = ROOT / "ml" / "train_4pc_checkpoint.npz"
+        distill_report_sha256 = hashlib.sha256(distill_path.read_bytes()).hexdigest()
+        checkpoint_sha256 = hashlib.sha256(checkpoint_path.read_bytes()).hexdigest()
 
         report = {
             "piece_count": 4,
@@ -1291,6 +1223,8 @@ def main() -> int:
             "policy_combinators_supported": policy_combinators_supported,
             "relational_atoms_enabled": relational_atoms_enabled,
             "nn_distill_sourced": bool(distill.get("nn_policy_distilled")),
+            "distill_report_sha256": distill_report_sha256,
+            "checkpoint_sha256": checkpoint_sha256,
             "states_checked": int(n),
             "boards_checked": int(num_boards),
             "candidates_evaluated": len(prepared),
@@ -1355,7 +1289,7 @@ def wrap_fortress_for_alternating_closure(f_json: dict) -> dict:
 
 
 def write_witness(path: Path, prepared: dict, close_result: dict, point: dict, *,
-                   slices: dict, lower_certified: list[dict],
+                   slices: dict,
                    num_boards: int, ir_sha256: str, bm: np.ndarray, wm: np.ndarray, kg: np.ndarray) -> None:
     """Serializes the EXACT closed `(F, pi, T, start_state)` witness for the
     chosen 4-piece Pareto point."""
@@ -1380,7 +1314,6 @@ def write_witness(path: Path, prepared: dict, close_result: dict, point: dict, *
         "fortress_expr": {"lean": lean_strs["fortress_lean"], "ast": f_json},
         "policy_expr": {"lean": lean_strs["policy_lean"], "ast": pi_json},
         "tablebase": close_result["closing_T"],
-        "certified_lower_strata": lower_certified,
         "lower_stratum_hits": point["lower_stratum_hits"],
         "start_state": start_state,
         "boards_in_F": point["boards_in_F"],
