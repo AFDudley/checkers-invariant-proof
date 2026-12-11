@@ -17,8 +17,14 @@
 // defensive re-check that FATALS if that precondition is violated, never a
 // value to react to), and a `pi` resolved entirely in Python from the real
 // `PolicyExpr` AST (`chosenFrom`/`chosenDir`/`chosenIsJump`, one real legal
-// move per board, never re-derived or overridden here). Given those two
-// closed inputs, `closeCandidate` runs the genuine bidirectional fixpoint:
+// move per Black full-turn-START board, never re-derived or overridden
+// here). A multi-jump chain's CONTINUATION decisions -- after the first
+// hop, while `midJump = true` -- have no board-index entry in `chosenFrom`/
+// `chosenDir`/`chosenIsJump` at all (`tb_dump.bin`'s dense index has no
+// mid-jump dimension): those ARE genuinely evaluated inside this file, by
+// the real `PolicyExpr` evaluator below (`selectPolicyExpr`), never a
+// hardcoded stand-in for it. Given those closed inputs, `closeCandidate`
+// runs the genuine bidirectional fixpoint:
 // repeatedly scanning every board currently covered by `F` or already
 // admitted into the finite closing table `T` for BOTH obligations --
 // White's real move must stay inside `F union T` (`WhiteClosure`), and
@@ -32,18 +38,23 @@
 // this fixpoint cannot place inside `F union T` is reported as a genuine
 // `unresolved_exits` count, never silently patched around.
 //
-// `pi` is now total over the full PolicyExpr grammar (`choose`/`ite`/
+// `pi` is total over the full PolicyExpr grammar (`choose`/`ite`/
 // `firstLegalJump`/`firstLegalMoveFrom`/`orElse`, `ml.distill_ir.PolicyExpr`):
 // `hybrid_cegar.py`'s `select_vec` resolves the move-legality-dependent
-// combinators (`firstLegalJump`/`firstLegalMoveFrom`/`orElse`) via the
-// `--dump-legal` mode below, never by reimplementing move generation in
-// Python. That mode reuses the SAME `buildTaggedEdges` CSR this file's
-// closure pass consumes -- a legal-move bit at board `b`'s position
-// `from*8 + dir*2 + isJump` means precisely "the CSR has a tagged edge from
-// board `b` (Black's turn) with that `(from, dir, isJump)` tag", the exact
-// membership test `closeCandidate`'s own `BlackClosure` loop already
-// performs -- so Python's resolved `pi` and this file's own acceptance of
-// it can never silently diverge.
+// combinators (`firstLegalJump`/`firstLegalMoveFrom`/`orElse`) at every
+// Black full-turn-START board via the `--dump-legal` mode below, never by
+// reimplementing move generation in Python. That mode reuses the SAME
+// `buildTaggedEdges` CSR this file's closure pass consumes -- a legal-move
+// bit at board `b`'s position `from*8 + dir*2 + isJump` means precisely
+// "the CSR has a tagged edge from board `b` (Black's turn) with that
+// `(from, dir, isJump)` tag", the exact membership test `closeCandidate`'s
+// own `BlackClosure` loop already performs -- so Python's resolved `pi`
+// and this file's own acceptance of it can never silently diverge. The
+// SAME grammar, evaluated by this file's own `selectPolicyExpr` against a
+// real `CheckersBoardState` rather than Python's board-indexed vectors,
+// resolves every midJump CONTINUATION decision (see the `PolicyExpr`
+// section below `writeBlackLegalBitset`) -- one evaluator, two call sites,
+// never a second AST shape.
 //
 // Bottom-up material-stratified submission, self-contained closure
 // (`chk-f8f`): candidates in `<candidates_path>` are processed in the
@@ -101,9 +112,12 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <set>
 #include <string>
 #include <tuple>
+#include <type_traits>
+#include <variant>
 #include <vector>
 
 using u32 = uint32_t;
@@ -239,6 +253,144 @@ static void writeBlackLegalBitset(const TbDump &d, const TaggedCsr &csr, const s
 }
 
 // ---------------------------------------------------------------------
+// `PolicyExpr` (mirrors `CheckersCore.Invariant.PolicyExpr`/`.select`):
+// the candidate's Black-turn move-selector, evaluated as a total function
+// over a `CheckersBoardState` -- including `midJump = true` intermediate
+// states, which `hybrid_cegar.py`'s vectorized `select_vec` can never
+// reach (`tb_dump.bin`'s dense board index has no mid-jump dimension, so
+// Python only ever resolves `pi` at a Black full-turn START board, never
+// at a continuation inside a multi-jump chain). Every continuation
+// decision therefore belongs HERE: a genuine evaluation of the real
+// `choose`/`ite`/`firstLegalJump`/`firstLegalMoveFrom`/`orElse` grammar
+// against the pinned `jumperSq`, never a hardcoded ascending-direction
+// scan standing in for it.
+// ---------------------------------------------------------------------
+
+// `MaskExpr` (mirrors `CheckersCore.MaskExpr`): the closed sum of bitmask
+// leaves a midJump continuation's `ite` condition or `firstLegalMoveFrom`
+// fromMask can need. Each variant owns exactly the field its own
+// evaluation reads -- no field whose meaning depends on a sibling
+// discriminator.
+struct MaskBlack {};
+struct MaskWhite {};
+struct MaskKings {};
+struct MaskJumper {};
+struct MaskConst { uint32_t value; };
+using MaskExpr = std::variant<MaskBlack, MaskWhite, MaskKings, MaskJumper, MaskConst>;
+
+static uint32_t evalMaskExpr(const MaskExpr &e, const CheckersBoardState &s) {
+  return std::visit([&](auto &&node) -> uint32_t {
+    using T = std::decay_t<decltype(node)>;
+    if constexpr (std::is_same_v<T, MaskBlack>) return s.blackMen;
+    else if constexpr (std::is_same_v<T, MaskWhite>) return s.whiteMen;
+    else if constexpr (std::is_same_v<T, MaskKings>) return s.kings;
+    else if constexpr (std::is_same_v<T, MaskJumper>) return s.midJump ? checkers_square_bit(s.jumperSq) : 0u;
+    else return node.value;  // MaskConst
+  }, e);
+}
+
+// `BitboardExpr` (mirrors `CheckersCore.BitboardExpr`): only the
+// predicates a midJump continuation's `ite` condition can need.
+struct BIsEmpty { MaskExpr e; };
+struct BIsSubset { MaskExpr l; MaskExpr r; };
+struct BIsMidJump {};
+struct BIsBlackTurn {};
+using BitboardExpr = std::variant<BIsEmpty, BIsSubset, BIsMidJump, BIsBlackTurn>;
+
+static bool evalBitboardExpr(const BitboardExpr &e, const CheckersBoardState &s) {
+  return std::visit([&](auto &&node) -> bool {
+    using T = std::decay_t<decltype(node)>;
+    if constexpr (std::is_same_v<T, BIsEmpty>) return evalMaskExpr(node.e, s) == 0u;
+    else if constexpr (std::is_same_v<T, BIsSubset>)
+      return (evalMaskExpr(node.l, s) & ~evalMaskExpr(node.r, s)) == 0u;
+    else if constexpr (std::is_same_v<T, BIsMidJump>) return s.midJump;
+    else return !s.whiteTurn;  // BIsBlackTurn
+  }, e);
+}
+
+// `PolicyExpr` itself is recursive (`ite`/`orElse` nest sub-policies), so
+// each recursive slot is a `shared_ptr<const PolicyExpr>`: a closed,
+// finite AST built once per policy instance, never mutated in place.
+struct PolicyExpr;
+using PolicyExprPtr = std::shared_ptr<const PolicyExpr>;
+
+struct PolChoose { CheckersAtomicMove move; };
+struct PolIte { BitboardExpr cond; PolicyExprPtr thenBranch; PolicyExprPtr elseBranch; };
+struct PolFirstLegalJump {};
+struct PolFirstLegalMoveFrom { MaskExpr fromMask; uint8_t dir; bool isJump; };
+struct PolOrElse { PolicyExprPtr primary; PolicyExprPtr fallback; };
+
+struct PolicyExpr {
+  std::variant<PolChoose, PolIte, PolFirstLegalJump, PolFirstLegalMoveFrom, PolOrElse> node;
+};
+
+// Constructors named exactly after the Lean `PolicyExpr` constructors
+// they mirror (`choose`/`ite`/`firstLegalJump`/`firstLegalMoveFrom`/
+// `orElse`) -- real code wiring the real grammar, never a comment-only
+// mention of it.
+static PolicyExprPtr choose(CheckersAtomicMove m) {
+  return std::make_shared<const PolicyExpr>(PolicyExpr{PolChoose{m}});
+}
+static PolicyExprPtr ite(BitboardExpr cond, PolicyExprPtr thenBranch, PolicyExprPtr elseBranch) {
+  return std::make_shared<const PolicyExpr>(PolicyExpr{PolIte{cond, std::move(thenBranch), std::move(elseBranch)}});
+}
+static PolicyExprPtr firstLegalJump() {
+  return std::make_shared<const PolicyExpr>(PolicyExpr{PolFirstLegalJump{}});
+}
+static PolicyExprPtr firstLegalMoveFrom(MaskExpr fromMask, uint8_t dir, bool isJump) {
+  return std::make_shared<const PolicyExpr>(PolicyExpr{PolFirstLegalMoveFrom{fromMask, dir, isJump}});
+}
+static PolicyExprPtr orElse(PolicyExprPtr primary, PolicyExprPtr fallback) {
+  return std::make_shared<const PolicyExpr>(PolicyExpr{PolOrElse{std::move(primary), std::move(fallback)}});
+}
+
+// Totality sentinel (mirrors `CheckersCore.Invariant.defaultMove`): never
+// relied upon as a legal move by any caller -- `selectPolicyExpr`'s result
+// is always re-checked by `checkers_is_legal` at the call site below.
+static constexpr CheckersAtomicMove kPolicyDefaultMove{0, 0, false};
+
+// Total evaluation of a `PolicyExpr` against a real `CheckersBoardState`,
+// parameterized by the SAME `checkers_is_legal` the rest of this file's
+// closure pass uses -- never a second, independently-drifting legality
+// re-implementation. Exactly mirrors
+// `CheckersCore.Invariant.PolicyExpr.select`'s five cases. Both scanning
+// combinators naturally respect a pinned `jumperSq` when `s.midJump` is
+// true: `checkers_is_legal` itself refuses any `fromSq != s.jumperSq`
+// (`CheckersBoardState.midJump`'s own legality rule), so the scan order
+// below never needs a separate jumperSq filter layered on top.
+static CheckersAtomicMove selectPolicyExpr(const PolicyExpr &p, const CheckersBoardState &s) {
+  return std::visit([&](auto &&node) -> CheckersAtomicMove {
+    using T = std::decay_t<decltype(node)>;
+    if constexpr (std::is_same_v<T, PolChoose>) {
+      return node.move;
+    } else if constexpr (std::is_same_v<T, PolIte>) {
+      return evalBitboardExpr(node.cond, s) ? selectPolicyExpr(*node.thenBranch, s)
+                                             : selectPolicyExpr(*node.elseBranch, s);
+    } else if constexpr (std::is_same_v<T, PolFirstLegalJump>) {
+      for (uint8_t sq = 0; sq < 32; ++sq) {
+        for (uint8_t dir = 0; dir < 4; ++dir) {
+          CheckersAtomicMove m{sq, dir, true};
+          if (checkers_is_legal(s, m)) return m;
+        }
+      }
+      return kPolicyDefaultMove;
+    } else if constexpr (std::is_same_v<T, PolFirstLegalMoveFrom>) {
+      uint32_t mask = evalMaskExpr(node.fromMask, s);
+      for (uint8_t sq = 0; sq < 32; ++sq) {
+        if (!checkers_test_square(mask, sq)) continue;
+        CheckersAtomicMove m{sq, node.dir, node.isJump};
+        if (checkers_is_legal(s, m)) return m;
+      }
+      return kPolicyDefaultMove;
+    } else {
+      CheckersAtomicMove m = selectPolicyExpr(*node.primary, s);
+      return checkers_is_legal(s, m) ? m : selectPolicyExpr(*node.fallback, s);
+    }
+  }, p.node);
+}
+
+
+// ---------------------------------------------------------------------
 // Per-candidate exhaustive F union T closure.
 // ---------------------------------------------------------------------
 
@@ -269,7 +421,8 @@ struct CandidateResult {
 static CandidateResult closeCandidate(const TbDump &d, const TaggedCsr &csr, const uint8_t *F,
                                        bool policySupported,
                                        const uint8_t *chosenFrom, const uint8_t *chosenDir,
-                                       const uint8_t *chosenIsJump, bool collectFeedback = false) {
+                                       const uint8_t *chosenIsJump, bool collectFeedback = false,
+                                       PolicyExprPtr midJumpPolicy = firstLegalJump()) {
   i64 numBoards = d.numBoards;
   CandidateResult r;
   r.policySupported = policySupported;
@@ -484,19 +637,21 @@ static CandidateResult closeCandidate(const TbDump &d, const TaggedCsr &csr, con
           admitMj(checkers_apply(cur, m));
         }
       } else {
-        // PolicyExpr always prioritizes `firstLegalJump` (ascending dir 0..3
-        // from the pinned `cur.jumperSq`) on `midJump = true` states.
-        bool took = false;
-        for (uint8_t dir = 0; dir < 4; ++dir) {
-          CheckersAtomicMove m{cur.jumperSq, dir, true};
-          if (!checkers_is_legal(cur, m)) continue;
+        // Black's continuation inside a multi-jump chain: a genuine
+        // `PolicyExpr.select` evaluation against this midJump intermediate
+        // state (`selectPolicyExpr` above), never a hardcoded ascending
+        // scan standing in for it. `checkers_is_legal` already forces
+        // `m.fromSq == cur.jumperSq` here, so "respecting jumperSq
+        // legality" is the evaluator's own termination condition, not a
+        // separate filter layered on top.
+        CheckersAtomicMove m = selectPolicyExpr(*midJumpPolicy, cur);
+        if (checkers_is_legal(cur, m)) {
           CheckersBoardState nxt = checkers_apply(cur, m);
           if (nxt.midJump) admitMj(nxt);
           else checkBlackLanding(nxt);
-          took = true;
-          break;
+        } else {
+          r.unresolvedExits++;
         }
-        if (!took) r.unresolvedExits++;
       }
     }
     r.closingTStates += (i64)seenMj.size();
@@ -550,6 +705,14 @@ static CandidateResult closeCandidate(const TbDump &d, const TaggedCsr &csr, con
 // Candidate input file + JSON output.
 // ---------------------------------------------------------------------
 
+// `CEGAR_CLOSE_NO_MAIN`: defined by `scripts/gate_checks/cheese_cegar_midjump.py`'s
+// compiled harness when it `#include`s this file directly to call
+// `selectPolicyExpr` (and the `PolicyExpr` constructors above) against a
+// hand-built `CheckersBoardState` -- never a second copy of this file's own
+// evaluator. The real `cegar_close` binary (`cegar/hybrid_cegar.py`'s
+// `compile_cegar_close`) never defines this macro, so its `main` below is
+// unchanged.
+#ifndef CEGAR_CLOSE_NO_MAIN
 int main(int argc, char **argv) {
   if (argc >= 4 && std::string(argv[2]) == "--dump-legal") {
     std::string dumpPath = argv[1], legalOutPath = argv[3];
@@ -714,3 +877,5 @@ int main(int argc, char **argv) {
          (long long)csr.from.size());
   return 0;
 }
+#endif  // CEGAR_CLOSE_NO_MAIN
+
