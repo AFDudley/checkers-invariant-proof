@@ -175,7 +175,8 @@ def decodeEntityLatent (j : Lean.Json) : Except String GenericSFE.EntityLatent :
 def decodeActionQ (j : Lean.Json) : Except String ActionQ := do
   let m ← decodeAtomicMove j
   let q ← getOptFloat j "q" 0.0
-  let safe ← getOptBool j "isSafe" (q >= -0.2)
+  -- Never silently substitute NN `q >= -0.2` as oracle ground truth.
+  let safe ← getOptBool j "isSafe" false
   pure
     { move       := m
     , qVal       := q
@@ -214,15 +215,18 @@ def decodeBoardSample (j : Lean.Json) : Except String BoardSample := do
     | .ok a => (← a.getArr?).mapM decodeEntityLatent
     | .error _ => pure #[]
   let heldOut ← getOptBool j "isHeldOut" false
+  let wt ← (← j.getObjVal? "whiteTurn").getBool?
+  -- On Black's turn with zero legal actions (stalemate), the state is a LOSS (`false`).
   let fallbackNnSafe :=
-    if actionsArr.isEmpty then true
+    if !wt && actionsArr.isEmpty then false
+    else if actionsArr.isEmpty then true
     else (actionsArr.foldl (fun acc a => GenericSFE.fmax acc a.qVal) (-2.0)) >= -0.2
   let nnSafeVal ← getOptBool j "nnSafe" fallbackNnSafe
   pure
     { blackMen        := BitVec.ofNat 32 (← (← j.getObjVal? "blackMen").getNat?)
     , whiteMen        := BitVec.ofNat 32 (← (← j.getObjVal? "whiteMen").getNat?)
     , kings           := BitVec.ofNat 32 (← (← j.getObjVal? "kings").getNat?)
-    , whiteTurn       := (← (← j.getObjVal? "whiteTurn").getBool?)
+    , whiteTurn       := wt
     , wld             := (← WldClass.fromNat (← (← j.getObjVal? "wld").getNat?))
     , nnSafe          := nnSafeVal
     , advantageWeight := (← getOptFloat j "advantageWeight" 0.0)

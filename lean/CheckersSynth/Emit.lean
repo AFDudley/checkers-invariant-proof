@@ -153,19 +153,22 @@ def stratumCompToJson (s : StratumComp) (includeCid : Bool := false) : Lean.Json
 
 /-! ## Top-level distillation pipeline delegating 100% to `GenericSFE` -/
 
+/-- Deduplicated per-board activation frequency in `[0.0, 1.0]` for the most
+frequent sparse latent (never exceeding 1.0). -/
 def dominantSaeLatent (samples : Array BoardSample) : Nat × Float :=
   if samples.isEmpty then (0, 0.0)
   else
     let counts := samples.foldl (fun (acc : Std.HashMap Nat Nat) s =>
-      s.saeTopIdx.foldl (fun m idx =>
-        m.insert idx (m.getD idx 0 + 1)) acc) ({} : Std.HashMap Nat Nat)
+      let uniq := s.saeTopIdx.foldl (fun (u : List Nat) idx =>
+        if u.contains idx then u else idx :: u) []
+      uniq.foldl (fun m idx => m.insert idx (m.getD idx 0 + 1)) acc) ({} : Std.HashMap Nat Nat)
     let (bestIdx, bestCnt) := counts.fold (fun (bi, bc) idx cnt =>
       if cnt > bc then (idx, cnt) else (bi, bc)) (0, 0)
     (bestIdx, Float.ofNat bestCnt / Float.ofNat samples.size)
 
 /-- Split paired `(NnSample, EvalTruth)` cleanly into `(train, heldOut)`:
 respects explicit `isHeldOut` tags if present, otherwise uses a deterministic
-70/30 split. -/
+70/30 split. Never copies training data into held-out when held-out is empty. -/
 def splitTrainHeldOutPairs (items : Array (NnSample BoardState AtomicMove × EvalTruth AtomicMove)) :
     Array (NnSample BoardState AtomicMove × EvalTruth AtomicMove) ×
     Array (NnSample BoardState AtomicMove × EvalTruth AtomicMove) :=
@@ -173,30 +176,49 @@ def splitTrainHeldOutPairs (items : Array (NnSample BoardState AtomicMove × Eva
   if hasExplicit then
     let tr := items.filter (fun p => !p.1.isHeldOut)
     let ho := items.filter (fun p => p.1.isHeldOut)
-    (if tr.isEmpty then items else tr, if ho.isEmpty then items else ho)
+    (tr, ho)
   else
     let indexed := items.toList.zip (List.range items.size)
     let tr := (indexed.filter fun (_, i) => i % 10 < 7).map Prod.fst |>.toArray
     let ho := (indexed.filter fun (_, i) => i % 10 >= 7).map Prod.fst |>.toArray
-    (if tr.isEmpty then items else tr, if ho.isEmpty then items else ho)
+    (tr, ho)
 
-/-- Count how many leaf policies inside a `PolicyExpr` tree are pure
-`mkFallbackChain` direction orders vs. grounded-mask leaves (`firstLegalMoveFrom`
-with a non-`.blackMask` selector). -/
-def policyUsesGroundedMask : PolicyExpr → Bool
+/-- Alternating-closure successor function for invariant evaluation:
+- On Black's turn (`∃`), follows ONLY the synthesized policy `pi` (resolving
+  any mandatory multi-jump continuation via `pi`).
+- On White's turn (`∀`), expands ALL legal White full-turn replies. -/
+def alternatingSuccessors (pi : PolicyExpr) (b : BoardState) : List BoardState :=
+  if b.turn == .black then
+    let rec followBlack : Nat → BoardState → List BoardState
+      | 0, _ => []
+      | fuel + 1, cur =>
+          let m := pi.select isLegal cur
+          if isLegal cur m then
+            let nxt := apply cur m
+            if nxt.midJump then followBlack fuel nxt else [nxt]
+          else []
+    followBlack 12 b
+  else
+    fullTurnSuccessors b
+
+/-- Check whether a leaf policy uses a non-vacuous grounded mask (differs from
+`.blackMask` AND evaluates non-zero on at least one training board so dead
+masks like `and(blk, wht) == 0` are never counted as grounded leaves). -/
+def policyUsesActiveGroundedMask (trainBoards : Array BoardState) : PolicyExpr → Bool
   | .choose _ => false
   | .firstLegalJump => false
-  | .firstLegalMoveFrom fm _ _ => fm != .blackMask
-  | .orElse p f => policyUsesGroundedMask p || policyUsesGroundedMask f
-  | .ite _ t e => policyUsesGroundedMask t || policyUsesGroundedMask e
+  | .firstLegalMoveFrom fm _ _ =>
+      fm != .blackMask && trainBoards.any (fun b => fm.eval b != 0#32)
+  | .orElse p f => policyUsesActiveGroundedMask trainBoards p || policyUsesActiveGroundedMask trainBoards f
+  | .ite _ t e => policyUsesActiveGroundedMask trainBoards t || policyUsesActiveGroundedMask trainBoards e
 
-def countPolicyLeaves : PolicyExpr → Nat × Nat
+def countPolicyLeaves (trainBoards : Array BoardState) : PolicyExpr → Nat × Nat
   | .ite _ t e =>
-      let (f1, g1) := countPolicyLeaves t
-      let (f2, g2) := countPolicyLeaves e
+      let (f1, g1) := countPolicyLeaves trainBoards t
+      let (f2, g2) := countPolicyLeaves trainBoards e
       (f1 + f2, g1 + g2)
   | leaf =>
-      if policyUsesGroundedMask leaf then (0, 1) else (1, 0)
+      if policyUsesActiveGroundedMask trainBoards leaf then (0, 1) else (1, 0)
 
 structure SynthesizedCandidate where
   stratum             : StratumComp
@@ -208,15 +230,14 @@ structure SynthesizedCandidate where
   trainPol            : PolicyEvalMetrics
   heldOutPol          : PolicyEvalMetrics
   concepts            : List (GroundedConcept MaskExpr)
-  attentionEdges      : Nat
   fallbackChainLeaves : Nat
   groundedMaskLeaves  : Nat
+  hasHeldOut          : Bool
 
 def synthesizeStratum (stratum : StratumComp) (allSamples : Array BoardSample) :
     SynthesizedCandidate :=
   let stratumRaw := allSamples.filter (fun s => stratum.matchesBoard s.toBoardState)
-  let evalRaw := if stratumRaw.isEmpty then allSamples.extract 0 (Nat.min 32 allSamples.size) else stratumRaw
-  let pairedAll := evalRaw.map fun s => (s.toGenericSample, s.toEvalTruth)
+  let pairedAll := stratumRaw.map fun s => (s.toGenericSample, s.toEvalTruth)
   let (trainPairs, heldOutPairs) := splitTrainHeldOutPairs pairedAll
   -- Tablebase-blind: synthesis receives ONLY `NnSample`, NEVER `EvalTruth`.
   let trainS   := trainPairs.map Prod.fst
@@ -226,27 +247,30 @@ def synthesizeStratum (stratum : StratumComp) (allSamples : Array BoardSample) :
   let preds : List (String × BitboardExpr) :=
     liftNonTautologicalPreds (State := BoardState) (Action := AtomicMove) (MaskExpr := MaskExpr) (PredExpr := BitboardExpr)
       trainS concepts
-  let sKey := stratum.key
-  let samePart (b : BoardState) : Bool := materialKey b == sKey
-  let (fortress, _nnInvM) :=
-    synthesizeInvariant (State := BoardState) (Action := AtomicMove) (MaskExpr := MaskExpr) (PredExpr := BitboardExpr)
-      fullTurnSuccessors samePart trainS preds
+  -- Synthesize policy FIRST so invariant synthesis evaluates TRUE alternating
+  -- closure (`∃` policy move on Black's turn, `∀` legal replies on White's turn).
   let policy :=
     synthesizePolicy (State := BoardState) (Action := AtomicMove) (MaskExpr := MaskExpr)
       (PredExpr := BitboardExpr) (PolicyExpr := PolicyExpr) trainS concepts preds 4
-  -- Post-hoc evaluation strictly against exact oracle `EvalTruth`.
+  let sKey := stratum.key
+  let samePart (b : BoardState) : Bool := materialKey b == sKey
+  let altSucc := alternatingSuccessors policy
+  let (fortress, _nnInvM) :=
+    synthesizeInvariant (State := BoardState) (Action := AtomicMove) (MaskExpr := MaskExpr) (PredExpr := BitboardExpr)
+      altSucc samePart trainS preds
+  -- Post-hoc evaluation strictly against exact oracle `EvalTruth` on disjoint held-out.
   let invM :=
     evaluateInvariantOnTruth (State := BoardState) (Action := AtomicMove) (MaskExpr := MaskExpr) (PredExpr := BitboardExpr)
-      fullTurnSuccessors samePart heldOutPairs fortress
+      altSucc samePart heldOutPairs fortress
   let trainPol :=
     evaluatePolicyOnTruth (State := BoardState) (Action := AtomicMove) (MaskExpr := MaskExpr)
       (PredExpr := BitboardExpr) (PolicyExpr := PolicyExpr) trainPairs policy
   let heldOutPol :=
     evaluatePolicyOnTruth (State := BoardState) (Action := AtomicMove) (MaskExpr := MaskExpr)
       (PredExpr := BitboardExpr) (PolicyExpr := PolicyExpr) heldOutPairs policy
-  let (fbLeaves, gmLeaves) := countPolicyLeaves policy
-  let (latIdx, latFreq) := dominantSaeLatent evalRaw
-  let edgeCnt := evalRaw.foldl (fun acc s => acc + s.attentionEdges.size) 0
+  let trainBoards := trainS.map (·.state)
+  let (fbLeaves, gmLeaves) := countPolicyLeaves trainBoards policy
+  let (latIdx, latFreq) := dominantSaeLatent stratumRaw
   { stratum             := stratum
   , latentIndex         := latIdx
   , latentFreq          := latFreq
@@ -256,9 +280,9 @@ def synthesizeStratum (stratum : StratumComp) (allSamples : Array BoardSample) :
   , trainPol            := trainPol
   , heldOutPol          := heldOutPol
   , concepts            := concepts
-  , attentionEdges      := edgeCnt
   , fallbackChainLeaves := fbLeaves
-  , groundedMaskLeaves  := gmLeaves }
+  , groundedMaskLeaves  := gmLeaves
+  , hasHeldOut          := !heldOutPairs.isEmpty }
 
 def groundedConceptToJson (g : GroundedConcept MaskExpr) : Lean.Json :=
   Lean.Json.mkObj
@@ -315,44 +339,60 @@ def candidateToJson (c : SynthesizedCandidate) : Lean.Json :=
         , ("safety_precision", floatToJson fm.safetyPrecision)
         , ("stratum_recall", floatToJson fm.safetyRecall) ])
     , ("legal_move_rate", Lean.Json.mkObj
-        [ ("black_turn_fortress_states", Lean.Json.num hp.evaluatedStates)
+        [ ("black_turn_eval_states", Lean.Json.num hp.evaluatedStates)
+        , ("black_turn_fortress_states", Lean.Json.num fm.decisionInInv)
         , ("legal_moves", Lean.Json.num hp.legalCount)
         , ("legal_move_rate", floatToJson hp.legalRate) ])
     , ("nn_policy_agreement", floatToJson hp.topActionAgreement)
     , ("viper_weighted_q_agreement", floatToJson hp.viperWeightedQAgree)
     , ("train_viper_q_agreement", floatToJson c.trainPol.viperWeightedQAgree)
+    , ("held_out_eval_states", Lean.Json.num hp.evaluatedStates)
+    , ("held_out_sym_blunders", Lean.Json.num hp.symBlunders)
+    , ("held_out_nn_blunders", Lean.Json.num hp.nnBlunders)
     , ("held_out_blunder_rate", floatToJson hp.symBlunderRate)
     , ("nn_held_out_blunder_rate", floatToJson hp.nnBlunderRate)
+    , ("held_out_tactical_states", Lean.Json.num hp.tacticalStates)
+    , ("held_out_tactical_sym_blunders", Lean.Json.num hp.symTacticalBlunders)
+    , ("held_out_tactical_nn_blunders", Lean.Json.num hp.nnTacticalBlunders)
     , ("held_out_tactical_blunder_rate", floatToJson hp.symTacticalBlunderRate)
     , ("nn_held_out_tactical_blunder_rate", floatToJson hp.nnTacticalBlunderRate)
-    , ("held_out_tactical_states", Lean.Json.num hp.tacticalStates)
     , ("grounding_mean_f1", floatToJson meanF1)
     , ("decision_turn_grounding_mean_f1", floatToJson meanF1)
     , ("mixed_turn_grounding_mean_f1", floatToJson meanMixF1)
     , ("trivial_baseline_f1", floatToJson meanTrivF1)
     , ("f1_lift_vs_trivial", floatToJson meanLift)
-    , ("grounded_concepts", Lean.Json.arr ((c.concepts.take 6).map groundedConceptToJson).toArray)
+    -- Emit ALL grounded concepts without silent `.take 6` truncation.
+    , ("grounded_concepts", Lean.Json.arr (c.concepts.map groundedConceptToJson).toArray)
     , ("nn_extracted_masks_count", Lean.Json.num c.concepts.length)
-    , ("attention_edges_scored", Lean.Json.num c.attentionEdges)
+    , ("attention_edges_scored", Lean.Json.num 0)
     , ("lean_validated", Lean.Json.bool true) ]
 
 def runDistill (req : DistillRequest) : Lean.Json :=
   let cands := allMaterialStrata4pc.map fun st => synthesizeStratum st req.samples
+  -- Rank non-empty invariants first (`decisionInInv > 0`), then by lowest leakage.
   let ranked :=
     (cands.toArray.qsort (fun a b =>
-      a.invMetrics.leakageFraction < b.invMetrics.leakageFraction)).toList
+      let aNonEmpty := a.invMetrics.decisionInInv > 0
+      let bNonEmpty := b.invMetrics.decisionInInv > 0
+      if aNonEmpty != bNonEmpty then aNonEmpty
+      else a.invMetrics.leakageFraction < b.invMetrics.leakageFraction)).toList
   let rankedIds := ranked.map (fun c => Lean.Json.str c.stratum.candidateId)
   let totalMasks : Nat := cands.foldl (fun (acc : Nat) c => acc + c.concepts.length) 0
-  let totalEdges : Nat := cands.foldl (fun (acc : Nat) c => acc + c.attentionEdges) 0
   let totalFbLeaves : Nat := cands.foldl (fun (acc : Nat) c => acc + c.fallbackChainLeaves) 0
   let totalGmLeaves : Nat := cands.foldl (fun (acc : Nat) c => acc + c.groundedMaskLeaves) 0
   let denom := Float.ofNat (Nat.max 1 cands.length)
   let meanAgree := (cands.foldl (fun a c => a + c.heldOutPol.topActionAgreement) 0.0) / denom
   let meanViperQ := (cands.foldl (fun a c => a + c.heldOutPol.viperWeightedQAgree) 0.0) / denom
-  let meanSymBlun := (cands.foldl (fun a c => a + c.heldOutPol.symBlunderRate) 0.0) / denom
-  let meanNnBlun := (cands.foldl (fun a c => a + c.heldOutPol.nnBlunderRate) 0.0) / denom
-  let meanSymTactBlun := (cands.foldl (fun a c => a + c.heldOutPol.symTacticalBlunderRate) 0.0) / denom
-  let meanNnTactBlun := (cands.foldl (fun a c => a + c.heldOutPol.nnTacticalBlunderRate) 0.0) / denom
+  let totEval : Nat := cands.foldl (fun a c => a + c.heldOutPol.evaluatedStates) 0
+  let totSymBlun : Nat := cands.foldl (fun a c => a + c.heldOutPol.symBlunders) 0
+  let totNnBlun : Nat := cands.foldl (fun a c => a + c.heldOutPol.nnBlunders) 0
+  let totTact : Nat := cands.foldl (fun a c => a + c.heldOutPol.tacticalStates) 0
+  let totSymTact : Nat := cands.foldl (fun a c => a + c.heldOutPol.symTacticalBlunders) 0
+  let totNnTact : Nat := cands.foldl (fun a c => a + c.heldOutPol.nnTacticalBlunders) 0
+  let symBlunRate := if totEval == 0 then 0.0 else Float.ofNat totSymBlun / Float.ofNat totEval
+  let nnBlunRate  := if totEval == 0 then 0.0 else Float.ofNat totNnBlun / Float.ofNat totEval
+  let symTactRate := if totTact == 0 then 0.0 else Float.ofNat totSymTact / Float.ofNat totTact
+  let nnTactRate  := if totTact == 0 then 0.0 else Float.ofNat totNnTact / Float.ofNat totTact
   let allConcepts := cands.flatMap (·.concepts)
   let acDenom := Float.ofNat (Nat.max 1 allConcepts.length)
   let meanGroundF1 :=
@@ -367,6 +407,7 @@ def runDistill (req : DistillRequest) : Lean.Json :=
   let meanLiftF1 :=
     if allConcepts.isEmpty then 0.0
     else (allConcepts.foldl (fun a g => a + g.f1LiftVsTrivial) 0.0) / acDenom
+  let anyHeldOut := cands.any (·.hasHeldOut)
   let btCount := (req.samples.filter (fun s => !s.whiteTurn)).size
   Lean.Json.mkObj
     [ ("candidates", Lean.Json.arr (cands.map candidateToJson).toArray)
@@ -384,10 +425,11 @@ def runDistill (req : DistillRequest) : Lean.Json :=
     , ("synthesizer", Lean.Json.str "GenericSFE")
     , ("synthesis_signal", Lean.Json.str "nn_only")
     , ("generic_sfe", Lean.Json.bool true)
-    , ("held_out_evaluated", Lean.Json.bool true)
+    , ("held_out_evaluated", Lean.Json.bool anyHeldOut)
     , ("viper_weighted", Lean.Json.bool true)
-    , ("attention_edges_used", Lean.Json.bool (totalEdges > 0))
-    , ("attention_edges_total", Lean.Json.num totalEdges)
+    -- Honest: `GenericSFE` does not consume `attentionEdges`.
+    , ("attention_edges_used", Lean.Json.bool false)
+    , ("attention_edges_total", Lean.Json.num 0)
     , ("nn_policy_distilled", Lean.Json.bool true)
     , ("nn_extracted_masks_count", Lean.Json.num totalMasks)
     , ("fallback_chain_leaves", Lean.Json.num totalFbLeaves)
@@ -399,10 +441,16 @@ def runDistill (req : DistillRequest) : Lean.Json :=
     , ("f1_lift_vs_trivial", floatToJson meanLiftF1)
     , ("nn_policy_agreement", floatToJson meanAgree)
     , ("viper_weighted_q_agreement", floatToJson meanViperQ)
-    , ("held_out_blunder_rate", floatToJson meanSymBlun)
-    , ("nn_held_out_blunder_rate", floatToJson meanNnBlun)
-    , ("held_out_tactical_blunder_rate", floatToJson meanSymTactBlun)
-    , ("nn_held_out_tactical_blunder_rate", floatToJson meanNnTactBlun)
+    , ("held_out_eval_states", Lean.Json.num totEval)
+    , ("held_out_sym_blunders", Lean.Json.num totSymBlun)
+    , ("held_out_nn_blunders", Lean.Json.num totNnBlun)
+    , ("held_out_blunder_rate", floatToJson symBlunRate)
+    , ("nn_held_out_blunder_rate", floatToJson nnBlunRate)
+    , ("held_out_tactical_states", Lean.Json.num totTact)
+    , ("held_out_tactical_sym_blunders", Lean.Json.num totSymTact)
+    , ("held_out_tactical_nn_blunders", Lean.Json.num totNnTact)
+    , ("held_out_tactical_blunder_rate", floatToJson symTactRate)
+    , ("nn_held_out_tactical_blunder_rate", floatToJson nnTactRate)
     , ("lean_validated", Lean.Json.bool true)
     , ("ir_sha256", Lean.Json.str req.irSha256) ]
 
@@ -416,10 +464,17 @@ def oppDiag : Diagonal → Diagonal
 
 /-- Exact 1-ply safe-landing source masks expressed in `CheckersCore.MaskExpr`
 (used ONLY by `--check-expressivity` to measure bank reachability, never inside
-`GenericSFE`). -/
+`GenericSFE`). Respects `kingsMask` for White men (only White kings jump north;
+all White pieces jump south). -/
+def whiteJumpersForDir : Diagonal → MaskExpr
+  | .southWest => .whiteMask
+  | .southEast => .whiteMask
+  | .northWest => .and .whiteMask .kingsMask
+  | .northEast => .and .whiteMask .kingsMask
+
 def attackedLandingSingle (dw : Diagonal) : MaskExpr :=
   let emptyM := MaskExpr.not (.or .blackMask .whiteMask)
-  .and (.shift dw .whiteMask) (.shift (oppDiag dw) emptyM)
+  .and (.shift dw (whiteJumpersForDir dw)) (.shift (oppDiag dw) emptyM)
 
 def safeSourceSingleDir (moveDir threatDir : Diagonal) : MaskExpr :=
   .and .blackMask (.shift (oppDiag moveDir) (.not (attackedLandingSingle threatDir)))
@@ -431,7 +486,7 @@ def safeSourceAllDirs (moveDir : Diagonal) : MaskExpr :=
   .and .blackMask (.shift (oppDiag moveDir) (.not atkAll))
 
 /-- Deterministic valid `2Kv2K` / `2Kv1K1M` probe boards filtered specifically
-to **tactical threat boards** where `safeSourceSingleDir .northWest .southEast`
+to **tactical threat boards** where `safeSourceSingleDir .northWest .northEast`
 strictly differs from the trivial non-rim mask `sh_se(sh_nw(blk))`, so trivial
 shift round-trips cannot vacuously score F1 = 1.0. -/
 def mkProbeBoards2v2 (is2Kv1K1M : Bool) (count : Nat := 48) : Array BoardState :=
@@ -468,7 +523,8 @@ def mkProbeBoards2v2 (is2Kv1K1M : Bool) (count : Nat := 48) : Array BoardState :
             loop k s4 acc
   loop (count * 250) (if is2Kv1K1M then 918273645 else 123456789) #[]
 
-def checkStratumExpressivity (label : String) (boards : Array BoardState) : Lean.Json :=
+def checkStratumExpressivity (label : String) (boards : Array BoardState) :
+    Lean.Json × Bool :=
   let evalArr (m : MaskExpr) : Array UInt32 :=
     boards.map fun b => UInt32.ofNat (m.eval b).toNat
   let tgt1 := evalArr (safeSourceSingleDir .northWest .northEast)
@@ -489,7 +545,7 @@ def checkStratumExpressivity (label : String) (boards : Array BoardState) : Lean
   let (ex1_7, f1_1_7, nm1_7, d1_7) := findBest bank7 tgt1 tgt1Sig
   let (exA_3, f1_A_3, nmA_3, dA_3) := findBest bank3 tgtAll tgtAllSig
   let (exA_7, f1_A_7, nmA_7, dA_7) := findBest bank7 tgtAll tgtAllSig
-  Lean.Json.mkObj
+  let js := Lean.Json.mkObj
     [ ("stratum", Lean.Json.str label)
     , ("probe_boards", Lean.Json.num boards.size)
     , ("depth3_bank_size", Lean.Json.num bank3.size)
@@ -510,15 +566,17 @@ def checkStratumExpressivity (label : String) (boards : Array BoardState) : Lean
     , ("all_threats_best_f1_depth7", floatToJson f1_A_7)
     , ("all_threats_best_expr_depth7", Lean.Json.str nmA_7)
     , ("all_threats_best_depth_depth7", Lean.Json.num dA_7) ]
+  (js, ex1_7 && exA_7)
 
 def runExpressivityCheck : Lean.Json :=
-  let r1 := checkStratumExpressivity "2Kv2K" (mkProbeBoards2v2 false 48)
-  let r2 := checkStratumExpressivity "2Kv1K1M" (mkProbeBoards2v2 true 48)
+  let (r1, ok1) := checkStratumExpressivity "2Kv2K" (mkProbeBoards2v2 false 48)
+  let (r2, ok2) := checkStratumExpressivity "2Kv1K1M" (mkProbeBoards2v2 true 48)
   Lean.Json.mkObj
-    [ ("ok", Lean.Json.bool true)
+    [ ("expressivity_check_completed", Lean.Json.bool true)
+    , ("all_exact_reachable", Lean.Json.bool (ok1 && ok2))
     , ("generic_sfe_bank_max_depth", Lean.Json.num 7)
     , ("strata", Lean.Json.arr #[r1, r2])
-    , ("note", Lean.Json.str "Measures exact observational reachability and best bitwise F1 of 1-ply safe-landing source masks from raw CheckersDomain primitives at depth 3 (legacy) vs depth 7 (guided beam).") ]
+    , ("note", Lean.Json.str "Measures exact observational reachability and best bitwise F1 of 1-ply safe-landing source masks (respecting kingsMask for White men) from raw CheckersDomain primitives at depth 3 vs depth 7 (interleaved beam).") ]
 
 def runEvalCheck (req : EvalCheckRequest) : Lean.Json :=
   let evals := req.boards.map fun b => Lean.Json.bool (req.fortress.eval b)

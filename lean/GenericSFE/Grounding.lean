@@ -115,20 +115,21 @@ def buildObsEquivBankGuided {State MaskExpr : Type} [D : SymbolicMaskDomain Stat
           let nextDepth := curDepth + 1
           let allCur := (bank.toList.map Prod.snd).toArray
           let cheapPool := (allCur.qsort (fun a b => a.cost < b.cost)).toList.take 40
-          -- Select dual beam from frontier: lowest-cost + highest latent-aligned
+          -- Select dual beam from frontier: lowest-cost + highest latent-aligned.
+          -- Both halves enter unary AND binary ops (never truncating `byAlign`).
           let frontArr := frontier.toArray
-          let byCost := (frontArr.qsort (fun a b => a.cost < b.cost)).toList.take 24
+          let byCost := (frontArr.qsort (fun a b => a.cost < b.cost)).toList.take 14
           let byAlign :=
             if targetProbes.isEmpty then []
             else
               let scored := frontArr.map (fun t => (t, maxTargetAlign t.probe targetProbes))
-              ((scored.qsort (fun a b => a.2 > b.2)).toList.take 20).map Prod.fst
+              ((scored.qsort (fun a b => a.2 > b.2)).toList.take 14).map Prod.fst
           let beam := (byCost ++ byAlign).foldl (fun (acc : List (ObsTerm MaskExpr)) t =>
             if acc.any (fun prev => prev.sig == t.sig) then acc else acc ++ [t]) []
           let bankU := beam.foldl (fun acc t =>
             D.unaryOps.foldl (fun a op =>
               insertObs a (mkTerm s!"{op.name}({t.name})" (op.apply t.expr) (t.cost + op.cost) nextDepth)) acc) bank
-          let binLeft := beam.take 24
+          let binLeft := beam
           let binRight := (lvl0 ++ cheapPool).foldl (fun (acc : List (ObsTerm MaskExpr)) t =>
             if acc.any (fun prev => prev.sig == t.sig) then acc else acc ++ [t]) [] |>.take 40
           let bankB := binLeft.foldl (fun acc t1 =>
@@ -186,30 +187,6 @@ def rankTaskImportantLatents {State Action : Type}
   let sorted := scored.toArray.qsort (fun a b => a.2 > b.2) |>.toList
   sorted.take topN
 
-/-- Optional data-driven entity-support constant masks derived solely from
-which `entityIdx` bits fire for a latent `k` on `trainSamples`. -/
-def latentSupportMasks {State Action MaskExpr : Type} [D : SymbolicMaskDomain State MaskExpr]
-    (trainSamples : Array (NnSample State Action)) (k : Nat) : List (String × MaskExpr × Nat) :=
-  match D.constMask? with
-  | none => []
-  | some mkConst =>
-      let counts := trainSamples.foldl (fun (acc : Array Float) s =>
-        s.entityLatents.foldl (fun a el =>
-          if el.latentIdx == k && el.activation > 0.0 && el.entityIdx < 32 then
-            a.set! el.entityIdx (a[el.entityIdx]! + el.activation)
-          else a) acc) (Array.replicate 32 0.0)
-      let pairs := (List.range 32).filterMap fun idx =>
-        let v := counts[idx]!
-        if v > 1e-6 then some (idx, v) else none
-      let sorted := pairs.toArray.qsort (fun a b => a.2 > b.2) |>.toList
-      let topM (n : Nat) : UInt32 :=
-        (sorted.take n).foldl (fun acc (idx, _) => acc ||| ((1 : UInt32) <<< idx.toUInt32)) 0
-      let raw : List (String × UInt32) :=
-        [(s!"lat{k}_supp8", topM 8), (s!"lat{k}_supp16", topM 16)]
-      raw.filterMap fun (nm, m) =>
-        if m == 0 || m == 0xFFFFFFFF then none
-        else some (nm, mkConst m, 2)
-
 /-- Deterministically stride-subsample up to `maxCount` elements from `arr`
 without requiring an `Inhabited` instance. -/
 def strideSubsample {α : Type} (arr : Array α) (maxCount : Nat) : Array α :=
@@ -220,18 +197,24 @@ def strideSubsample {α : Type} (arr : Array α) (maxCount : Nat) : Array α :=
       if i % step == 0 then some x else none
     (picked.take maxCount).toArray
 
-/-- Baseline A: maximum bitwise F1 over every depth-0 `baseMask` and every
-pairwise union (`b1 ||| b2`) of `baseMasks` on `evalSamples` (purely domain-agnostic
-trivial occupancy baseline). -/
+/-- Baseline A: maximum bitwise F1 over ALL depth-0 `baseMasks`, their
+complements (`~~~b`), and every pairwise union (`b1 ||| b2`) and intersection
+(`b1 &&& b2`, including `b1 &&& ~~~b2`) — covering raw single-channel piece-type
+inputs (e.g. black kings, black men, white kings, white men, occupied) purely
+domain-agnostically so trivial input channels never receive fake positive lift. -/
 def trivialBaselineF1 {State Action MaskExpr : Type} [D : SymbolicMaskDomain State MaskExpr]
     (evalSamples : Array (NnSample State Action)) (targets : Array UInt32) : Float :=
   let baseEvals : List (Array UInt32) :=
     D.baseMasks.map fun b => evalSamples.map (fun s => D.evalMask b.expr s.state)
-  let unionEvals : List (Array UInt32) :=
-    baseEvals.flatMap fun e1 =>
-      baseEvals.map fun e2 =>
-        (e1.toList.zip e2.toList).map (fun (a, b) => a ||| b) |>.toArray
-  (baseEvals ++ unionEvals).foldl (fun best preds => fmax best (bitwiseF1Arrays preds targets)) 0.0
+  let negEvals : List (Array UInt32) :=
+    baseEvals.map fun e => e.map (fun v => ~~~v)
+  let lits := baseEvals ++ negEvals
+  let pairEvals : List (Array UInt32) :=
+    lits.flatMap fun e1 =>
+      lits.flatMap fun e2 =>
+        [ (e1.toList.zip e2.toList).map (fun (a, b) => a ||| b) |>.toArray
+        , (e1.toList.zip e2.toList).map (fun (a, b) => a &&& b) |>.toArray ]
+  (lits ++ pairEvals).foldl (fun best preds => fmax best (bitwiseF1Arrays preds targets)) 0.0
 
 /-- Domain-agnostic per-latent concept grounding:
 - Grounds on decision-turn (`isDecisionState == true`) training samples to avoid
@@ -264,7 +247,6 @@ def groundTopLatents {State Action MaskExpr : Type} [D : SymbolicMaskDomain Stat
       let hasAnyBit := trainTgts.any (· != 0)
       if !hasAnyBit then none
       else
-        let supp := latentSupportMasks (State := State) (Action := Action) (MaskExpr := MaskExpr) fitSamples k
         let bestBank := bankFit.foldl (fun (best : Option (String × MaskExpr × Nat × Float × Bool)) (t, preds) =>
           let f1 := bitwiseF1Arrays preds trainTgts
           let adj := f1 - 0.004 * Float.ofNat t.cost
@@ -272,25 +254,19 @@ def groundTopLatents {State Action MaskExpr : Type} [D : SymbolicMaskDomain Stat
           | none => some (t.name, t.expr, t.cost, adj, false)
           | some (_, _, _, bAdj, _) =>
               if adj > bAdj then some (t.name, t.expr, t.cost, adj, false) else best) none
-        let bestAll := supp.foldl (fun best (nm, me, cst) =>
-          let f1 := bitwiseF1 fitSamples trainTgts me
-          let adj := f1 - 0.004 * Float.ofNat cst
-          match best with
-          | none => some (nm, me, cst, adj, true)
-          | some (_, _, _, bAdj, _) =>
-              if adj > bAdj then some (nm, me, cst, adj, true) else best) bestBank
-        match bestAll with
+        match bestBank with
         | none => none
         | some (nm, me, cst, _, isC) =>
             let trF1 := bitwiseF1 fitSamples trainTgts me
-            let hoEval := if effHeld.isEmpty then fitSamples else effHeld
-            let hoTgts := hoEval.map (latentTargetMask k)
-            let hoF1 := bitwiseF1 hoEval hoTgts me
-            let trivF1 := trivialBaselineF1 (MaskExpr := MaskExpr) hoEval hoTgts
+            let (hoF1, trivF1) :=
+              if effHeld.isEmpty then (0.0, 0.0)
+              else
+                let hoTgts := effHeld.map (latentTargetMask k)
+                (bitwiseF1 effHeld hoTgts me, trivialBaselineF1 (MaskExpr := MaskExpr) effHeld hoTgts)
             let liftF1 := hoF1 - trivF1
-            let mxEval := if heldOutSamples.isEmpty then hoEval else heldOutSamples
-            let mxTgts := mxEval.map (latentTargetMask k)
-            let mxF1 := bitwiseF1 mxEval mxTgts me
+            let mxF1 :=
+              if heldOutSamples.isEmpty then 0.0
+              else bitwiseF1 heldOutSamples (heldOutSamples.map (latentTargetMask k)) me
             some
               { latentIdx         := k
               , name              := nm

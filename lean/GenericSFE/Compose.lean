@@ -43,9 +43,13 @@ structure PolicyEvalMetrics where
   legalRate              : Float
   topActionAgreement     : Float
   viperWeightedQAgree    : Float
+  symBlunders            : Nat
+  nnBlunders             : Nat
   symBlunderRate         : Float
   nnBlunderRate          : Float
   tacticalStates         : Nat
+  symTacticalBlunders    : Nat
+  nnTacticalBlunders     : Nat
   symTacticalBlunderRate : Float
   nnTacticalBlunderRate  : Float
 deriving Repr, Inhabited
@@ -116,8 +120,10 @@ def evaluateInvariantWith {State α MaskExpr PredExpr : Type}
       (inI + 1, tE, eE, lE, dEval', dInI', dSafeInI', dSafeTot')) (0, 0, 0, 0, 0, 0, 0, 0)
   let (inI, totEx, extEx, lkEx, dEval, dInI, dSafeInI, dSafeTot) := stats
   let internalExits := totEx - extEx
+  -- Vacuous empty invariants (`inI == 0` or `dInI == 0`) NEVER receive `0.0` leakage.
   let leakFrac :=
-    if internalExits == 0 then 0.0
+    if inI == 0 || dInI == 0 then 1.0
+    else if internalExits == 0 then 0.0
     else Float.ofNat lkEx / Float.ofNat internalExits
   let prec :=
     if dInI == 0 then 0.0
@@ -322,9 +328,13 @@ def evaluatePolicyOnTruth {State Action MaskExpr PredExpr PolicyExpr : Type}
   , legalRate              := if tot == 0 then 1.0 else Float.ofNat leg / fTot
   , topActionAgreement     := if agTot == 0 then 0.0 else Float.ofNat agHit / Float.ofNat agTot
   , viperWeightedQAgree    := if wTot <= 1e-9 then 1.0 else wOk / wTot
+  , symBlunders            := sBlun
+  , nnBlunders             := nBlun
   , symBlunderRate         := Float.ofNat sBlun / fTot
   , nnBlunderRate          := Float.ofNat nBlun / fTot
   , tacticalStates         := tact
+  , symTacticalBlunders    := sTactBlun
+  , nnTacticalBlunders     := nTactBlun
   , symTacticalBlunderRate := if tact == 0 then 0.0 else Float.ofNat sTactBlun / fTact
   , nnTacticalBlunderRate  := if tact == 0 then 0.0 else Float.ofNat nTactBlun / fTact }
 
